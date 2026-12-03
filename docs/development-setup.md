@@ -1,0 +1,87 @@
+# Development Setup
+
+> **Status:** the repository does not contain application code yet. The monorepo scaffold is a Week 1 deliverable (see [implementation plan §12](implementation-plan.md#12-implementation-phases)). The commands below describe the setup that scaffold must provide. Whoever builds the scaffold must make these commands work exactly as written, or update this page in the same PR.
+
+## 1. Required tools
+
+| Tool | Version | Notes |
+|---|---|---|
+| Node.js | 20 LTS or newer | Pin the version in `.nvmrc` and in `"engines"` in the root `package.json` |
+| pnpm | 9 or newer | Enable with `corepack enable`; pin with `"packageManager"` in the root `package.json` |
+| Git | 2.40+ | |
+| GitHub CLI (`gh`) | Optional | Handy for issues and PRs from the terminal |
+| MongoDB | Atlas free cluster, or local MongoDB 7 / Docker | Only the server needs it |
+| Browsers | Chrome, Firefox, Safari (desktop and iOS) | Audio behaves differently in each, so test in more than one |
+
+Recommended editor setup: VS Code with ESLint, Prettier, Tailwind CSS IntelliSense and the Markdown Preview Mermaid extension (the plan's diagrams are Mermaid).
+
+## 2. First-time setup
+
+```bash
+git clone https://github.com/DinVisel/Beatroom.git
+cd Beatroom
+corepack enable
+pnpm install
+cp apps/server/.env.example apps/server/.env
+cp apps/web/.env.example apps/web/.env
+```
+
+Then fill in the `.env` files (see below). Never commit `.env` files; only the `.env.example` files are tracked.
+
+## 3. Environment variables
+
+### `apps/server/.env`
+
+| Variable | Required | Example | Purpose |
+|---|---|---|---|
+| `PORT` | No | `3001` | HTTP + Socket.io port |
+| `MONGODB_URI` | Yes | `mongodb://localhost:27017/beatroom` | Rooms and matches storage |
+| `CLIENT_ORIGIN` | Yes | `http://localhost:5173` | CORS origin allowed for REST and sockets |
+| `LLM_API_KEY` | No | *(empty)* | Optional AI judge comment. Leave empty to use the template fallback |
+
+### `apps/web/.env`
+
+| Variable | Required | Example | Purpose |
+|---|---|---|---|
+| `VITE_SERVER_URL` | Yes | `http://localhost:3001` | Where the client connects for REST and Socket.io |
+
+Rules:
+- Any new variable must be added to the matching `.env.example`, to this table, and to the deploy settings ([plan §14](implementation-plan.md#14-deployment)).
+- Secrets (`MONGODB_URI` with credentials, `LLM_API_KEY`) exist only on the server. Nothing prefixed `VITE_` may ever contain a secret, because Vite ships it to the browser.
+
+## 4. Running locally
+
+```bash
+pnpm dev            # web (http://localhost:5173) + server (http://localhost:3001) together
+pnpm dev:web        # only the client
+pnpm dev:server     # only the server
+```
+
+To test multiplayer on one machine, open the room URL in two different browsers (or one normal and one private window). To test on your phone, run the web dev server with `--host`, open `http://<your-LAN-IP>:5173`, and set `VITE_SERVER_URL` to `http://<your-LAN-IP>:3001`.
+
+## 5. Scripts the scaffold must provide
+
+All scripts run from the repository root and act on every workspace.
+
+| Script | What it does | CI runs it |
+|---|---|---|
+| `pnpm dev` | Runs web and server in watch mode | No |
+| `pnpm build` | Builds `packages/shared`, then `apps/server` and `apps/web` | Yes |
+| `pnpm lint` | ESLint on all workspaces | Yes |
+| `pnpm format` | Prettier write | No |
+| `pnpm format:check` | Prettier check | Yes |
+| `pnpm typecheck` | `tsc --noEmit` on all workspaces | Yes |
+| `pnpm test` | Vitest unit + integration tests | Yes |
+| `pnpm test:watch` | Vitest in watch mode | No |
+
+**Before you push, run:** `pnpm lint && pnpm typecheck && pnpm test`. CI runs the same commands, and a PR cannot merge while they fail.
+
+## 6. Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| No sound at all | Browsers block audio until a user gesture | Click **Enter studio**, which calls `Tone.start()` |
+| Silent on iPhone | iOS mute switch, or AudioContext suspended after the tab was hidden | Turn off silent mode; the app resumes the context on `visibilitychange` |
+| Socket connects then drops immediately | `CLIENT_ORIGIN` does not match the page origin | Make `CLIENT_ORIGIN` match exactly, including the port |
+| Two devices play out of sync | Clock sync has not finished, or a device is throttling the tab | Check the measured offset in the debug overlay; keep both tabs in the foreground |
+| `pnpm install` uses the wrong pnpm | Corepack not enabled | `corepack enable`, then reinstall |
