@@ -1,0 +1,812 @@
+# Beatroom — Implementation Plan
+
+Real-time collaborative and competitive beat-making in the browser.
+Web Development Final Project.
+
+> Diagrams are written in Mermaid. They render automatically on GitHub, GitLab, VS Code (with the Markdown Preview Mermaid extension) and Obsidian.
+
+---
+
+## 1. Goal and Scope
+
+Beatroom lets people join the same room from different devices and make beats together on a step sequencer. Edits are visible and audible to everyone instantly, and playback stays in sync across devices. On top of free jamming, players can compete in timed challenges that are scored by an algorithm and by spectator votes.
+
+**Core principle:** audio is generated locally in every browser. The server only carries *state* (which steps are on, tempo, effects, timers, scores), never audio. This keeps the network load tiny and latency low.
+
+---
+
+## 2. Game Modes
+
+| Mode | Players | Grids | Goal | Priority |
+|---|---|---|---|---|
+| **Jam** (basic) | 2 | 1 shared grid | Make a beat together, no timer | P0 (MVP) |
+| **Duel** (challenge 1v1) | 2 | 1 private grid each | Best beat on a theme within the time limit | P0 (MVP) |
+| **Team Battle** (challenge 2v2) | 4 | 1 private grid per team | Same as Duel, teammates share a grid | P1 |
+| **Chaos** | 4 | 1 shared grid | Survive random chaos events and still make it groove | P2 |
+
+**Spectators** can join any room read-only (via link or QR code). They do not count toward the player limit, they hear the reveal and they vote in challenge modes. This is what makes the final demo interactive: the jury joins as spectators and votes from their phones.
+
+### 2.1 Jam (2 players)
+- One shared 16-step grid, shared BPM and effects.
+- Live cursors and color-coded edits (each step remembers who placed it).
+- Save and export at any time.
+
+### 2.2 Duel and Team Battle (1v1, 2v2)
+A match has fixed phases driven by a server-side timer:
+
+1. **Lobby:** players pick a side, press Ready.
+2. **Theme draw:** the server draws a theme and constraints, e.g. *"Lo-fi, 85 BPM, max 4 tracks, clap only on the offbeat"*.
+3. **Build (3 min):** each side edits its own private grid. Opponents cannot see or hear it. In 2v2, teammates share a grid and see each other's cursors.
+4. **Reveal:** each side's loop is played for everyone, in sync, 2 loops each.
+5. **Voting (30 s):** spectators vote for their favorite. Players cannot vote.
+6. **Results:** algorithmic score + vote score, the breakdown and a short judge comment. Rematch button.
+
+### 2.3 Chaos (4 players)
+Four people on one grid would be pure noise, so chaos is *designed*, not accidental:
+
+- **Track ownership:** each player owns 1–2 tracks and can only edit those. Ownership is shown by color.
+- **Chaos events** fire every 25–35 s from the server, for example:
+
+| Event | Effect | Duration |
+|---|---|---|
+| Tempo Shift | BPM jumps ±20 | Until the next event |
+| Track Swap | Track ownership rotates between players | Permanent |
+| Freeze | One random track is locked | 10 s |
+| Mirror | One track's pattern is reversed | Instant |
+| Mute Roulette | One random track is muted | 10 s |
+
+- A round lasts 5 minutes. At the end the final beat is played back and can be saved or exported.
+
+---
+
+## 3. Tech Stack
+
+| Layer | Choice | Why |
+|---|---|---|
+| Frontend | React + Vite + TypeScript | Fast dev server, simple SPA, no SSR needed |
+| Audio | Tone.js (on Web Audio API) | Sample-accurate Transport, Sampler, built-in effects |
+| State | Zustand | Minimal boilerplate, easy to drive from socket events |
+| Styling | Tailwind CSS + Framer Motion | Fast styling, smooth micro-interactions |
+| Visualizer | HTML Canvas + Tone.Analyser (FFT) | Performant, independent from React renders |
+| Backend | **Node.js** + Express + Socket.io | Required Node backend; Socket.io rooms built in |
+| Validation | Zod (shared between client and server) | One schema, type-safe events on both sides |
+| Database | MongoDB Atlas + Mongoose | Rooms and matches are naturally JSON documents |
+| AI judge comment (optional) | Any LLM API, called from the Node server | Short commentary on the result; never decides the score |
+| Monorepo | pnpm workspaces | Shared types package for socket events |
+| Hosting | Vercel (web) + Render / Railway (server) | Vercel cannot hold persistent WebSockets |
+
+---
+
+## 4. System Architecture
+
+```mermaid
+flowchart LR
+    subgraph Client["Browser (player or spectator)"]
+        UI["React UI"] --> Store["Zustand store"]
+        Store --> Audio["Tone.js audio engine"]
+        Store <--> Sock["Socket.io client"]
+    end
+
+    subgraph Server["Node.js server"]
+        IO["Socket.io gateway"] --> RM["Room manager"]
+        RM --> MEM[("In-memory room state")]
+        RM --> CLK["Clock / playback service"]
+        RM --> MM["Match manager (phases, timers)"]
+        MM --> SC["Scoring engine"]
+        MM --> VT["Vote collector"]
+        RM --> CH["Chaos engine"]
+        SC -. optional .-> AIJ["AI judge comment"]
+        RM --> PER["Persistence service"]
+        MM --> PER
+        API["Express REST API"] --> PER
+    end
+
+    DB[("MongoDB Atlas")]
+    LLM["LLM API"]
+    CDN["Static samples"]
+
+    Sock <-- WebSocket --> IO
+    PER <--> DB
+    AIJ -.-> LLM
+    Audio -. loads .-> CDN
+```
+
+**Responsibilities**
+
+- **Room manager:** the single source of truth for each room's live state. Validates every incoming event (schema, membership, permissions), applies it, bumps a version number and broadcasts the change to the right channel.
+- **Clock / playback service:** answers clock-sync pings and turns a `play` request into a future, server-time start timestamp.
+- **Match manager:** runs the challenge state machine and its timers (Duel, Team Battle).
+- **Scoring engine:** computes the algorithmic score server-side, so clients cannot fake it.
+- **Vote collector:** one vote per spectator per match, closes when the voting timer ends.
+- **Chaos engine:** schedules random events and enforces track ownership and freezes.
+- **Persistence service:** debounced writes of rooms to MongoDB; stores finished matches.
+
+### 4.1 Socket.io channels
+
+| Channel | Members | Carries |
+|---|---|---|
+| `room:{code}` | Everyone in the room | Presence, phases, timers, reveal, results, chaos events |
+| `room:{code}:side:{A or B}` | Players of one side (challenge modes) | Private grid edits and cursors |
+| `room:{code}:spectators` | Spectators | Vote progress |
+
+In Jam and Chaos there is only one grid, so all edits go to `room:{code}`.
+
+---
+
+## 5. Data Flow Diagrams (DFD)
+
+Notation: rectangles = external entities, circles = processes, cylinders = data stores.
+
+### 5.1 Level 0 — Context Diagram
+
+```mermaid
+flowchart LR
+    P["Player (browser)"]
+    V["Spectator (browser)"]
+    L["LLM API"]
+    S(("0.0 Beatroom System"))
+
+    P -- "room code, nickname, mode" --> S
+    P -- "pattern edits, BPM, effects, ready" --> S
+    P -- "play / stop, cursor position" --> S
+    V -- "join as spectator, votes" --> S
+
+    S -- "room state, live updates, presence" --> P
+    S -- "synchronized playback schedule" --> P
+    S -- "theme, timers, chaos events" --> P
+    S -- "reveal playback, results" --> P
+    S -- "reveal playback, vote progress, results" --> V
+
+    S -- "pattern summary + score breakdown" --> L
+    L -- "judge comment" --> S
+```
+
+### 5.2 Level 1 — Main Processes
+
+```mermaid
+flowchart TB
+    P["Player"]
+    V["Spectator"]
+    L["LLM API"]
+
+    P1(("1.0 Manage rooms"))
+    P2(("2.0 Sync pattern edits"))
+    P3(("3.0 Sync playback clock"))
+    P4(("4.0 Broadcast presence"))
+    P5(("5.0 Run match"))
+    P6(("6.0 Score patterns"))
+    P7(("7.0 Collect votes"))
+    P8(("8.0 Run chaos events"))
+    P9(("9.0 Persist data"))
+
+    D1[("D1 Live room state (memory)")]
+    D2[("D2 Rooms (MongoDB)")]
+    D3[("D3 Matches (MongoDB)")]
+    D4[("D4 Theme pool")]
+
+    P -- "create / join (mode)" --> P1
+    V -- "join as spectator" --> P1
+    P1 -- "room-state snapshot" --> P
+    P1 -- "load / init" --> D1
+    D2 -- "saved room" --> P1
+
+    P -- "toggle-step, set-bpm, set-track" --> P2
+    P2 -- "validated change" --> D1
+    P2 -- "change to channel" --> P
+
+    P -- "clock ping, play / stop" --> P3
+    P3 -- "server time, startAt" --> P
+    P3 -- "transport" --> D1
+
+    P -- "cursor-move" --> P4
+    P4 -- "presence, cursors" --> P
+
+    P -- "ready" --> P5
+    D4 -- "theme + constraints" --> P5
+    P5 -- "phase, endsAt, reveal schedule" --> P
+    P5 -- "phase, reveal schedule" --> V
+    P5 -- "final patterns" --> P6
+    P6 -- "algorithmic score + breakdown" --> P5
+    P6 -- "summary" --> L
+    L -- "comment" --> P6
+    V -- "vote" --> P7
+    P7 -- "vote progress" --> V
+    P7 -- "vote totals" --> P5
+    P5 -- "results" --> P
+    P5 -- "results" --> V
+
+    P8 -- "chaos event" --> D1
+    P8 -- "chaos-event" --> P
+    D1 -- "ownership, freezes" --> P2
+
+    D1 -- "dirty state" --> P9
+    P5 -- "finished match" --> P9
+    P9 -- "save room" --> D2
+    P9 -- "save match" --> D3
+```
+
+### 5.3 Level 2 — Process 2.0 "Sync Pattern Edits"
+
+```mermaid
+flowchart LR
+    P["Player"]
+    P21(("2.1 Validate payload (Zod)"))
+    P22(("2.2 Check membership and side"))
+    P23(("2.3 Check permissions (phase, ownership, freeze)"))
+    P24(("2.4 Apply change, bump version"))
+    P25(("2.5 Broadcast to channel"))
+    P26(("2.6 Mark room dirty"))
+    D1[("D1 Live room state")]
+
+    P -- "toggle-step" --> P21
+    P21 -- "invalid: error" --> P
+    P21 -- "valid" --> P22
+    P22 -- "lookup" --> D1
+    P22 -- "member" --> P23
+    P23 -- "rules lookup" --> D1
+    P23 -- "denied: error" --> P
+    P23 -- "allowed" --> P24
+    P24 -- "write" --> D1
+    P24 -- "change + version" --> P25
+    P25 -- "step-changed (room or side channel)" --> P
+    P24 --> P26
+    P26 -- "dirty flag" --> D1
+```
+
+### 5.4 Level 2 — Process 6.0 "Score Patterns"
+
+```mermaid
+flowchart LR
+    P5(("5.0 Run match"))
+    P61(("6.1 Groove check"))
+    P62(("6.2 Density check"))
+    P63(("6.3 Syncopation check"))
+    P64(("6.4 Variety check"))
+    P65(("6.5 Theme compliance"))
+    P66(("6.6 Weighted sum"))
+    P67(("6.7 Judge comment"))
+    D4[("D4 Theme pool")]
+    L["LLM API"]
+
+    P5 -- "pattern per side" --> P61
+    P5 -- "pattern per side" --> P62
+    P5 -- "pattern per side" --> P63
+    P5 -- "pattern per side" --> P64
+    P5 -- "pattern per side" --> P65
+    D4 -- "constraints" --> P65
+    P61 --> P66
+    P62 --> P66
+    P63 --> P66
+    P64 --> P66
+    P65 --> P66
+    P66 -- "score 0-100 + breakdown" --> P5
+    P66 -- "breakdown" --> P67
+    P67 -- "prompt" --> L
+    L -- "comment" --> P67
+    P67 -- "comment (or template fallback)" --> P5
+```
+
+---
+
+## 6. Flow Diagrams
+
+### 6.1 User Journey and Mode Selection
+
+```mermaid
+flowchart TD
+    A["Landing page"] --> B{"Create or join?"}
+    B -- "Create" --> C["Pick mode: Jam, Duel, Team Battle, Chaos"]
+    C --> D["POST /api/rooms with mode"]
+    D --> E["Redirect to /room/:code"]
+    B -- "Join via link, code or QR" --> E
+    E --> F{"Join as?"}
+    F -- "Player" --> G{"Player slots left?"}
+    G -- "No" --> H["Offer to join as spectator"]
+    H --> I
+    G -- "Yes" --> J["Nickname, color"]
+    F -- "Spectator" --> I["Nickname"]
+    J --> K["Click 'Enter studio' (Tone.start unlocks audio)"]
+    I --> K
+    K --> M["Load samples, socket connect, join-room"]
+    M --> N["Receive room-state, run clock sync"]
+    N --> O{"Mode"}
+    O -- "Jam" --> O1["Shared editor"]
+    O -- "Duel / Team Battle" --> O2["Match lobby"]
+    O -- "Chaos" --> O3["Chaos lobby"]
+```
+
+### 6.2 Join Room Sequence
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as Node server
+    participant M as Room manager
+    participant DB as MongoDB
+
+    C->>S: connect (WebSocket)
+    C->>S: join-room {roomCode, nickname, color, role}
+    S->>M: getOrLoad(roomCode)
+    alt room not in memory
+        M->>DB: findById(roomCode)
+        DB-->>M: room document
+        M->>M: hydrate in-memory state
+    end
+    M->>M: check player slots for mode, add user
+    S-->>C: room-state {mode, grids visible to this user, bpm, phase, users, version}
+    S-->>C: (to others) user-joined {user}
+    loop 5 times
+        C->>S: clock-ping {t0}
+        S-->>C: clock-pong {t0, serverTime}
+    end
+    C->>C: compute clock offset (lowest RTT sample)
+    alt transport is playing
+        C->>C: start Tone.Transport at correct loop position
+    end
+```
+
+### 6.3 Pattern Edit Sequence (Jam)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as Player A
+    participant S as Node server
+    participant B as Player B
+
+    A->>A: optimistic update (step lights up immediately)
+    A->>S: toggle-step {trackId, step, value}
+    S->>S: validate + permission check
+    S->>S: apply change, version++
+    S-->>A: step-changed {trackId, step, value, version, by}
+    S-->>B: step-changed {trackId, step, value, version, by}
+    B->>B: update store, sequencer picks it up on next loop
+    Note over A,B: Same cell edited at once: server order wins (last write wins). Clients always converge to the server's value.
+```
+
+### 6.4 Match State Machine (Duel, Team Battle)
+
+```mermaid
+stateDiagram-v2
+    [*] --> Lobby
+    Lobby --> ThemeDraw: all players ready
+    ThemeDraw --> Build: 5 s countdown
+    Build --> Reveal: 3 min timer ends
+    Reveal --> Voting: both sides played twice
+    Voting --> Results: 30 s timer ends or all spectators voted
+    Results --> Lobby: rematch
+    Results --> [*]: leave
+    Build --> Lobby: a player disconnects for more than 30 s
+```
+
+### 6.5 Challenge Match Sequence
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as Side A
+    participant B as Side B
+    participant S as Node server
+    participant V as Spectators
+
+    A->>S: set-ready
+    B->>S: set-ready
+    S->>S: draw theme + constraints from pool
+    S-->>A: match-started {theme, constraints, buildEndsAt}
+    S-->>B: match-started {theme, constraints, buildEndsAt}
+    S-->>V: match-started {theme, buildEndsAt}
+    par Build phase
+        A->>S: toggle-step (side A channel only)
+    and
+        B->>S: toggle-step (side B channel only)
+    end
+    S->>S: build timer ends, lock grids
+    S-->>A: phase-changed {reveal}
+    S-->>B: phase-changed {reveal}
+    S-->>V: phase-changed {reveal}
+    S-->>A: reveal-play {side A pattern, startAt}
+    S-->>B: reveal-play {side A pattern, startAt}
+    S-->>V: reveal-play {side A pattern, startAt}
+    Note over A,V: Same for side B after 2 loops
+    S-->>V: phase-changed {voting, endsAt}
+    V->>S: cast-vote {side}
+    S-->>V: vote-progress {votesA, votesB}
+    S->>S: compute algorithmic scores, request judge comment
+    S-->>A: match-results {scores, breakdown, comment, winner}
+    S-->>B: match-results
+    S-->>V: match-results
+    S->>S: save match to MongoDB
+```
+
+### 6.6 Synchronized Playback Sequence
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as Client A
+    participant S as Node server
+    participant B as Client B
+
+    A->>S: play {}
+    S->>S: startAt = serverNow + 300 ms
+    S->>S: store transport {playing, startAt, bpm}
+    S-->>A: transport-started {startAt, bpm}
+    S-->>B: transport-started {startAt, bpm}
+    A->>A: localStart = startAt - offsetA
+    B->>B: localStart = startAt - offsetB
+    A->>A: Tone.Transport.start(Tone.now() + (localStart - Date.now()) / 1000)
+    B->>B: Tone.Transport.start(Tone.now() + (localStart - Date.now()) / 1000)
+    Note over A,B: Both devices start the loop at the same real-world moment
+```
+
+The reveal in challenge modes uses exactly the same mechanism, with the server choosing `startAt` for each side's loop.
+
+### 6.7 Chaos Event Flow
+
+```mermaid
+flowchart TD
+    A["Chaos round starts: assign track ownership"] --> B["Schedule next event in 25-35 s"]
+    B --> C["Timer fires: pick random event (no repeat of last one)"]
+    C --> D{"Event type"}
+    D -- "Tempo Shift" --> E1["bpm += random(-20, +20), re-anchor at next bar"]
+    D -- "Track Swap" --> E2["Rotate ownership between players"]
+    D -- "Freeze" --> E3["Lock one track for 10 s"]
+    D -- "Mirror" --> E4["Reverse one track's pattern"]
+    D -- "Mute Roulette" --> E5["Mute one track for 10 s"]
+    E1 --> F["Apply to room state, version++"]
+    E2 --> F
+    E3 --> F
+    E4 --> F
+    E5 --> F
+    F --> G["Broadcast chaos-event {type, params, endsAt}"]
+    G --> H["Clients show banner + animation"]
+    G --> I{"Round time left?"}
+    I -- "Yes" --> B
+    I -- "No" --> J["Round over: final playback, save / export"]
+```
+
+### 6.8 Transport State Machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> Stopped
+    Stopped --> Scheduled: transport-started (startAt in future)
+    Scheduled --> Playing: startAt reached
+    Playing --> Playing: set-bpm (re-anchored at next bar)
+    Playing --> Stopped: transport-stopped
+    Scheduled --> Stopped: transport-stopped
+```
+
+### 6.9 Persistence Flow
+
+```mermaid
+flowchart TD
+    A["State change applied"] --> B["Mark room dirty"]
+    B --> C{"Save timer running?"}
+    C -- "No" --> D["Start 3 s debounce timer"]
+    C -- "Yes" --> E["Wait"]
+    D --> F["Timer fires: save snapshot to MongoDB"]
+    F --> G["Clear dirty flag"]
+    H["Match reaches Results"] --> I["Insert match document"]
+    J["Last user leaves"] --> K["Save immediately"]
+    K --> L["Evict room from memory after 10 min idle"]
+```
+
+---
+
+## 7. Scoring Algorithm
+
+The score is computed on the server from each side's final pattern. It is deterministic and explainable, so the result screen can show exactly why a side won.
+
+| Criterion | Points | How it is measured |
+|---|---|---|
+| Groove | 25 | Kick on step 1 and at least one other strong beat (5, 9, 13); snare or clap on 5 and/or 13 |
+| Density balance | 20 | Share of tracks whose note density is in a healthy range (kick 15–40%, snare 10–25%, hi-hat 25–75%, others 10–50%) |
+| Syncopation | 15 | Share of notes on offbeat 16ths (steps 2, 4, 6 ... 16; odd indexes in 0-based code); full points between 20% and 50% |
+| Variety | 20 | Number of active tracks (up to 4 counts fully) and how many tracks have distinct patterns |
+| Theme compliance | 20 | Fraction of the round's constraints satisfied (BPM, track limit, required placement) |
+| **Total** | **100** | |
+
+**Final score**
+
+```
+finalScore = 0.6 * algorithmScore + 0.4 * voteScore
+voteScore  = 100 * votesForSide / totalVotes
+```
+
+If there are no spectators, `finalScore = algorithmScore`. Ties go to the side with more votes, then to the higher groove score.
+
+**AI judge comment (optional)**
+- After scoring, the server sends the pattern summary and the score breakdown to an LLM and asks for a 1–2 sentence, playful judge comment.
+- The comment is shown on the result screen. It never changes the score, so results stay fair and reproducible.
+- The call has a 3 s timeout. On failure, a template comment is generated from the breakdown (e.g. "Strong groove, but the hi-hats never stopped.").
+- The API key lives only on the server.
+
+**Why not let AI decide the winner?** Judging music is subjective, an LLM cannot hear the audio, and its answers vary between runs. A transparent algorithm plus human votes is fairer and easier to defend in the presentation.
+
+---
+
+## 8. Clock Synchronization
+
+Each client estimates the difference between its own clock and the server clock:
+
+```
+t0      = Date.now()                 // client sends clock-ping
+ts      = server's Date.now()        // server replies
+t1      = Date.now()                 // client receives clock-pong
+rtt     = t1 - t0
+offset  = ts + rtt / 2 - t1          // serverTime ≈ Date.now() + offset
+```
+
+- Take 5 samples and keep the one with the lowest RTT (least network jitter).
+- Re-sync every 30 seconds in the background.
+- **Starting playback:** `localStartMs = startAt - offset`, then
+  `Tone.Transport.start(Tone.now() + (localStartMs - Date.now()) / 1000)`.
+- **Late joiner while playing:** `elapsed = (Date.now() + offset - startAt) / 1000`, `position = elapsed mod loopDuration`, then `Tone.Transport.start(Tone.now() + 0.1, position + 0.1)`.
+- **BPM change while playing** (manual or Chaos Tempo Shift): the server re-anchors `startAt` at the next bar boundary and broadcasts the new `{startAt, bpm}`.
+- **Phase timers** (`buildEndsAt`, `endsAt`) are server timestamps; clients display countdowns using the same offset.
+- **Never use `setTimeout` for musical timing.** All notes are scheduled with `Tone.Transport` / `Tone.Sequence` on the AudioContext clock.
+
+---
+
+## 9. Data Model
+
+### 9.1 Room document (MongoDB `rooms`)
+
+```ts
+type Mode = "jam" | "duel" | "team" | "chaos";
+
+type Room = {
+  _id: string;              // room code, e.g. "k7x2mq"
+  mode: Mode;
+  maxPlayers: 2 | 4;        // jam, duel: 2; team, chaos: 4
+  bpm: number;              // 60–180
+  grids: Record<GridId, Grid>; // jam, chaos: { main }; duel, team: { A, B }
+  version: number;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+type GridId = "main" | "A" | "B";
+
+type Grid = { tracks: Track[] };
+
+type Track = {
+  id: string;               // "kick", "snare", "hat", "clap", "bass", "synth"
+  sample: string;           // "/samples/kick.wav"
+  pattern: (string | null)[]; // length 16, userId who placed the step or null
+  volume: number;           // dB, -40–6
+  muted: boolean;
+  effects: { filterFreq: number; reverbWet: number; delayWet: number };
+};
+```
+
+Storing the `userId` per step (instead of a boolean) lets the UI color each step by its author.
+
+### 9.2 Match document (MongoDB `matches`)
+
+```ts
+type Match = {
+  _id: string;
+  roomCode: string;
+  mode: "duel" | "team";
+  theme: { title: string; bpm: number; constraints: Constraint[] };
+  sides: {
+    A: { players: string[]; finalGrid: Grid; score: Score };
+    B: { players: string[]; finalGrid: Grid; score: Score };
+  };
+  votes: { A: number; B: number };
+  winner: "A" | "B";
+  judgeComment: string;
+  playedAt: Date;
+};
+
+type Score = {
+  groove: number; density: number; syncopation: number;
+  variety: number; theme: number;
+  algorithm: number; vote: number; final: number;
+};
+
+type Constraint =
+  | { kind: "maxTracks"; value: number }
+  | { kind: "requireStep"; trackId: string; steps: number[] }
+  | { kind: "forbidTrack"; trackId: string };
+```
+
+### 9.3 In-memory only (never persisted)
+
+```ts
+type LiveRoom = Room & {
+  users: Map<socketId, {
+    id: string; nickname: string; color: string;
+    role: "player" | "spectator";
+    side?: "A" | "B";
+    ready?: boolean;
+  }>;
+  transport: { playing: boolean; startAt: number | null };
+  match?: { phase: Phase; phaseEndsAt: number; theme: Match["theme"]; votedBy: Set<string> };
+  chaos?: {
+    ownership: Record<userId, string[]>; // trackIds
+    frozen: Record<string, number>;      // trackId -> until (server ms)
+    roundEndsAt: number;
+  };
+  dirty: boolean;
+  lastActivity: number;
+};
+
+type Phase = "lobby" | "themeDraw" | "build" | "reveal" | "voting" | "results";
+```
+
+---
+
+## 10. API and Socket Event Contract
+
+### 10.1 REST
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/rooms` | Create a room `{ mode }`, returns `{ code }` |
+| GET | `/api/rooms/:code` | Room metadata (exists, mode, player and spectator counts) |
+| GET | `/api/matches/recent` | Last 20 matches (stretch: leaderboard) |
+| GET | `/api/health` | Health check for hosting |
+
+### 10.2 Socket.io events — all modes
+
+| Event | Direction | Payload |
+|---|---|---|
+| `join-room` | C → S | `{ roomCode, nickname, color, role }` |
+| `room-state` | S → C | Snapshot filtered for that user (opponent grid hidden) |
+| `user-joined` / `user-left` | S → room | `{ user }` |
+| `toggle-step` | C → S | `{ gridId, trackId, step, value }` |
+| `step-changed` | S → room or side | `{ gridId, trackId, step, value, version, by }` |
+| `set-bpm` | C → S | `{ bpm }` |
+| `bpm-changed` | S → room | `{ bpm, startAt, version }` |
+| `set-track` | C → S | `{ gridId, trackId, patch }` |
+| `track-changed` | S → room or side | `{ gridId, trackId, patch, version, by }` |
+| `play` / `stop` | C → S | `{}` |
+| `transport-started` / `transport-stopped` | S → room or side | `{ startAt, bpm }` / `{}` |
+| `clock-ping` / `clock-pong` | C ↔ S | `{ t0 }` / `{ t0, serverTime }` |
+| `cursor-move` / `cursor-moved` | C → S / S → room or side | `{ x, y }` / `{ userId, x, y }` |
+| `error` | S → C | `{ code, message }` |
+
+### 10.3 Challenge modes
+
+| Event | Direction | Payload |
+|---|---|---|
+| `choose-side` | C → S | `{ side }` |
+| `set-ready` | C → S | `{ ready }` |
+| `match-started` | S → room | `{ theme, constraints, buildEndsAt }` |
+| `phase-changed` | S → room | `{ phase, endsAt }` |
+| `reveal-play` | S → room | `{ side, grid, bpm, startAt, loops }` |
+| `cast-vote` | Spectator → S | `{ side }` |
+| `vote-progress` | S → room | `{ A, B }` |
+| `match-results` | S → room | `{ scores, winner, judgeComment }` |
+| `rematch` | C → S | `{}` |
+
+### 10.4 Chaos mode
+
+| Event | Direction | Payload |
+|---|---|---|
+| `chaos-started` | S → room | `{ ownership, roundEndsAt }` |
+| `chaos-event` | S → room | `{ type, params, endsAt }` |
+| `ownership-changed` | S → room | `{ ownership }` |
+| `chaos-ended` | S → room | `{ finalGrid }` |
+
+All client → server payloads are validated with Zod schemas from `packages/shared`. Permission rules (phase, side, track ownership, freezes, one vote per spectator) are enforced on the server only.
+
+---
+
+## 11. Project Structure
+
+```
+beatroom/
+├── apps/
+│   ├── web/                      # React + Vite client
+│   │   ├── public/samples/       # kick.wav, snare.wav, ...
+│   │   └── src/
+│   │       ├── audio/            # Tone.js engine, sequencer, effects, export
+│   │       ├── net/              # socket client, clock sync
+│   │       ├── store/            # Zustand stores (room, match, chaos)
+│   │       ├── components/       # Grid, TrackRow, Transport, Avatars, Cursors
+│   │       ├── modes/            # JamView, MatchView (lobby, build, reveal, vote, results), ChaosView
+│   │       ├── visualizer/       # Canvas + FFT
+│   │       └── pages/            # Landing, Room
+│   └── server/                   # Node.js server
+│       └── src/
+│           ├── index.ts          # Express + Socket.io bootstrap
+│           ├── rooms/            # RoomManager, LiveRoom, permissions
+│           ├── handlers/         # socket event handlers per mode
+│           ├── clock/            # ping/pong, transport scheduling
+│           ├── match/            # MatchManager (state machine), VoteCollector, themes.json
+│           ├── scoring/          # scoring criteria, judge comment
+│           ├── chaos/            # ChaosEngine, event definitions
+│           ├── db/               # Mongoose models, persistence service
+│           └── routes/           # REST endpoints
+├── packages/
+│   └── shared/                   # event types, Zod schemas, constants, scoring types
+├── pnpm-workspace.yaml
+└── README.md
+```
+
+---
+
+## 12. Implementation Phases
+
+| Week | Phase | Deliverables | Owner |
+|---|---|---|---|
+| 1 | Design and setup | Moodboard, Figma screens for all modes; monorepo, lint, CI, empty deploys | All |
+| 2 | Single-player engine | Tone.js sequencer, samples, 16-step grid, play/stop, BPM | Audio |
+| 3 | Server foundation | Express + Socket.io, RoomManager, join/leave, roles, room-state, Zod schemas | Backend |
+| 4 | Jam mode | Real-time editing, presence, cursors, playback sync, persistence | Backend + Audio |
+| 5 | Duel mode | Match state machine, private side channels, theme pool, reveal playback, timers | Backend + UI |
+| 6 | Scoring and voting | Scoring engine + unit tests, spectator voting, results screen, judge comment | Backend + UI |
+| 7 | Team Battle, Chaos, ship | 2v2 (reuses Duel with 2 players per side), Chaos engine, polish, deploy, demo rehearsal | All |
+
+**Priorities:** Jam and Duel are the MVP. Team Battle comes almost free once Duel works. Chaos is the first thing to cut if time runs out.
+
+**Suggested roles (team of 3)**
+- **Audio:** Tone.js engine, sequencer, effects, reveal playback, WAV export
+- **Backend:** Node server, rooms, clock sync, match manager, scoring, chaos engine, deployment
+- **Design / UI:** Figma, all mode screens, animations, visualizer, cursors, results screen
+
+**Milestone checks**
+- End of week 2: one person can make a beat locally.
+- End of week 4: two devices jam on one grid in sync (target drift < 20 ms).
+- End of week 5: a full Duel runs from lobby to reveal.
+- End of week 6: scores and votes produce a winner; MVP deployed.
+
+---
+
+## 13. Testing Plan
+
+- **Unit (Vitest):** each scoring criterion with hand-made patterns, clock offset math, permission rules, match state transitions, Zod schemas.
+- **Integration:** run the server in tests, connect several `socket.io-client` instances and play a full Duel and a Chaos round; assert convergence and that side A never receives side B's edits.
+- **Manual sync test:** two phones + laptop; record with a third phone and check the kicks line up.
+- **Scoring sanity check:** have classmates rate 10 beats and compare with the algorithm's ranking; tune weights.
+- **Cross-browser:** Chrome, Firefox, Safari (desktop and iOS).
+
+---
+
+## 14. Deployment
+
+```mermaid
+flowchart LR
+    Dev["GitHub repo (main branch)"] --> V["Vercel: apps/web"]
+    Dev --> R["Render / Railway: apps/server"]
+    R --> DB[("MongoDB Atlas")]
+    R -.-> LLM["LLM API (optional)"]
+    V -- "VITE_SERVER_URL" --> R
+```
+
+- Server environment variables: `MONGODB_URI`, `CLIENT_ORIGIN` (CORS), `LLM_API_KEY` (optional).
+- Web environment variable: `VITE_SERVER_URL`.
+- Free-tier servers sleep when idle: wake the server a few minutes before the demo.
+
+---
+
+## 15. Risks and Mitigations
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| Audio blocked until user gesture | No sound | "Enter studio" button calls `Tone.start()` |
+| Clock drift between devices | Beats out of sync | Lowest-RTT sampling, periodic re-sync, schedule 300 ms ahead |
+| Player leaves mid-match | Match cannot finish | 30 s reconnect grace; otherwise the other side wins by forfeit |
+| Scoring feels unfair | Players disagree with result | Show full breakdown; 40% of the score comes from human votes |
+| Chaos mode is just noise | Bad experience | Track ownership limits who edits what; events are timed and announced |
+| Opponent grid leaks | Cheating | Server filters snapshots and uses side channels; never send the other grid before Reveal |
+| LLM slow or down | Results screen hangs | 3 s timeout, template fallback |
+| Safari / iOS audio quirks | Silent on iPhone | Test early; resume AudioContext on visibility change |
+| Server sleeps on free tier | Slow first join in demo | Warm up before the demo |
+| Scope creep | Unfinished MVP | Jam + Duel first; Team Battle next; Chaos last |
+
+---
+
+## 16. Definition of Done
+
+- **Jam:** two users on different devices edit one grid and hear changes within ~100 ms, with playback in sync.
+- **Duel:** a full match runs from lobby to results, with hidden grids, synced reveal, spectator voting and a score breakdown.
+- **Team Battle:** the same flow with two players per side sharing a grid.
+- **Chaos:** four players with track ownership survive a 5-minute round with at least 4 event types.
+- Reloading the page restores the room; finished matches are stored in the database.
+- The app is deployed at a public URL, and the README documents setup, architecture, clock sync and scoring.
