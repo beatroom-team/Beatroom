@@ -16,7 +16,7 @@ Start here. Read the documents in this order the first time:
 - **Product decisions** (modes, rules, scoring weights, event names): [implementation-plan.md](implementation-plan.md). Change the plan in the same PR that changes the behavior.
 - **Code conventions and patterns:** [implementation-guide.md](implementation-guide.md).
 - **Process** (branches, commits, PRs): [git-workflow.md](git-workflow.md).
-- **Task tracking:** the [Beatroom GitHub Project](https://github.com/users/DinVisel/projects/2) board and the repository's issues.
+- **Task tracking:** the repository's [GitHub issues](https://github.com/beatroom-team/Beatroom/issues), plus an organization Projects board if the team adds one.
 
 ## Keeping the docs alive
 

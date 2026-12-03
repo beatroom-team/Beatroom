@@ -19,7 +19,7 @@ flowchart LR
 
 ## 1. Issues and the project board
 
-All work is tracked as GitHub issues on the [Beatroom project board](https://github.com/users/DinVisel/projects/2).
+All work is tracked as [GitHub issues](https://github.com/beatroom-team/Beatroom/issues) in the beatroom-team organization. If the team adds a Projects board to the organization, set it up as described below and add every issue to it.
 
 ### 1.1 Board columns (Status field)
 

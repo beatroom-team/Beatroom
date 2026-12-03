@@ -44,7 +44,7 @@ docs/              Plan and developer guides
 > These commands work once the Week 1 scaffold is merged.
 
 ```bash
-git clone https://github.com/DinVisel/Beatroom.git
+git clone https://github.com/beatroom-team/Beatroom.git
 cd Beatroom
 corepack enable
 pnpm install
@@ -68,7 +68,7 @@ The web app runs at http://localhost:5173 and the server at http://localhost:300
 
 ## Contributing
 
-Work is tracked on the [Beatroom project board](https://github.com/users/DinVisel/projects/2). In short: pick an issue, branch from `main` (`feat/12-short-desc`), commit with [Conventional Commits](https://www.conventionalcommits.org/), open a PR with `Closes #12`, get one approval and green CI, then squash merge. Read [CONTRIBUTING.md](CONTRIBUTING.md) before your first PR.
+Work is tracked in [GitHub issues](https://github.com/beatroom-team/Beatroom/issues). In short: pick an issue, branch from `main` (`feat/12-short-desc`), commit with [Conventional Commits](https://www.conventionalcommits.org/), open a PR with `Closes #12`, get one approval and green CI, then squash merge. Read [CONTRIBUTING.md](CONTRIBUTING.md) before your first PR.
 
 ## For coding agents
 

@@ -22,7 +22,7 @@ Follow [docs/development-setup.md](docs/development-setup.md): Node 20+, `corepa
 
 Full details: [docs/git-workflow.md](docs/git-workflow.md).
 
-1. **Pick or create an issue** on the [project board](https://github.com/users/DinVisel/projects/2). Assign yourself and move it to **In Progress**. One issue should be about one day of work.
+1. **Pick or create an issue** in [GitHub issues](https://github.com/beatroom-team/Beatroom/issues). Assign yourself and move it to **In Progress**. One issue should be about one day of work.
 2. **Branch from `main`:** `git switch main && git pull --ff-only && git switch -c feat/12-short-desc`.
    Prefixes: `feat/`, `fix/`, `refactor/`, `test/`, `docs/`, `chore/`, `perf/`.
 3. **Code and test.** Follow the patterns in the implementation guide. New logic gets unit tests; bug fixes get a regression test.

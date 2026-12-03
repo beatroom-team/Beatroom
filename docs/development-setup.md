@@ -18,7 +18,7 @@ Recommended editor setup: VS Code with ESLint, Prettier, Tailwind CSS IntelliSen
 ## 2. First-time setup
 
 ```bash
-git clone https://github.com/DinVisel/Beatroom.git
+git clone https://github.com/beatroom-team/Beatroom.git
 cd Beatroom
 corepack enable
 pnpm install
