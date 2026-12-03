@@ -1,0 +1,81 @@
+# Beatroom
+
+Real-time collaborative and competitive beat-making in the browser.
+
+Join a room from any device, build a beat together on a 16-step sequencer, and hear every edit instantly with playback in sync across devices. Or go head to head in timed challenges, scored by an algorithm and by spectator votes.
+
+> **Status:** planning. The design is complete; the application code starts with the Week 1 scaffold. See the [implementation plan](docs/implementation-plan.md#12-implementation-phases) for the schedule.
+
+## Game modes
+
+| Mode | Players | Goal | Priority |
+|---|---|---|---|
+| **Jam** | 2, one shared grid | Make a beat together, no timer | MVP |
+| **Duel** | 1 vs 1, private grids | Best beat on a theme in 3 minutes, then reveal and vote | MVP |
+| **Team Battle** | 2 vs 2, one grid per team | Duel with teammates sharing a grid | P1 |
+| **Chaos** | 4, one shared grid | Keep the groove through random chaos events | P2 |
+
+Spectators can join any room by link or QR code, listen to the reveal and vote from their phones.
+
+## How it works
+
+- **Audio is generated locally** in every browser with Tone.js. The server only carries *state* (steps, tempo, effects, timers, scores), never audio, so traffic is tiny and latency is low.
+- **The server is authoritative.** Clients send intents over Socket.io; the Node.js server validates them with shared Zod schemas, applies them and broadcasts the result.
+- **Clock sync** estimates each device's offset from the server clock, so everyone starts the loop at the same real-world moment.
+- **Scoring** is deterministic and explainable: groove, density, syncopation, variety and theme compliance (60%) plus spectator votes (40%).
+
+Details, diagrams and the full event contract are in the [implementation plan](docs/implementation-plan.md).
+
+## Tech stack
+
+React, Vite, TypeScript, Tone.js, Zustand, Tailwind CSS, Framer Motion · Node.js, Express, Socket.io, Zod · MongoDB Atlas + Mongoose · pnpm workspaces · Vercel (web) + Render/Railway (server).
+
+## Repository layout
+
+```
+apps/web/          React + Vite client
+apps/server/       Node.js + Express + Socket.io server
+packages/shared/   Socket events, Zod schemas, types, constants
+docs/              Plan and developer guides
+```
+
+## Quick start
+
+> These commands work once the Week 1 scaffold is merged.
+
+```bash
+git clone https://github.com/DinVisel/Beatroom.git
+cd Beatroom
+corepack enable
+pnpm install
+cp apps/server/.env.example apps/server/.env
+cp apps/web/.env.example apps/web/.env
+pnpm dev
+```
+
+The web app runs at http://localhost:5173 and the server at http://localhost:3001. Full setup, environment variables and troubleshooting: [docs/development-setup.md](docs/development-setup.md).
+
+## Documentation
+
+| Document | Purpose |
+|---|---|
+| [docs/implementation-plan.md](docs/implementation-plan.md) | **What** we build: modes, architecture, data flow, event contract, data model, scoring, clock sync, phases |
+| [docs/implementation-guide.md](docs/implementation-guide.md) | **How** we write code: golden rules, patterns per layer, recipes, testing, phase checklist |
+| [docs/git-workflow.md](docs/git-workflow.md) | Issues, project board, branches, commits, pull requests, reviews, merging |
+| [docs/development-setup.md](docs/development-setup.md) | Tools, install, environment variables, scripts, troubleshooting |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Short contributor checklist |
+| [AGENTS.md](AGENTS.md) | Rules for AI coding agents |
+
+## Contributing
+
+Work is tracked on the [Beatroom project board](https://github.com/users/DinVisel/projects/2). In short: pick an issue, branch from `main` (`feat/12-short-desc`), commit with [Conventional Commits](https://www.conventionalcommits.org/), open a PR with `Closes #12`, get one approval and green CI, then squash merge. Read [CONTRIBUTING.md](CONTRIBUTING.md) before your first PR.
+
+## For coding agents
+
+If you are an AI coding agent (Claude Code, Codex, Copilot, Cursor or similar):
+
+1. **Read [AGENTS.md](AGENTS.md) first.** It holds the hard rules, the commands to run, and the git rules for agents.
+2. Then read [docs/implementation-plan.md](docs/implementation-plan.md) and [docs/implementation-guide.md](docs/implementation-guide.md) for the area you are changing.
+3. Follow [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/git-workflow.md](docs/git-workflow.md) for branches, commits and PRs.
+
+Key points: never push to `main` or merge PRs, keep the server authoritative, never leak the opponent's grid, never use `setTimeout` for musical timing, keep secrets out of the client, and run `pnpm lint && pnpm typecheck && pnpm test && pnpm build` before reporting a task as done. Claude Code loads `AGENTS.md` automatically through [CLAUDE.md](CLAUDE.md).
