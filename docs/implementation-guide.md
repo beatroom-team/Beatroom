@@ -55,6 +55,7 @@ flowchart LR
 
 - `apps/web` and `apps/server` may import from `@beatroom/shared`. They must **never** import from each other.
 - `packages/shared` must stay **environment-neutral**: no Node APIs, no DOM, no Tone.js, no Mongoose. Only `zod` and pure TypeScript.
+- `@beatroom/shared` exports a custom `@beatroom/source` condition that points at `src/index.ts`. Vite, Vitest, `tsx` and `tsc --noEmit` use it, so edits to `shared` show up immediately without a build. Production builds (`tsc -p tsconfig.build.json`) and `node dist/index.js` use the compiled `dist/` instead. Inside `shared` and `server`, relative imports end in `.js` (Node ESM rules).
 - Pure logic that both sides need (for example `clockOffset()` math, step index helpers, the loop-duration formula) goes in `shared`, with unit tests.
 
 ### Folder ownership inside each app

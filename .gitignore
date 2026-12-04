@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+*.log
+.DS_Store
+
+# Environment files: only the .env.example files are tracked
+.env
+.env.*
+!.env.example

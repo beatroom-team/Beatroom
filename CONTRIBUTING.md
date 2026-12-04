@@ -4,7 +4,7 @@ Thanks for helping build Beatroom. This page is the short version; the details a
 
 ## 1. Get set up
 
-Follow [docs/development-setup.md](docs/development-setup.md): Node 20+, `corepack enable`, `pnpm install`, copy the `.env.example` files, then `pnpm dev`.
+Follow [docs/development-setup.md](docs/development-setup.md): Node 22.12+, `corepack enable`, `pnpm install`, copy the `.env.example` files, then `pnpm dev`.
 
 ## 2. Know the rules
 

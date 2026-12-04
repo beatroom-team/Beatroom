@@ -26,7 +26,7 @@ docs/              Plan and guides
 
 `apps/web` and `apps/server` import only from `@beatroom/shared`, never from each other.
 
-> The application code does not exist yet; the scaffold is a Week 1 task. If a command below fails because the scaffold is missing, say so instead of inventing workarounds.
+> The monorepo scaffold exists, but most application code does not yet. If a command below fails, report the real output instead of inventing workarounds.
 
 ## 3. Commands
 
