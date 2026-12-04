@@ -41,8 +41,6 @@ docs/              Plan and developer guides
 
 ## Quick start
 
-> These commands work once the Week 1 scaffold is merged.
-
 ```bash
 git clone https://github.com/DinVisel/Beatroom.git
 cd Beatroom

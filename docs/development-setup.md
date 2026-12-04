@@ -1,12 +1,12 @@
 # Development Setup
 
-> **Status:** the repository does not contain application code yet. The monorepo scaffold is a Week 1 deliverable (see [implementation plan §12](implementation-plan.md#12-implementation-phases)). The commands below describe the setup that scaffold must provide. Whoever builds the scaffold must make these commands work exactly as written, or update this page in the same PR.
+> **Status:** the monorepo scaffold is in place (#3). `apps/web`, `apps/server` and `packages/shared` are still placeholders that later issues fill in. Every command on this page works on a clean clone; if you change one, update this page in the same PR.
 
 ## 1. Required tools
 
 | Tool | Version | Notes |
 |---|---|---|
-| Node.js | 20 LTS or newer | Pin the version in `.nvmrc` and in `"engines"` in the root `package.json` |
+| Node.js | 22.12 or newer | Pinned in `.nvmrc` and in `"engines"` in the root `package.json`. Vitest 5 and ESLint 10 need at least 22.12 |
 | pnpm | 9 or newer | Enable with `corepack enable`; pin with `"packageManager"` in the root `package.json` |
 | Git | 2.40+ | |
 | GitHub CLI (`gh`) | Optional | Handy for issues and PRs from the terminal |
@@ -73,6 +73,8 @@ All scripts run from the repository root and act on every workspace.
 | `pnpm typecheck` | `tsc --noEmit` on all workspaces | Yes |
 | `pnpm test` | Vitest unit + integration tests | Yes |
 | `pnpm test:watch` | Vitest in watch mode | No |
+
+`pnpm build` builds `packages/shared` first because the apps depend on it. During development you do not need to build `shared`: `pnpm dev`, `pnpm typecheck`, `pnpm lint` and `pnpm test` read its TypeScript source directly (see [implementation guide §2](implementation-guide.md#2-monorepo-layout-and-dependency-direction)).
 
 **Before you push, run:** `pnpm lint && pnpm typecheck && pnpm test`. CI runs the same commands, and a PR cannot merge while they fail.
 
