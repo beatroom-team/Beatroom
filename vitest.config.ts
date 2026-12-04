@@ -11,7 +11,8 @@ export default defineConfig({
     projects: [
       { extends: true, test: { name: "shared", root: "packages/shared", environment: "node" } },
       { extends: true, test: { name: "server", root: "apps/server", environment: "node" } },
-      { extends: true, test: { name: "web", root: "apps/web", environment: "node" } },
+      // The web app has its own Vite config (React, Tailwind, jsdom).
+      "apps/web",
     ],
   },
 });

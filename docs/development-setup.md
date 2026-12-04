@@ -78,7 +78,16 @@ All scripts run from the repository root and act on every workspace.
 
 **Before you push, run:** `pnpm lint && pnpm typecheck && pnpm test`. CI runs the same commands, and a PR cannot merge while they fail.
 
-## 6. Troubleshooting
+## 6. Deploying the web app (Vercel)
+
+`apps/web/vercel.json` holds the build settings and the SPA rewrite that lets `/room/:code` load on refresh. One-time setup in the Vercel dashboard:
+
+1. Import the GitHub repository as a new project.
+2. Set **Root Directory** to `apps/web` and keep "Include files outside the root directory" on (the app imports `packages/shared`).
+3. Add `VITE_SERVER_URL` for Production and Preview, pointing at the deployed server.
+4. Keep the Git integration on: `main` deploys to production, and every PR gets a preview link.
+
+## 7. Troubleshooting
 
 | Symptom | Cause | Fix |
 |---|---|---|
