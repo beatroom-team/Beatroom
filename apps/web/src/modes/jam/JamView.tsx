@@ -1,10 +1,15 @@
-import { useCallback, useReducer, useState } from "react";
+import { useCallback, useMemo, useReducer, useState } from "react";
 import { Link } from "react-router";
 import { Grid } from "../../components/grid";
+import {
+  ConnectionBanner,
+  PresenceBar,
+  type ConnectionStatus,
+  type PresenceUser,
+} from "../../components/presence";
 import { ShareDialog } from "../../components/room/ShareDialog";
 import { TrackControlsPanel, type TrackPatch } from "../../components/tracks";
 import { TransportBar } from "../../components/transport";
-import { Avatar } from "../../components/ui/Avatar";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { createLocalJam, localJamReducer } from "./localJam";
@@ -13,7 +18,10 @@ import { useVisualPlayhead } from "./useVisualPlayhead";
 export interface JamViewProps {
   roomCode: string;
   /** The local user from the join screen; join-room (#23/#24) makes it server-backed. */
-  me: { id: string; nickname: string; color: string };
+  me: PresenceUser;
+  /** Everyone in the room. Until the socket client (#24) exists, it is just me. */
+  users?: readonly PresenceUser[];
+  connection?: ConnectionStatus;
   /** Spectators: watch and listen, no edits (guide §6.4). */
   readOnly?: boolean;
 }
@@ -23,14 +31,22 @@ export interface JamViewProps {
  * now; the room store (#12) and audio engine (#13) replace `localJamReducer` and the
  * visual playhead without changing the layout.
  */
-export function JamView({ roomCode, me, readOnly = false }: JamViewProps) {
+export function JamView({
+  roomCode,
+  me,
+  users,
+  connection = "connected",
+  readOnly = false,
+}: JamViewProps) {
   const [state, dispatch] = useReducer(localJamReducer, undefined, createLocalJam);
   const [shareOpen, setShareOpen] = useState(false);
   const playheadStep = useVisualPlayhead(state.transport === "playing", state.bpm);
 
+  const people = useMemo(() => users ?? [me], [users, me]);
+  // Each step is colored by its author; people who left fall back to a neutral color.
   const colorFor = useCallback(
-    (userId: string) => (userId === me.id ? me.color : "var(--color-ink-subtle)"),
-    [me.id, me.color],
+    (userId: string) => people.find((u) => u.id === userId)?.color ?? "var(--color-ink-subtle)",
+    [people],
   );
   const onToggle = useCallback(
     (trackId: string, step: number) =>
@@ -47,6 +63,7 @@ export function JamView({ roomCode, me, readOnly = false }: JamViewProps) {
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-6xl flex-col gap-4 p-4 md:p-6">
+      <ConnectionBanner status={connection} />
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Link to="/" className="rounded font-display text-xl font-bold">
@@ -57,9 +74,7 @@ export function JamView({ roomCode, me, readOnly = false }: JamViewProps) {
           {readOnly && <Badge>Spectator</Badge>}
         </div>
         <div className="flex items-center gap-3">
-          <div aria-label="People in the room" role="group" className="flex items-center gap-2">
-            <Avatar nickname={me.nickname} color={me.color} size="sm" status="online" />
-          </div>
+          <PresenceBar users={people} meId={me.id} />
           <Button variant="secondary" size="sm" onClick={() => setShareOpen(true)}>
             Share
           </Button>

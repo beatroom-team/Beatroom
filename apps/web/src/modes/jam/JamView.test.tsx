@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { ToastProvider } from "../../components/ui/Toast";
 import { JamView } from "./JamView";
 
-const ME = { id: "me", nickname: "Arda", color: "rgb(255, 93, 115)" };
+const ME = { id: "me", nickname: "Arda", color: "rgb(255, 93, 115)", role: "player" as const };
 
 function setup() {
   render(
@@ -23,7 +23,7 @@ describe("JamView", () => {
     expect(screen.getByRole("grid", { name: "Shared grid" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Track controls" })).toBeInTheDocument();
     expect(screen.getAllByRole("row")).toHaveLength(6);
-    expect(screen.getByRole("img", { name: "Arda (online)" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Arda (you)" })).toBeInTheDocument();
   });
 
   it("makes a beat: toggling a step colors it with my color", () => {

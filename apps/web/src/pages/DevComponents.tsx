@@ -1,5 +1,11 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Grid, type GridTrack } from "../components/grid";
+import {
+  ConnectionBanner,
+  PresenceBar,
+  type ConnectionStatus,
+  type PresenceUser,
+} from "../components/presence";
 import { TrackControlsPanel, type TrackMix, type TrackPatch } from "../components/tracks";
 import { TransportBar, type TransportStatus } from "../components/transport";
 import { useVisualPlayhead } from "../modes/jam/useVisualPlayhead";
@@ -145,6 +151,73 @@ function MixerDemo() {
   );
 }
 
+const DEMO_NAMES = ["Emir", "Mehmet", "dj kat", "Zeynep", "Jury 1", "Jury 2", "Jury 3"];
+const DEMO_ME: PresenceUser = {
+  id: "me",
+  nickname: "Arda",
+  color: PLAYER_COLORS[0],
+  role: "player",
+};
+
+function PresenceDemo() {
+  const [users, setUsers] = useState<PresenceUser[]>([DEMO_ME]);
+  const [connection, setConnection] = useState<ConnectionStatus>("connected");
+  const nextId = useRef(0);
+
+  function add(role: PresenceUser["role"]) {
+    const n = nextId.current++;
+    setUsers((current) => {
+      const players = current.filter((u) => u.role === "player").length;
+      return [
+        ...current,
+        {
+          id: `u${n}`,
+          nickname: DEMO_NAMES[n % DEMO_NAMES.length] ?? "Guest",
+          color: PLAYER_COLORS[players % PLAYER_COLORS.length] ?? PLAYER_COLORS[0],
+          role,
+        },
+      ];
+    });
+  }
+
+  function removeLast(role: PresenceUser["role"]) {
+    setUsers((current) => {
+      const index = current.findLastIndex((u) => u.role === role && u.id !== DEMO_ME.id);
+      return index < 0 ? current : current.filter((_, i) => i !== index);
+    });
+  }
+
+  return (
+    <div className="flex w-full flex-col gap-4">
+      <ConnectionBanner status={connection} />
+      <PresenceBar users={users} meId={DEMO_ME.id} />
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" size="sm" onClick={() => add("player")}>
+          Player joins
+        </Button>
+        <Button variant="secondary" size="sm" onClick={() => removeLast("player")}>
+          Player leaves
+        </Button>
+        <Button variant="secondary" size="sm" onClick={() => add("spectator")}>
+          Spectator joins
+        </Button>
+        <Button variant="secondary" size="sm" onClick={() => removeLast("spectator")}>
+          Spectator leaves
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() =>
+            setConnection((c) => (c === "reconnecting" ? "connected" : "reconnecting"))
+          }
+        >
+          {connection === "reconnecting" ? "Reconnect" : "Drop connection"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function Gallery() {
   const [modalOpen, setModalOpen] = useState(false);
   const [bpm, setBpm] = useState(120);
@@ -176,6 +249,10 @@ function Gallery() {
             <span className="text-xs text-ink-subtle">{bg.slice(3)}</span>
           </div>
         ))}
+      </Section>
+
+      <Section title="Presence">
+        <PresenceDemo />
       </Section>
 
       <Section title="Transport">

@@ -25,11 +25,20 @@ export interface AvatarProps {
   color: string;
   size?: AvatarSize;
   status?: AvatarStatus;
+  /** Overrides the accessible name, e.g. "Arda (you)". */
+  label?: string;
   className?: string;
 }
 
-export function Avatar({ nickname, color, size = "md", status, className }: AvatarProps) {
-  const label = status ? `${nickname} (${status})` : nickname;
+export function Avatar({
+  nickname,
+  color,
+  size = "md",
+  status,
+  label: labelOverride,
+  className,
+}: AvatarProps) {
+  const label = labelOverride ?? (status ? `${nickname} (${status})` : nickname);
 
   return (
     <span role="img" aria-label={label} className={cx("relative inline-flex", className)}>
