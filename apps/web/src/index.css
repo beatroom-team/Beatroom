@@ -1,1 +1,77 @@
 @import "tailwindcss";
+
+/*
+ * Design tokens (#10). PLACEHOLDER values until the visual direction (#8) lands:
+ * swap the values here and every component follows. Keep player colors in sync
+ * with PLAYER_COLORS in src/components/ui/tokens.ts.
+ */
+@theme {
+  /* Surfaces, darkest to lightest */
+  --color-surface-950: #0a0a0f;
+  --color-surface-900: #111119;
+  --color-surface-800: #1a1a25;
+  --color-surface-700: #262634;
+  --color-surface-600: #363647;
+
+  /* Text */
+  --color-ink: #f4f4f8;
+  --color-ink-muted: #a6a6ba;
+  --color-ink-subtle: #6e6e84;
+
+  /* Brand and status */
+  --color-accent: #7c5cff;
+  --color-accent-strong: #9277ff;
+  --color-success: #22c55e;
+  --color-warning: #f59e0b;
+  --color-danger: #ef4444;
+
+  /* Player colors, in seat order */
+  --color-player-1: #ff5d73;
+  --color-player-2: #22d3ee;
+  --color-player-3: #a3e635;
+  --color-player-4: #fbbf24;
+
+  /* Type */
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Spacing additions (base scale is Tailwind's 0.25rem) */
+  --spacing-cell: 2.75rem;
+
+  /* Radius */
+  --radius-cell: 0.375rem;
+  --radius-control: 0.625rem;
+  --radius-panel: 1rem;
+
+  /* Shadows */
+  --shadow-panel: 0 8px 24px -8px rgb(0 0 0 / 0.6);
+  --shadow-glow: 0 0 0 1px rgb(124 92 255 / 0.5), 0 0 24px -4px rgb(124 92 255 / 0.6);
+
+  /* Motion: keep UI animations under ~300 ms (guide §6.4) */
+  --ease-snappy: cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-surface-950 font-sans text-ink antialiased;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent-strong;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
