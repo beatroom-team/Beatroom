@@ -14,10 +14,10 @@ describe("routes", () => {
     expect(screen.getByRole("heading", { name: "Beatroom" })).toBeInTheDocument();
   });
 
-  it("renders the Room page with the code at /room/:code", () => {
+  it("renders the Enter studio gate for the room at /room/:code", () => {
     renderAt("/room/k7x2mq");
-    expect(screen.getByRole("heading", { name: "Room" })).toBeInTheDocument();
-    expect(screen.getByText("k7x2mq")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Room k7x2mq" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Enter studio" })).toBeInTheDocument();
   });
 
   it("lazy-loads the component gallery at /dev/components", async () => {

@@ -1,7 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Grid, type GridTrack } from "../components/grid";
 import { TrackControlsPanel, type TrackMix, type TrackPatch } from "../components/tracks";
 import { TransportBar, type TransportStatus } from "../components/transport";
+import { useVisualPlayhead } from "../modes/jam/useVisualPlayhead";
 import {
   Avatar,
   Badge,
@@ -12,7 +13,6 @@ import {
   Modal,
   PLAYER_COLORS,
   Slider,
-  ToastProvider,
   useToast,
 } from "../components/ui";
 
@@ -69,32 +69,10 @@ function demoTracks(): GridTrack[] {
   }));
 }
 
-/**
- * Visual-only playhead for the gallery: derives the step from the frame clock.
- * The real playhead comes from the audio engine (#13), never from timers.
- */
-function useDemoPlayhead(running: boolean, bpm: number): number | null {
-  const [step, setStep] = useState<number | null>(null);
-  useEffect(() => {
-    if (!running) {
-      setStep(null);
-      return;
-    }
-    const start = performance.now();
-    const stepMs = 60_000 / bpm / 4;
-    let frame = requestAnimationFrame(function tick(t) {
-      setStep(Math.floor((t - start) / stepMs) % 16);
-      frame = requestAnimationFrame(tick);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [running, bpm]);
-  return step;
-}
-
 function GridDemo({ bpm, running }: { bpm: number; running: boolean }) {
   const [tracks, setTracks] = useState(demoTracks);
   const [readOnly, setReadOnly] = useState(false);
-  const playheadStep = useDemoPlayhead(running, bpm);
+  const playheadStep = useVisualPlayhead(running, bpm);
 
   function toggle(trackId: string, step: number) {
     setTracks((current) =>
@@ -319,11 +297,7 @@ function Gallery() {
   );
 }
 
-/** Living style guide for the base UI kit (#10). */
+/** Living style guide for the base UI kit (#10). Toasts come from AppLayout. */
 export function DevComponents() {
-  return (
-    <ToastProvider>
-      <Gallery />
-    </ToastProvider>
-  );
+  return <Gallery />;
 }
