@@ -1,21 +1,108 @@
-import { useParams } from "react-router";
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, useParams } from "react-router";
+import { JoinScreen } from "../components/room/JoinScreen";
+import { MODE_INFO } from "../components/room/ModePicker";
+import type { JoinIdentity } from "../components/room/join";
 import { StudioGate, stubAudio } from "../components/studio";
-import { PLAYER_COLORS } from "../components/ui/tokens";
 import { JamView } from "../modes/jam/JamView";
+import { useRoomsApi } from "../net/RoomsApiContext";
+import { isRoomCode } from "../net/roomCode";
+import type { RoomInfo } from "../net/roomsApi";
 
-/** Local placeholder until nickname/color come from the join screen (#25) and join-room. */
-const LOCAL_ME = { id: "me", nickname: "You", color: PLAYER_COLORS[0] };
+type RoomLoad =
+  | { status: "loading" }
+  | { status: "missing" }
+  | { status: "error"; message: string }
+  | { status: "ready"; room: RoomInfo };
+
+function Notice({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-4 p-6 text-center">
+      <h1 className="font-display text-2xl font-semibold">{title}</h1>
+      {children}
+      <Link className="text-ink-muted underline underline-offset-4 hover:text-ink" to="/">
+        Back to Beatroom
+      </Link>
+    </main>
+  );
+}
 
 /**
- * A room: Enter studio gate, then the mode view (plan §6.1). Every room is a local
- * Jam for now; the mode comes from room-state once the server exists (#23/#24).
+ * A room (plan §6.1): look it up, pick nickname/color/role, Enter studio, then the
+ * mode view. Only Jam has a view so far; the others arrive with their issues.
  */
 export function Room() {
-  const { code = "" } = useParams();
+  const params = useParams();
+  // Codes are lowercase; accept links typed in caps.
+  const code = (params.code ?? "").toLowerCase();
+  const api = useRoomsApi();
+  const [load, setLoad] = useState<RoomLoad>({ status: "loading" });
+  const [me, setMe] = useState<JoinIdentity | null>(null);
 
+  useEffect(() => {
+    setMe(null);
+    if (!isRoomCode(code)) {
+      setLoad({ status: "missing" });
+      return;
+    }
+    let current = true;
+    setLoad({ status: "loading" });
+    api.getRoom(code).then(
+      (room) => {
+        if (current) setLoad(room ? { status: "ready", room } : { status: "missing" });
+      },
+      (error: unknown) => {
+        if (current) {
+          const message = error instanceof Error ? error.message : "Couldn't load the room.";
+          setLoad({ status: "error", message });
+        }
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, code]);
+
+  if (load.status === "loading") {
+    return (
+      <main className="flex min-h-dvh items-center justify-center">
+        <p role="status" className="text-ink-muted">
+          Finding room…
+        </p>
+      </main>
+    );
+  }
+  if (load.status === "missing") {
+    return <Notice title="Room not found">That room doesn’t exist or has closed.</Notice>;
+  }
+  if (load.status === "error") {
+    return (
+      <Notice title="Couldn’t open the room">
+        <p role="alert" className="text-ink-muted">
+          {load.message}
+        </p>
+      </Notice>
+    );
+  }
+
+  const { room } = load;
+  if (!me) return <JoinScreen room={room} onJoin={setMe} />;
+
+  const modeName = MODE_INFO[room.mode].name;
   return (
-    <StudioGate roomCode={code} mode="Jam" unlock={stubAudio.unlock} load={stubAudio.load}>
-      <JamView roomCode={code} me={LOCAL_ME} />
+    <StudioGate
+      roomCode={room.code}
+      mode={modeName}
+      unlock={stubAudio.unlock}
+      load={stubAudio.load}
+    >
+      {room.mode === "jam" ? (
+        <JamView roomCode={room.code} me={me} readOnly={me.role === "spectator"} />
+      ) : (
+        <Notice title={`${modeName} is coming soon`}>
+          <p className="text-ink-muted">Only Jam rooms work so far.</p>
+        </Notice>
+      )}
     </StudioGate>
   );
 }

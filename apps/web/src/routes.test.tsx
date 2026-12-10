@@ -14,10 +14,9 @@ describe("routes", () => {
     expect(screen.getByRole("heading", { name: "Beatroom" })).toBeInTheDocument();
   });
 
-  it("renders the Enter studio gate for the room at /room/:code", () => {
+  it("renders the join screen for the room at /room/:code", async () => {
     renderAt("/room/k7x2mq");
-    expect(screen.getByRole("heading", { name: "Room k7x2mq" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Enter studio" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Join room k7x2mq" })).toBeInTheDocument();
   });
 
   it("lazy-loads the component gallery at /dev/components", async () => {

@@ -1,17 +1,21 @@
-import { useCallback, useReducer } from "react";
+import { useCallback, useReducer, useState } from "react";
 import { Link } from "react-router";
 import { Grid } from "../../components/grid";
+import { ShareDialog } from "../../components/room/ShareDialog";
 import { TrackControlsPanel, type TrackPatch } from "../../components/tracks";
 import { TransportBar } from "../../components/transport";
 import { Avatar } from "../../components/ui/Avatar";
 import { Badge } from "../../components/ui/Badge";
+import { Button } from "../../components/ui/Button";
 import { createLocalJam, localJamReducer } from "./localJam";
 import { useVisualPlayhead } from "./useVisualPlayhead";
 
 export interface JamViewProps {
   roomCode: string;
-  /** The local user; until join-room (#23/#24) this is a local placeholder. */
+  /** The local user from the join screen; join-room (#23/#24) makes it server-backed. */
   me: { id: string; nickname: string; color: string };
+  /** Spectators: watch and listen, no edits (guide §6.4). */
+  readOnly?: boolean;
 }
 
 /**
@@ -19,8 +23,9 @@ export interface JamViewProps {
  * now; the room store (#12) and audio engine (#13) replace `localJamReducer` and the
  * visual playhead without changing the layout.
  */
-export function JamView({ roomCode, me }: JamViewProps) {
+export function JamView({ roomCode, me, readOnly = false }: JamViewProps) {
   const [state, dispatch] = useReducer(localJamReducer, undefined, createLocalJam);
+  const [shareOpen, setShareOpen] = useState(false);
   const playheadStep = useVisualPlayhead(state.transport === "playing", state.bpm);
 
   const colorFor = useCallback(
@@ -49,11 +54,18 @@ export function JamView({ roomCode, me }: JamViewProps) {
           </Link>
           <Badge tone="accent">Jam</Badge>
           <span className="font-mono text-sm text-ink-muted">{roomCode}</span>
+          {readOnly && <Badge>Spectator</Badge>}
         </div>
-        <div aria-label="People in the room" role="group" className="flex items-center gap-2">
-          <Avatar nickname={me.nickname} color={me.color} size="sm" status="online" />
+        <div className="flex items-center gap-3">
+          <div aria-label="People in the room" role="group" className="flex items-center gap-2">
+            <Avatar nickname={me.nickname} color={me.color} size="sm" status="online" />
+          </div>
+          <Button variant="secondary" size="sm" onClick={() => setShareOpen(true)}>
+            Share
+          </Button>
         </div>
       </header>
+      <ShareDialog open={shareOpen} onClose={() => setShareOpen(false)} roomCode={roomCode} />
 
       <TransportBar
         status={state.transport}
@@ -61,6 +73,7 @@ export function JamView({ roomCode, me }: JamViewProps) {
         onPlay={onPlay}
         onStop={onStop}
         onBpmChange={onBpmChange}
+        readOnly={readOnly}
       />
 
       <main className="flex flex-col gap-4">
@@ -77,6 +90,7 @@ export function JamView({ roomCode, me }: JamViewProps) {
             colorFor={colorFor}
             playheadStep={playheadStep}
             onToggle={onToggle}
+            readOnly={readOnly}
           />
         </section>
 
@@ -87,7 +101,7 @@ export function JamView({ roomCode, me }: JamViewProps) {
           <h2 id="jam-mixer-title" className="text-sm font-semibold text-ink-muted">
             Mixer
           </h2>
-          <TrackControlsPanel tracks={state.tracks} onChange={onTrackChange} />
+          <TrackControlsPanel tracks={state.tracks} onChange={onTrackChange} readOnly={readOnly} />
         </section>
       </main>
     </div>
