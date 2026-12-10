@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Grid, type GridTrack } from "../components/grid";
+import { TrackControlsPanel, type TrackMix, type TrackPatch } from "../components/tracks";
+import { TransportBar, type TransportStatus } from "../components/transport";
 import {
   Avatar,
   Badge,
@@ -89,9 +91,8 @@ function useDemoPlayhead(running: boolean, bpm: number): number | null {
   return step;
 }
 
-function GridDemo({ bpm }: { bpm: number }) {
+function GridDemo({ bpm, running }: { bpm: number; running: boolean }) {
   const [tracks, setTracks] = useState(demoTracks);
-  const [running, setRunning] = useState(false);
   const [readOnly, setReadOnly] = useState(false);
   const playheadStep = useDemoPlayhead(running, bpm);
 
@@ -108,9 +109,6 @@ function GridDemo({ bpm }: { bpm: number }) {
   return (
     <div className="flex w-full min-w-0 flex-col gap-4">
       <div className="flex flex-wrap gap-3">
-        <Button variant="secondary" size="sm" onClick={() => setRunning((r) => !r)}>
-          {running ? "Stop playhead" : "Run playhead"}
-        </Button>
         <Button variant="secondary" size="sm" onClick={() => setReadOnly((r) => !r)}>
           {readOnly ? "Make editable" : "Make read-only"}
         </Button>
@@ -124,8 +122,47 @@ function GridDemo({ bpm }: { bpm: number }) {
         onToggle={toggle}
       />
       <p className="text-xs text-ink-subtle">
-        Visual-only playhead at the Tempo slider’s BPM, no audio. Your toggles use P1’s color.
+        Visual-only playhead driven by the transport above, no audio. Your toggles use P1’s color.
       </p>
+    </div>
+  );
+}
+
+function demoMix(): TrackMix[] {
+  return DEMO_TRACKS.map((id) => ({
+    id,
+    volume: id === "kick" ? 0 : -6,
+    muted: id === "synth",
+    effects: { filterFreq: 18_000, reverbWet: id === "clap" ? 0.4 : 0.1, delayWet: 0 },
+  }));
+}
+
+/** Applies a `set-track`-shaped patch locally, as the room store will (#12). */
+function applyPatch(track: TrackMix, patch: TrackPatch): TrackMix {
+  return { ...track, ...patch, effects: { ...track.effects, ...patch.effects } };
+}
+
+function MixerDemo() {
+  const [mix, setMix] = useState(demoMix);
+  const [readOnly, setReadOnly] = useState(false);
+  return (
+    <div className="flex w-full min-w-0 flex-col gap-4">
+      <Button
+        className="self-start"
+        variant="secondary"
+        size="sm"
+        onClick={() => setReadOnly((r) => !r)}
+      >
+        {readOnly ? "Make editable" : "Make read-only"}
+      </Button>
+      <TrackControlsPanel
+        tracks={mix}
+        readOnly={readOnly}
+        colorFor={(id) => (id === "kick" || id === "hat" ? PLAYER_COLORS[0] : PLAYER_COLORS[1])}
+        onChange={(trackId, patch) =>
+          setMix((current) => current.map((t) => (t.id === trackId ? applyPatch(t, patch) : t)))
+        }
+      />
     </div>
   );
 }
@@ -133,6 +170,7 @@ function GridDemo({ bpm }: { bpm: number }) {
 function Gallery() {
   const [modalOpen, setModalOpen] = useState(false);
   const [bpm, setBpm] = useState(120);
+  const [transport, setTransport] = useState<TransportStatus>("stopped");
   const [volume, setVolume] = useState(0.8);
   const [reverb, setReverb] = useState(0.3);
   const [cutoff, setCutoff] = useState(0.7);
@@ -162,8 +200,34 @@ function Gallery() {
         ))}
       </Section>
 
+      <Section title="Transport">
+        <TransportBar
+          className="w-full"
+          status={transport}
+          bpm={bpm}
+          onPlay={() => setTransport("playing")}
+          onStop={() => setTransport("stopped")}
+          onBpmChange={setBpm}
+        />
+        <TransportBar
+          readOnly
+          status={transport}
+          bpm={bpm}
+          onPlay={() => {}}
+          onStop={() => {}}
+          onBpmChange={() => {}}
+        />
+        <p className="w-full text-xs text-ink-subtle">
+          Press Space anywhere outside a control to play/stop. Second bar: spectator view.
+        </p>
+      </Section>
+
       <Section title="Grid">
-        <GridDemo bpm={bpm} />
+        <GridDemo bpm={bpm} running={transport === "playing"} />
+      </Section>
+
+      <Section title="Track controls">
+        <MixerDemo />
       </Section>
 
       <Section title="Button">
@@ -202,7 +266,7 @@ function Gallery() {
           label="Tempo"
           value={bpm}
           min={60}
-          max={200}
+          max={180}
           step={1}
           format={(v) => `${v} BPM`}
           onChange={setBpm}
