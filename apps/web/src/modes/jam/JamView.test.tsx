@@ -1,10 +1,15 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { ToastProvider } from "../../components/ui/Toast";
+import { roomStore } from "../../store/roomStore";
 import { JamView } from "./JamView";
 
 const ME = { id: "me", nickname: "Arda", color: "rgb(255, 93, 115)", role: "player" as const };
+
+beforeEach(() => {
+  roomStore.getState().enterRoom({ code: "k7x2mq", mode: "jam", users: [ME] });
+});
 
 function setup() {
   render(
@@ -32,6 +37,23 @@ describe("JamView", () => {
     fireEvent.click(cell);
     expect(cell).toHaveAttribute("aria-pressed", "true");
     expect((cell.querySelector("span") as HTMLElement).style.backgroundColor).toBe(ME.color);
+    expect(roomStore.getState().grids.main!.tracks[0]!.pattern[0]).toBe("me");
+  });
+
+  it("shows changes made to the store elsewhere, colored by their author", () => {
+    roomStore.getState().enterRoom({
+      code: "k7x2mq",
+      mode: "jam",
+      users: [ME, { id: "emir", nickname: "Emir", color: "rgb(34, 211, 238)", role: "player" }],
+    });
+    setup();
+    act(() => roomStore.getState().toggleStep("main", "snare", 2, "emir"));
+    const cell = screen.getByRole("button", { name: "Snare, step 3" });
+    expect(cell).toHaveAttribute("aria-pressed", "true");
+    expect((cell.querySelector("span") as HTMLElement).style.backgroundColor).toBe(
+      "rgb(34, 211, 238)",
+    );
+    expect(screen.getByRole("img", { name: "Emir" })).toBeInTheDocument();
   });
 
   it("plays and stops with Space", () => {

@@ -1,0 +1,145 @@
+/**
+ * Room state and its pure reducer (#12, guide §6.2). Works locally for now; the socket
+ * client (#24) will replace local application with intents to the server and apply the
+ * server's broadcasts through the same reducer.
+ * TODO(#5): take Mode, GridId, Track, TRACK_IDS and the user type from @beatroom/shared.
+ */
+import { STEPS } from "@beatroom/shared";
+import type { GridTrack } from "../components/grid";
+import type { PresenceUser } from "../components/presence";
+import { clampBpm, type TrackMix, type TrackPatch } from "../components/tracks";
+import type { RoomMode } from "../net/roomsApi";
+
+/** Track ids from plan §9.1. */
+export const TRACK_IDS = ["kick", "snare", "hat", "clap", "bass", "synth"] as const;
+
+export type GridId = "main" | "A" | "B";
+export type RoomTrack = GridTrack & TrackMix & { pattern: (string | null)[] };
+export interface RoomGrid {
+  tracks: RoomTrack[];
+}
+
+export interface RoomState {
+  code: string;
+  mode: RoomMode;
+  bpm: number;
+  /** jam, chaos: { main }; duel, team: { A, B } (plan §9.1). */
+  grids: Partial<Record<GridId, RoomGrid>>;
+  /** Shared start time in server ms (plan §8); null while stopped. */
+  transport: { playing: boolean; startAt: number | null };
+  users: PresenceUser[];
+  /** Bumped on every applied change; the server's value wins once it exists. */
+  version: number;
+}
+
+export type RoomAction =
+  | { type: "toggleStep"; gridId: GridId; trackId: string; step: number; userId: string }
+  | { type: "setTrack"; gridId: GridId; trackId: string; patch: TrackPatch }
+  | { type: "setBpm"; bpm: number }
+  | { type: "play"; startAt: number }
+  | { type: "stop" };
+
+export function createTrack(id: string): RoomTrack {
+  return {
+    id,
+    pattern: Array<string | null>(STEPS).fill(null),
+    volume: 0,
+    muted: false,
+    effects: { filterFreq: 18_000, reverbWet: 0, delayWet: 0 },
+  };
+}
+
+function gridIdsFor(mode: RoomMode): GridId[] {
+  return mode === "duel" || mode === "team" ? ["A", "B"] : ["main"];
+}
+
+export interface RoomInit {
+  code: string;
+  mode: RoomMode;
+  users?: PresenceUser[];
+  bpm?: number;
+}
+
+/** A fresh room: empty grids for the mode, 120 BPM, stopped. */
+export function createRoomState({ code, mode, users = [], bpm = 120 }: RoomInit): RoomState {
+  return {
+    code,
+    mode,
+    bpm,
+    grids: Object.fromEntries(
+      gridIdsFor(mode).map((id) => [id, { tracks: TRACK_IDS.map(createTrack) }]),
+    ),
+    transport: { playing: false, startAt: null },
+    users,
+    version: 0,
+  };
+}
+
+/**
+ * Replaces one track, keeping every other grid, track and pattern array by reference so
+ * narrow selectors on the rest of the room don't fire.
+ */
+function updateTrack(
+  state: RoomState,
+  gridId: GridId,
+  trackId: string,
+  update: (track: RoomTrack) => RoomTrack,
+): RoomState {
+  const grid = state.grids[gridId];
+  if (!grid?.tracks.some((t) => t.id === trackId)) return state;
+  return {
+    ...state,
+    grids: {
+      ...state.grids,
+      [gridId]: { tracks: grid.tracks.map((t) => (t.id === trackId ? update(t) : t)) },
+    },
+  };
+}
+
+function apply(state: RoomState, action: RoomAction): RoomState {
+  switch (action.type) {
+    case "toggleStep": {
+      const { gridId, trackId, step, userId } = action;
+      if (!Number.isInteger(step) || step < 0 || step >= STEPS) return state;
+      return updateTrack(state, gridId, trackId, (t) => ({
+        ...t,
+        // Off → on stores the author; on → off clears it (plan §9.1).
+        pattern: t.pattern.map((author, i) => (i === step ? (author ? null : userId) : author)),
+      }));
+    }
+    case "setTrack":
+      return updateTrack(state, action.gridId, action.trackId, (t) => ({
+        ...t,
+        ...(action.patch.volume !== undefined && { volume: action.patch.volume }),
+        ...(action.patch.muted !== undefined && { muted: action.patch.muted }),
+        effects: { ...t.effects, ...action.patch.effects },
+      }));
+    case "setBpm": {
+      const bpm = clampBpm(action.bpm);
+      return bpm === null || bpm === state.bpm ? state : { ...state, bpm };
+    }
+    case "play":
+      return state.transport.playing
+        ? state
+        : { ...state, transport: { playing: true, startAt: action.startAt } };
+    case "stop":
+      return state.transport.playing
+        ? { ...state, transport: { playing: false, startAt: null } }
+        : state;
+  }
+}
+
+/** Applies an action; returns the same object for no-ops, otherwise bumps `version`. */
+export function roomReducer(state: RoomState, action: RoomAction): RoomState {
+  const next = apply(state, action);
+  return next === state ? state : { ...next, version: state.version + 1 };
+}
+
+/** "scheduled" until the shared start time passes (plan §8), then "playing". */
+export function transportStatus(
+  transport: RoomState["transport"],
+  now: number,
+): "stopped" | "scheduled" | "playing" {
+  if (!transport.playing) return "stopped";
+  return transport.startAt !== null && transport.startAt > now ? "scheduled" : "playing";
+}

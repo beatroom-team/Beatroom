@@ -8,6 +8,7 @@ import { JamView } from "../modes/jam/JamView";
 import { useRoomsApi } from "../net/RoomsApiContext";
 import { isRoomCode } from "../net/roomCode";
 import type { RoomInfo } from "../net/roomsApi";
+import { roomStore } from "../store/roomStore";
 
 type RoomLoad =
   | { status: "loading" }
@@ -86,7 +87,14 @@ export function Room() {
   }
 
   const { room } = load;
-  if (!me) return <JoinScreen room={room} onJoin={setMe} />;
+  if (!me) {
+    // TODO(#24): join-room's room-state hydrates the store instead.
+    const join = (identity: JoinIdentity) => {
+      roomStore.getState().enterRoom({ code: room.code, mode: room.mode, users: [identity] });
+      setMe(identity);
+    };
+    return <JoinScreen room={room} onJoin={join} />;
+  }
 
   const modeName = MODE_INFO[room.mode].name;
   return (
