@@ -72,7 +72,7 @@ Work is tracked on the [Beatroom project board](https://github.com/users/DinVise
 
 Exceptions to the normal workflow, so the history makes sense later.
 
-- **Frontend fast-track (Dec 2026).** PRs #68 (design tokens and UI kit, #10), #69 (step grid, #15) and #70 (transport bar and track controls, #16) were merged without a teammate's approval so the frontend could keep moving while the shared types (#5) and the server foundation are still in progress. All three passed lint, typecheck, tests and build locally and were checked in the browser, but CI (#4) did not exist yet. Token values are placeholders until the visual direction (#8), and the filter range in #70 is a placeholder until the effects work (#14). Reviews and design feedback are still welcome as follow-up issues.
+- **Frontend fast-track (Dec 2026).** PRs #68 (design tokens and UI kit, #10), #69 (step grid, #15), #70 (transport bar and track controls, #16) and #71 (Enter studio gate and local Jam studio, part of #17) were merged without a teammate's approval so the frontend could keep moving while the shared types (#5) and the server foundation are still in progress. All four passed lint, typecheck, tests and build locally and were checked in the browser, but CI (#4) did not exist yet. Token values are placeholders until the visual direction (#8), the filter range in #70 is a placeholder until the effects work (#14), and #71 runs on a silent audio stub and local state until the AudioEngine (#13) and room store (#12) land, so #17 stays open. Reviews and design feedback are still welcome as follow-up issues.
 
 ## For coding agents
 

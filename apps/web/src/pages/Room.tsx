@@ -1,13 +1,21 @@
 import { useParams } from "react-router";
+import { StudioGate, stubAudio } from "../components/studio";
+import { PLAYER_COLORS } from "../components/ui/tokens";
+import { JamView } from "../modes/jam/JamView";
 
-/** Stub: the Enter studio gate and mode views are built in #17 and later. */
+/** Local placeholder until nickname/color come from the join screen (#25) and join-room. */
+const LOCAL_ME = { id: "me", nickname: "You", color: PLAYER_COLORS[0] };
+
+/**
+ * A room: Enter studio gate, then the mode view (plan §6.1). Every room is a local
+ * Jam for now; the mode comes from room-state once the server exists (#23/#24).
+ */
 export function Room() {
-  const { code } = useParams();
+  const { code = "" } = useParams();
 
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-2 bg-zinc-950 p-6 text-zinc-100">
-      <h1 className="text-3xl font-semibold">Room</h1>
-      <p className="font-mono text-zinc-400">{code}</p>
-    </main>
+    <StudioGate roomCode={code} mode="Jam" unlock={stubAudio.unlock} load={stubAudio.load}>
+      <JamView roomCode={code} me={LOCAL_ME} />
+    </StudioGate>
   );
 }
