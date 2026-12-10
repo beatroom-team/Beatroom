@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
+import { ToastProvider } from "../../components/ui/Toast";
 import { JamView } from "./JamView";
 
 const ME = { id: "me", nickname: "Arda", color: "rgb(255, 93, 115)" };
@@ -8,7 +9,9 @@ const ME = { id: "me", nickname: "Arda", color: "rgb(255, 93, 115)" };
 function setup() {
   render(
     <MemoryRouter>
-      <JamView roomCode="k7x2mq" me={ME} />
+      <ToastProvider>
+        <JamView roomCode="k7x2mq" me={ME} />
+      </ToastProvider>
     </MemoryRouter>,
   );
 }
