@@ -20,6 +20,11 @@ describe("routes", () => {
     expect(screen.getByText("k7x2mq")).toBeInTheDocument();
   });
 
+  it("lazy-loads the component gallery at /dev/components", async () => {
+    renderAt("/dev/components");
+    expect(await screen.findByRole("heading", { name: "Components" })).toBeInTheDocument();
+  });
+
   it("renders Not found for unknown paths", () => {
     renderAt("/nope");
     expect(screen.getByRole("heading", { name: "Page not found" })).toBeInTheDocument();
