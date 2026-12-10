@@ -68,6 +68,12 @@ The web app runs at http://localhost:5173 and the server at http://localhost:300
 
 Work is tracked on the [Beatroom project board](https://github.com/users/DinVisel/projects/2). In short: pick an issue, branch from `main` (`feat/12-short-desc`), commit with [Conventional Commits](https://www.conventionalcommits.org/), open a PR with `Closes #12`, get one approval and green CI, then squash merge. Read [CONTRIBUTING.md](CONTRIBUTING.md) before your first PR.
 
+## Development log
+
+Exceptions to the normal workflow, so the history makes sense later.
+
+- **Frontend fast-track (Dec 2026).** PRs #68 (design tokens and UI kit, #10) and #69 (step grid, #15) were merged without a teammate's approval so the frontend could keep moving while the shared types (#5) and the server foundation are still in progress. Both passed lint, typecheck, tests and build locally and were checked in the browser, but CI (#4) did not exist yet. Token values are placeholders until the visual direction (#8). Reviews and design feedback are still welcome as follow-up issues.
+
 ## For coding agents
 
 If you are an AI coding agent (Claude Code, Codex, Copilot, Cursor or similar):
