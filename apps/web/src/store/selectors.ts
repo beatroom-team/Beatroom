@@ -1,0 +1,26 @@
+import type { RoomTrack } from "./roomState";
+import type { GridId } from "./roomState";
+import type { RoomStore } from "./roomStore";
+
+/**
+ * Narrow selectors for `useRoomStore` (guide §6.2). The reducer keeps untouched grids,
+ * tracks and patterns by reference, so a step toggle only changes the values on that
+ * step's path; memoized components below a selector skip the rest.
+ */
+const NO_TRACKS: readonly RoomTrack[] = [];
+
+export const selectBpm = (s: RoomStore) => s.bpm;
+export const selectTransport = (s: RoomStore) => s.transport;
+export const selectUsers = (s: RoomStore) => s.users;
+export const selectVersion = (s: RoomStore) => s.version;
+
+export const selectTracks =
+  (gridId: GridId) =>
+  (s: RoomStore): readonly RoomTrack[] =>
+    s.grids[gridId]?.tracks ?? NO_TRACKS;
+
+/** The author of one step, or null: re-renders only when that step changes. */
+export const selectStep =
+  (gridId: GridId, trackIndex: number, step: number) =>
+  (s: RoomStore): string | null =>
+    s.grids[gridId]?.tracks[trackIndex]?.pattern[step] ?? null;
