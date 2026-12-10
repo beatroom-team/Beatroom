@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Grid, type GridTrack } from "../components/grid";
 import {
   Avatar,
   Badge,
@@ -49,6 +50,86 @@ function ToastDemo() {
   );
 }
 
+const DEMO_TRACKS = ["kick", "snare", "hat", "clap", "bass", "synth"];
+const DEMO_USERS: Record<string, string> = { arda: PLAYER_COLORS[0], emir: PLAYER_COLORS[1] };
+const demoColorFor = (userId: string) => DEMO_USERS[userId] ?? "gray";
+
+function demoTracks(): GridTrack[] {
+  return DEMO_TRACKS.map((id, row) => ({
+    id,
+    muted: id === "synth",
+    pattern: Array.from({ length: 16 }, (_, step) => {
+      if (id === "kick" && step % 4 === 0) return "arda";
+      if (id === "snare" && step % 8 === 4) return "emir";
+      if (id === "hat" && step % 2 === 0) return row % 2 ? "emir" : "arda";
+      return null;
+    }),
+  }));
+}
+
+/**
+ * Visual-only playhead for the gallery: derives the step from the frame clock.
+ * The real playhead comes from the audio engine (#13), never from timers.
+ */
+function useDemoPlayhead(running: boolean, bpm: number): number | null {
+  const [step, setStep] = useState<number | null>(null);
+  useEffect(() => {
+    if (!running) {
+      setStep(null);
+      return;
+    }
+    const start = performance.now();
+    const stepMs = 60_000 / bpm / 4;
+    let frame = requestAnimationFrame(function tick(t) {
+      setStep(Math.floor((t - start) / stepMs) % 16);
+      frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [running, bpm]);
+  return step;
+}
+
+function GridDemo({ bpm }: { bpm: number }) {
+  const [tracks, setTracks] = useState(demoTracks);
+  const [running, setRunning] = useState(false);
+  const [readOnly, setReadOnly] = useState(false);
+  const playheadStep = useDemoPlayhead(running, bpm);
+
+  function toggle(trackId: string, step: number) {
+    setTracks((current) =>
+      current.map((t) =>
+        t.id === trackId
+          ? { ...t, pattern: t.pattern.map((v, i) => (i === step ? (v ? null : "arda") : v)) }
+          : t,
+      ),
+    );
+  }
+
+  return (
+    <div className="flex w-full min-w-0 flex-col gap-4">
+      <div className="flex flex-wrap gap-3">
+        <Button variant="secondary" size="sm" onClick={() => setRunning((r) => !r)}>
+          {running ? "Stop playhead" : "Run playhead"}
+        </Button>
+        <Button variant="secondary" size="sm" onClick={() => setReadOnly((r) => !r)}>
+          {readOnly ? "Make editable" : "Make read-only"}
+        </Button>
+      </div>
+      <Grid
+        label="Demo grid"
+        tracks={tracks}
+        colorFor={demoColorFor}
+        playheadStep={playheadStep}
+        readOnly={readOnly}
+        onToggle={toggle}
+      />
+      <p className="text-xs text-ink-subtle">
+        Visual-only playhead at the Tempo slider’s BPM, no audio. Your toggles use P1’s color.
+      </p>
+    </div>
+  );
+}
+
 function Gallery() {
   const [modalOpen, setModalOpen] = useState(false);
   const [bpm, setBpm] = useState(120);
@@ -79,6 +160,10 @@ function Gallery() {
             <span className="text-xs text-ink-subtle">{bg.slice(3)}</span>
           </div>
         ))}
+      </Section>
+
+      <Section title="Grid">
+        <GridDemo bpm={bpm} />
       </Section>
 
       <Section title="Button">
