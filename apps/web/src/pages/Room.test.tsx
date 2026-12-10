@@ -22,7 +22,7 @@ describe("Room", () => {
     await joinAs("Arda");
 
     expect(await screen.findByRole("grid", { name: "Shared grid" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "Arda (online)" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Arda (you)" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Kick, step 1" }));
     expect(screen.getByRole("button", { name: "Kick, step 1" })).toHaveAttribute(
       "aria-pressed",

@@ -23,4 +23,9 @@ describe("Avatar", () => {
     render(<Avatar nickname="Arda" color="#ff5d73" status="offline" />);
     expect(screen.getByRole("img", { name: "Arda (offline)" })).toBeInTheDocument();
   });
+
+  it("accepts a custom accessible name", () => {
+    render(<Avatar nickname="Arda" color="#ff5d73" label="Arda (you)" />);
+    expect(screen.getByRole("img", { name: "Arda (you)" })).toBeInTheDocument();
+  });
 });
