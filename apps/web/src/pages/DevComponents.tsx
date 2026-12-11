@@ -1,5 +1,6 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Grid, type GridTrack } from "../components/grid";
+import { Visualizer, createFakeSpectrum } from "../visualizer";
 import {
   ConnectionBanner,
   PresenceBar,
@@ -218,6 +219,43 @@ function PresenceDemo() {
   );
 }
 
+function VisualizerDemo() {
+  const [startAt, setStartAt] = useState<number | null>(null);
+  const [bpm, setBpm] = useState(120);
+  const latest = useRef({ bpm, startAt });
+  useEffect(() => {
+    latest.current = { bpm, startAt };
+  });
+  const [source] = useState(() =>
+    createFakeSpectrum({ transport: () => latest.current, now: Date.now }),
+  );
+
+  return (
+    <div className="flex w-full flex-col gap-3">
+      <Visualizer
+        source={source}
+        active={startAt !== null}
+        className="rounded-panel bg-surface-950 px-4 py-2"
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => setStartAt((s) => (s === null ? Date.now() : null))}
+        >
+          {startAt === null ? "Play" : "Stop"}
+        </Button>
+        <Button variant="secondary" size="sm" onClick={() => setBpm((b) => (b === 120 ? 90 : 120))}>
+          {bpm} BPM
+        </Button>
+        <span className="text-xs text-ink-subtle">
+          Stand-in spectrum until the AudioEngine (#13).
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function Gallery() {
   const [modalOpen, setModalOpen] = useState(false);
   const [bpm, setBpm] = useState(120);
@@ -249,6 +287,10 @@ function Gallery() {
             <span className="text-xs text-ink-subtle">{bg.slice(3)}</span>
           </div>
         ))}
+      </Section>
+
+      <Section title="Visualizer">
+        <VisualizerDemo />
       </Section>
 
       <Section title="Presence">
