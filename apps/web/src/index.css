@@ -16,14 +16,16 @@
   /* Text */
   --color-ink: #f4f4f8;
   --color-ink-muted: #a6a6ba;
-  --color-ink-subtle: #6e6e84;
+  --color-ink-subtle: #8e8ea4;
 
   /* Brand and status */
-  --color-accent: #7c5cff;
+  --color-accent: #6f4ef5;
   --color-accent-strong: #9277ff;
   --color-success: #22c55e;
   --color-warning: #f59e0b;
   --color-danger: #ef4444;
+  /* Filled danger buttons: white text needs a darker red. */
+  --color-danger-strong: #dc2626;
 
   /* Player colors, in seat order */
   --color-player-1: #ff5d73;
@@ -46,7 +48,7 @@
 
   /* Shadows */
   --shadow-panel: 0 8px 24px -8px rgb(0 0 0 / 0.6);
-  --shadow-glow: 0 0 0 1px rgb(124 92 255 / 0.5), 0 0 24px -4px rgb(124 92 255 / 0.6);
+  --shadow-glow: 0 0 0 1px rgb(111 78 245 / 0.5), 0 0 24px -4px rgb(111 78 245 / 0.6);
 
   /* Motion: keep UI animations under ~300 ms (guide §6.4) */
   --ease-snappy: cubic-bezier(0.2, 0.9, 0.3, 1.2);

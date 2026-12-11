@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { CursorChannel, CursorMessage } from "./cursorChannel";
 import {
   CURSOR_SEND_MS,
-  approach,
+  glide,
   createThrottle,
   normalizePoint,
   type CursorPoint,
@@ -87,12 +87,13 @@ export function LiveCursors({
   const active = Object.keys(remotes).length > 0;
   useEffect(() => {
     if (!active) return;
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     let last = performance.now();
     let frame = requestAnimationFrame(function tick(time) {
       const dt = time - last;
       last = time;
       for (const [id, target] of Object.entries(targets.current)) {
-        const next = approach(shown.current[id] ?? target, target, dt);
+        const next = glide(shown.current[id] ?? target, target, dt, reduceMotion);
         shown.current[id] = next;
         const el = els.current[id];
         if (el) {

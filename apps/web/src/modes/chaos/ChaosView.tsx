@@ -122,14 +122,15 @@ export function ChaosView({
   return (
     <div className="mx-auto flex min-h-dvh max-w-6xl flex-col gap-4 p-4 md:p-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <h1 className="sr-only">{`Chaos room ${roomCode}`}</h1>
+        <div className="flex flex-wrap items-center gap-3">
           <Link to="/" className="rounded font-display text-xl font-bold">
             Beatroom
           </Link>
           <Badge tone="danger">Chaos</Badge>
           <span className="font-mono text-sm text-ink-muted">{roomCode}</span>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {chaos && !ended && <Countdown endsAt={chaos.roundEndsAt} now={now} label="Round" />}
           <PresenceBar users={people} meId={me.id} />
           <Button variant="secondary" size="sm" onClick={() => setShareOpen(true)}>
