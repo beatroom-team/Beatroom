@@ -15,6 +15,7 @@ import { Button } from "../../components/ui/Button";
 import { roomStore, useRoomStore } from "../../store/roomStore";
 import { transportStatus } from "../../store/roomState";
 import { selectBpm, selectTracks, selectTransport, selectUsers } from "../../store/selectors";
+import { Visualizer, createFakeSpectrum } from "../../visualizer";
 import { useVisualPlayhead } from "./useVisualPlayhead";
 
 export interface JamViewProps {
@@ -27,6 +28,15 @@ export interface JamViewProps {
 }
 
 const selectMainTracks = selectTracks("main");
+
+/** Read straight from the store each frame, never through React state. TODO(#13): engine analyser. */
+const jamSpectrum = createFakeSpectrum({
+  transport: () => {
+    const { bpm, transport } = roomStore.getState();
+    return { bpm, startAt: transport.startAt };
+  },
+  now: Date.now,
+});
 
 /**
  * Jam studio (#17): transport, shared grid and mixer, reading the room store (#12) and
@@ -90,6 +100,12 @@ export function JamView({
         onStop={onStop}
         onBpmChange={onBpmChange}
         readOnly={readOnly}
+      />
+
+      <Visualizer
+        source={jamSpectrum}
+        active={status === "playing"}
+        className="rounded-panel bg-surface-900 px-4 py-2 shadow-panel"
       />
 
       <main className="flex flex-col gap-4">
