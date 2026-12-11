@@ -309,6 +309,7 @@ BPM, play/stop and everything in matches and chaos are **not** optimistic: wait 
 ### 6.4 UI
 
 - Tailwind for styling; Framer Motion for micro-interactions (step toggle, reveal, results). Keep animations under ~300 ms and respect `prefers-reduced-motion`.
+- Colors, type, spacing and motion follow [visual-direction.md](visual-direction.md). Use the tokens, never raw hex values in components.
 - Each mode is a view in `modes/` that composes shared components. Phase-specific screens of a match live in `modes/MatchView/` (`Lobby`, `Build`, `Reveal`, `Vote`, `Results`).
 - Every interactive element must be keyboard-reachable and have an accessible name; grid cells use `aria-pressed`.
 - Spectators get the same views in read-only mode: controls are hidden, and the server rejects their edits anyway.

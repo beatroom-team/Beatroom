@@ -81,7 +81,7 @@ export function TransportBar({
             "flex size-12 items-center justify-center rounded-full transition-[background-color,transform] duration-150 active:scale-95",
             running
               ? "bg-surface-700 text-ink hover:bg-surface-600"
-              : "bg-accent text-white hover:bg-accent-strong",
+              : "bg-accent text-surface-950 hover:bg-accent-strong",
           )}
         >
           {running ? (

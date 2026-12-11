@@ -26,8 +26,20 @@ function token(name: string): string {
 
 // Text-on-background pairs the components use (#61). AA: 4.5 for normal text.
 const PAIRS: [text: string, background: string][] = [
-  ...["ink", "ink-muted", "ink-subtle", "accent-strong", "warning", "success", "player-2"].flatMap(
-    (t) => ["surface-950", "surface-900", "surface-800"].map((b): [string, string] => [t, b]),
+  ...[
+    "ink",
+    "ink-muted",
+    "ink-subtle",
+    "accent-strong",
+    "warning",
+    "success",
+    "danger",
+    "player-1",
+    "player-2",
+    "player-3",
+    "player-4",
+  ].flatMap((t) =>
+    ["surface-950", "surface-900", "surface-800"].map((b): [string, string] => [t, b]),
   ),
   ["ink", "surface-700"],
   ["ink-muted", "surface-700"],
@@ -43,7 +55,8 @@ describe("design token contrast (WCAG AA)", () => {
   });
 
   it("filled buttons keep white text readable", () => {
-    expect(contrast("#ffffff", token("accent"))).toBeGreaterThanOrEqual(4.5);
+    // Neon fills take dark text, never white (docs/visual-direction.md §2).
+    expect(contrast(token("surface-950"), token("accent"))).toBeGreaterThanOrEqual(4.5);
     expect(contrast("#ffffff", token("danger-strong"))).toBeGreaterThanOrEqual(4.5);
   });
 });

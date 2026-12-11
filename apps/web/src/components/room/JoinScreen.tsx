@@ -9,7 +9,7 @@ import { MODE_INFO } from "./ModePicker";
 import { nicknameError, type JoinIdentity, type JoinRole } from "./join";
 
 /** Names for the placeholder player colors, used as accessible labels. */
-const COLOR_NAMES = ["Coral", "Cyan", "Lime", "Amber"] as const;
+const COLOR_NAMES = ["Pink", "Cyan", "Orange", "Violet"] as const;
 
 export interface JoinScreenProps {
   room: RoomInfo;

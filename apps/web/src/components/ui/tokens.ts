@@ -1,8 +1,8 @@
 /**
  * Design tokens needed from TypeScript (e.g. inline styles for a user's color).
- * PLACEHOLDER values until #8; keep in sync with the @theme block in src/index.css.
+ * Values from docs/visual-direction.md; keep in sync with the @theme block in src/index.css.
  */
-export const PLAYER_COLORS = ["#ff5d73", "#22d3ee", "#a3e635", "#fbbf24"] as const;
+export const PLAYER_COLORS = ["#ff3d8b", "#22e1ff", "#ff9e2c", "#b57bff"] as const;
 
 export type PlayerColor = (typeof PLAYER_COLORS)[number];
 
