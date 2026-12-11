@@ -10,6 +10,7 @@ import { useRoomsApi } from "../net/RoomsApiContext";
 import { isRoomCode } from "../net/roomCode";
 import type { RoomInfo } from "../net/roomsApi";
 import { roomStore } from "../store/roomStore";
+import { useRollbackToast } from "../store/useRollbackToast";
 
 type RoomLoad =
   | { status: "loading" }
@@ -40,6 +41,7 @@ export function Room() {
   const api = useRoomsApi();
   const [load, setLoad] = useState<RoomLoad>({ status: "loading" });
   const [me, setMe] = useState<JoinIdentity | null>(null);
+  useRollbackToast();
 
   useEffect(() => {
     setMe(null);

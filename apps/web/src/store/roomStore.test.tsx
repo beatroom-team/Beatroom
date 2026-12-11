@@ -1,7 +1,7 @@
 import { act, render } from "@testing-library/react";
 import { useStore } from "zustand";
 import { describe, expect, it } from "vitest";
-import { createRoomStore, type RoomStore } from "./roomStore";
+import { createRoomStore, type RoomIntent, type RoomStore } from "./roomStore";
 import { selectStep, selectTracks } from "./selectors";
 import type { StoreApi } from "zustand/vanilla";
 
@@ -91,5 +91,63 @@ describe("narrow selectors", () => {
     store.getState().play();
     expect(selectTracks("main")(store.getState())).toBe(tracks);
     expect(selectTracks("A")(store.getState())).toEqual([]);
+  });
+});
+
+describe("optimistic edits (#28)", () => {
+  function sendingStore() {
+    const sent: RoomIntent[] = [];
+    const store = createRoomStore({ send: (i) => sent.push(i) });
+    store.getState().enterRoom({ code: "k7x2mq", mode: "jam", users: [ME] });
+    return { store, sent };
+  }
+
+  it("applies at once, sends the intent and tracks it as pending", () => {
+    const { store, sent } = sendingStore();
+    store.getState().toggleStep("main", "kick", 3, "me");
+    store.getState().setTrack("main", "bass", { muted: true });
+    expect(sent).toEqual([
+      { kind: "toggleStep", gridId: "main", trackId: "kick", step: 3, value: true },
+      { kind: "setTrack", gridId: "main", trackId: "bass", patch: { muted: true } },
+    ]);
+    expect(store.getState().pending).toHaveLength(2);
+    expect(store.getState().meId).toBe("me");
+  });
+
+  it("sends nothing for an edit that changes nothing", () => {
+    const { store, sent } = sendingStore();
+    store.getState().toggleStep("main", "kick", 99, "me");
+    expect(sent).toEqual([]);
+  });
+
+  it("reconciles with the server and rolls back on error", () => {
+    const { store } = sendingStore();
+    store.getState().toggleStep("main", "kick", 3, "me");
+    store.getState().receiveStepChanged({
+      gridId: "main",
+      trackId: "kick",
+      step: 3,
+      value: true,
+      version: 7,
+      by: "me",
+    });
+    expect(store.getState()).toMatchObject({ pending: [], version: 7 });
+    store.getState().setTrack("main", "bass", { volume: -6 });
+    store.getState().receiveError({ code: "FORBIDDEN", message: "No" });
+    const bass = store.getState().grids.main!.tracks.find((t) => t.id === "bass")!;
+    expect(bass.volume).toBe(0);
+    expect(store.getState().rollback?.message).toBe("No");
+  });
+
+  it("applies other people's track changes", () => {
+    const { store } = sendingStore();
+    store.getState().receiveTrackChanged({
+      gridId: "main",
+      trackId: "hat",
+      patch: { muted: true },
+      version: 2,
+      by: "ana",
+    });
+    expect(store.getState().grids.main!.tracks.find((t) => t.id === "hat")!.muted).toBe(true);
   });
 });
