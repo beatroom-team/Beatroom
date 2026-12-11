@@ -22,7 +22,7 @@ export function PresenceBar({ users, meId, className }: PresenceBarProps) {
     <div
       role="group"
       aria-label="People in the room"
-      className={cx("flex items-center gap-3", className)}
+      className={cx("flex flex-wrap items-center gap-3", className)}
     >
       <ul aria-label="Players" className="flex items-center gap-1.5">
         <AnimatePresence initial={false}>

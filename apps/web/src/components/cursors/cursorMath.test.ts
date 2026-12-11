@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { approach, createThrottle, normalizePoint } from "./cursorMath";
+import { approach, createThrottle, glide, normalizePoint } from "./cursorMath";
 
 describe("normalizePoint", () => {
   const box = { left: 100, top: 50, width: 400, height: 200 };
@@ -104,5 +104,14 @@ describe("approach", () => {
     const far = approach(from, to, 10_000, 40);
     expect(far.x).toBeCloseTo(1);
     expect(far.x).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("glide", () => {
+  it("smooths normally and jumps under reduced motion", () => {
+    const from = { x: 0, y: 0 };
+    const to = { x: 1, y: 1 };
+    expect(glide(from, to, 40, false)).toEqual(approach(from, to, 40));
+    expect(glide(from, to, 1, true)).toEqual(to);
   });
 });

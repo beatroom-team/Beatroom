@@ -35,7 +35,7 @@ export function Visualizer({ source, active, bars = 32, className }: VisualizerP
 
     const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     const styles = getComputedStyle(canvas);
-    const bottom = styles.getPropertyValue("--color-accent").trim() || "#7c5cff";
+    const bottom = styles.getPropertyValue("--color-accent").trim() || "#6f4ef5";
     const top = styles.getPropertyValue("--color-player-2").trim() || "#22d3ee";
     let gradient: CanvasGradient | null = null;
 

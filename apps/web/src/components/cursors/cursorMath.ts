@@ -84,3 +84,13 @@ export function approach(
   const t = 1 - Math.pow(0.5, Math.max(0, dtMs) / halfLifeMs);
   return { x: current.x + (target.x - current.x) * t, y: current.y + (target.y - current.y) * t };
 }
+
+/** One frame of the glide; under reduced motion cursors jump straight to their target. */
+export function glide(
+  current: CursorPoint,
+  target: CursorPoint,
+  dtMs: number,
+  reduceMotion: boolean,
+): CursorPoint {
+  return reduceMotion ? target : approach(current, target, dtMs);
+}
