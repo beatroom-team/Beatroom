@@ -4,6 +4,7 @@
  * lobby and the theme draw. TODO(#41): replace with matchStore + choose-side/set-ready.
  */
 import { PLAYER_COLORS } from "../../components/ui/tokens";
+import { TRACK_IDS, createTrack, type RoomTrack } from "../../store/roomState";
 import {
   SIDES,
   canTakeSide,
@@ -45,9 +46,9 @@ export function drawTheme(rng: () => number, themes: readonly Theme[] = STAND_IN
   return themes[Math.min(themes.length - 1, Math.floor(rng() * themes.length))]!;
 }
 
-/** Enough practice players to fill every seat but one. */
-export function practicePlayers(mode: MatchMode): LobbyUser[] {
-  const count = seatsPerSide(mode) * 2 - 1;
+/** Practice players for every seat but one, or every seat (for a spectator to watch). */
+export function practicePlayers(mode: MatchMode, fillAll = false): LobbyUser[] {
+  const count = seatsPerSide(mode) * 2 - (fillAll ? 0 : 1);
   return Array.from({ length: count }, (_, i) => ({
     id: `practice-${i + 1}`,
     nickname: `Practice ${i + 1}`,
@@ -82,4 +83,40 @@ export function seatPractice(users: LobbyUser[], mode: MatchMode, ready: boolean
     next = next.map((p) => (p.id === u.id ? { ...p, side, ready } : p));
   }
   return next;
+}
+
+/**
+ * A simple beat for a practice side that follows the theme: required steps first, then
+ * kick, snare and hat, skipping forbidden tracks and stopping at maxTracks.
+ */
+export function practiceBeat(theme: Theme, authorId: string, variant = 0): RoomTrack[] {
+  const wanted: [string, number[]][] = theme.constraints.flatMap((c) =>
+    c.kind === "requireStep" ? [[c.trackId, c.steps] as [string, number[]]] : [],
+  );
+  wanted.push(
+    ["kick", variant % 2 === 0 ? [0, 8, 10] : [0, 4, 8, 12]],
+    ["snare", [4, 12]],
+    ["hat", variant % 2 === 0 ? [2, 6, 10, 14] : [0, 2, 4, 6, 8, 10, 12, 14]],
+  );
+  const forbidden = new Set(
+    theme.constraints.flatMap((c) => (c.kind === "forbidTrack" ? [c.trackId] : [])),
+  );
+  const max = Math.min(
+    TRACK_IDS.length,
+    ...theme.constraints.flatMap((c) => (c.kind === "maxTracks" ? [c.value] : [])),
+  );
+  const used = new Map<string, Set<number>>();
+  for (const [trackId, steps] of wanted) {
+    if (forbidden.has(trackId) || (!used.has(trackId) && used.size >= max)) continue;
+    const set = used.get(trackId) ?? new Set<number>();
+    steps.forEach((s) => set.add(s));
+    used.set(trackId, set);
+  }
+  return TRACK_IDS.map((id) => {
+    const track = createTrack(id);
+    const steps = used.get(id);
+    return steps
+      ? { ...track, pattern: track.pattern.map((_, i) => (steps.has(i) ? authorId : null)) }
+      : track;
+  });
 }

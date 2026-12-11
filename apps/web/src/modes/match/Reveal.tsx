@@ -1,0 +1,147 @@
+import { motion } from "framer-motion";
+import { useEffect, useMemo, useState } from "react";
+import { Grid, type GridTrack } from "../../components/grid";
+import { cx } from "../../components/ui/cx";
+import { revealMoment, revealSlots, type RevealMoment } from "./buildReveal";
+import { SIDES, type Side } from "./lobbyRules";
+
+export interface RevealSideInfo {
+  tracks: readonly GridTrack[];
+  /** Nicknames on that side. */
+  players: readonly string[];
+}
+
+export interface RevealProps {
+  sides: Record<Side, RevealSideInfo>;
+  bpm: number;
+  /** Server ms when side A's first loop starts (reveal-play, plan §10.3). */
+  startAt: number;
+  loops?: number;
+  now: () => number;
+  colorFor: (userId: string) => string;
+  /** Called once after the last loop. */
+  onDone?: () => void;
+}
+
+const noop = () => {};
+const sameMoment = (a: RevealMoment, b: RevealMoment) =>
+  a.state === b.state &&
+  (a.state !== "playing" ||
+    (b.state === "playing" && a.side === b.side && a.loop === b.loop && a.step === b.step)) &&
+  (a.state !== "waiting" ||
+    (b.state === "waiting" && Math.ceil(a.startsIn / 1000) === Math.ceil(b.startsIn / 1000)));
+
+/**
+ * Reveal (#43, plan §2.2 phase 4): each side's loop plays for everyone, 2 loops each.
+ * Every screen derives the moment from the shared startAt, so players and spectators
+ * see the same side, loop and step. TODO(#13/#40): the engine plays the audio from the
+ * same startAt; this frame loop only draws.
+ */
+export function Reveal({ sides, bpm, startAt, loops = 2, now, colorFor, onDone }: RevealProps) {
+  const slots = useMemo(() => revealSlots(startAt, bpm, loops), [startAt, bpm, loops]);
+  const [moment, setMoment] = useState(() => revealMoment(slots, bpm, loops, now()));
+
+  useEffect(() => {
+    let frame = requestAnimationFrame(function tick() {
+      const next = revealMoment(slots, bpm, loops, now());
+      // Only re-render when the side, loop, step or waiting second changes.
+      setMoment((prev) => (sameMoment(prev, next) ? prev : next));
+      if (next.state !== "done") frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [slots, bpm, loops, now]);
+
+  const done = moment.state === "done";
+  useEffect(() => {
+    if (done) (onDone ?? noop)();
+  }, [done, onDone]);
+
+  const playing = moment.state === "playing" ? moment : null;
+  const playedSides = new Set<Side>(
+    done ? SIDES : playing ? SIDES.slice(0, SIDES.indexOf(playing.side) + 1) : [],
+  );
+  const totalSteps = loops * 16;
+  const stepsIn = playing ? (playing.loop - 1) * 16 + playing.step + 1 : 0;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <header className="flex flex-col items-center gap-2 text-center">
+        <p className="text-xs font-medium tracking-widest text-ink-subtle uppercase">Reveal</p>
+        <h2 aria-live="polite" className="font-display text-3xl font-bold">
+          {moment.state === "waiting" &&
+            `Side ${moment.next} plays in ${Math.ceil(moment.startsIn / 1000)}…`}
+          {playing && `Side ${playing.side} is playing`}
+          {done && "Both beats played"}
+        </h2>
+        {playing && (
+          <div className="flex w-full max-w-sm flex-col gap-1">
+            <p className="text-sm text-ink-muted">
+              Loop {playing.loop} of {loops}
+            </p>
+            <div
+              role="progressbar"
+              aria-label={`Side ${playing.side} progress`}
+              aria-valuemin={0}
+              aria-valuemax={totalSteps}
+              aria-valuenow={stepsIn}
+              className="h-1.5 overflow-hidden rounded-full bg-surface-700"
+            >
+              <div
+                className="h-full bg-accent"
+                style={{ width: `${(stepsIn / totalSteps) * 100}%` }}
+              />
+            </div>
+          </div>
+        )}
+      </header>
+
+      <div className="flex flex-col gap-4">
+        {SIDES.map((side) => {
+          const active = playing?.side === side;
+          const shown = playedSides.has(side);
+          const beat = active ? Math.floor(((playing.loop - 1) * 16 + playing.step) / 4) : -1;
+          return (
+            <section
+              key={side}
+              aria-label={`Side ${side}`}
+              aria-current={active ? "true" : undefined}
+              className={cx(
+                "relative flex min-w-0 flex-col gap-3 overflow-x-auto rounded-panel bg-surface-900 p-4 shadow-panel transition-opacity duration-300",
+                active ? "ring-2 ring-accent" : "opacity-60",
+              )}
+            >
+              {active && (
+                <motion.span
+                  key={beat}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 rounded-panel ring-4 ring-accent/60 ring-inset"
+                  initial={{ opacity: 1 }}
+                  animate={{ opacity: 0 }}
+                  transition={{ duration: 0.25, ease: "easeOut" }}
+                />
+              )}
+              <h3 className="flex items-baseline justify-between gap-2">
+                <span className="font-display text-lg font-semibold">Side {side}</span>
+                <span className="truncate text-sm text-ink-muted">
+                  {sides[side].players.join(" & ")}
+                </span>
+              </h3>
+              {shown ? (
+                <Grid
+                  label={`Side ${side} beat`}
+                  tracks={sides[side].tracks}
+                  colorFor={colorFor}
+                  playheadStep={active ? playing.step : null}
+                  onToggle={noop}
+                  readOnly
+                />
+              ) : (
+                <p className="py-10 text-center text-ink-subtle">Up next</p>
+              )}
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

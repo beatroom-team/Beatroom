@@ -1,0 +1,138 @@
+import { useEffect, useState } from "react";
+import { Grid, type GridTrack } from "../../components/grid";
+import { Countdown } from "../../components/ui/Countdown";
+import { cx } from "../../components/ui/cx";
+import { constraintChecklist } from "./buildReveal";
+import { describeConstraint, type Side, type Theme } from "./lobbyRules";
+
+/** True from `endsAt` on (server ms), re-rendering once when that moment passes. */
+export function useTimeUp(endsAt: number, now: () => number): boolean {
+  const [up, setUp] = useState(() => now() >= endsAt);
+  useEffect(() => {
+    const left = endsAt - now();
+    setUp(left <= 0);
+    if (left <= 0) return;
+    const timer = setTimeout(() => setUp(true), left);
+    return () => clearTimeout(timer);
+  }, [endsAt, now]);
+  return up;
+}
+
+export interface BuildPhaseProps {
+  theme: Theme;
+  /** Server ms when the build ends and grids lock (plan §6.4: 3 min). */
+  endsAt: number;
+  now: () => number;
+  /** The viewer's side; spectators have none and never see a grid before the reveal. */
+  side?: Side;
+  /** The viewer's own side grid. */
+  tracks?: readonly GridTrack[];
+  colorFor?: (userId: string) => string;
+  onToggle?: (trackId: string, step: number) => void;
+}
+
+/**
+ * Build phase (#43, plan §2.2 phase 3): your side's private grid, the theme's
+ * constraints as a live checklist, and the countdown. Locks at time up.
+ */
+export function BuildPhase({
+  theme,
+  endsAt,
+  now,
+  side,
+  tracks,
+  colorFor,
+  onToggle,
+}: BuildPhaseProps) {
+  const locked = useTimeUp(endsAt, now);
+  const checklist = tracks ? constraintChecklist(theme, tracks) : null;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <section
+        aria-label="Theme"
+        className="flex flex-wrap items-center justify-between gap-4 rounded-panel bg-surface-900 p-4 shadow-panel"
+      >
+        <div>
+          <p className="text-xs font-medium tracking-widest text-ink-subtle uppercase">Theme</p>
+          <h2 className="font-display text-2xl font-bold text-accent-strong">{theme.title}</h2>
+          <p className="font-mono text-sm text-ink-muted">{theme.bpm} BPM</p>
+        </div>
+        <Countdown endsAt={endsAt} now={now} label="Build" urgentBelowMs={30_000} />
+      </section>
+
+      {locked && (
+        <p
+          role="status"
+          className="rounded-panel bg-warning/15 px-4 py-3 text-center font-medium text-warning"
+        >
+          Time’s up. Grids are locked; the reveal is next.
+        </p>
+      )}
+
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_16rem]">
+        {side && tracks && colorFor && onToggle ? (
+          <section
+            aria-labelledby="build-grid-title"
+            className="flex min-w-0 flex-col gap-3 overflow-x-auto rounded-panel bg-surface-900 p-4 shadow-panel"
+          >
+            <h2 id="build-grid-title" className="text-sm font-semibold text-ink-muted">
+              Side {side} · only your side can see and hear this
+            </h2>
+            <Grid
+              label={`Side ${side} grid`}
+              tracks={tracks}
+              colorFor={colorFor}
+              playheadStep={null}
+              onToggle={onToggle}
+              readOnly={locked}
+            />
+          </section>
+        ) : (
+          <section className="flex flex-col items-center justify-center gap-2 rounded-panel bg-surface-900 p-8 text-center shadow-panel">
+            <h2 className="font-display text-xl font-semibold">Both sides are building</h2>
+            <p className="text-ink-muted">The grids stay secret until the reveal.</p>
+          </section>
+        )}
+
+        <section
+          aria-labelledby="constraints-title"
+          className="order-first flex flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel xl:order-none"
+        >
+          <h2 id="constraints-title" className="text-sm font-semibold text-ink-muted">
+            Constraints
+          </h2>
+          {theme.constraints.length === 0 ? (
+            <p className="text-sm text-ink-subtle">None this round.</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {checklist
+                ? checklist.map((item) => (
+                    <li key={item.label} className="flex items-center gap-2 text-sm">
+                      <span
+                        aria-hidden="true"
+                        className={cx(
+                          "grid size-5 place-items-center rounded-full text-xs",
+                          item.met
+                            ? "bg-success/20 text-success"
+                            : "bg-surface-700 text-ink-subtle",
+                        )}
+                      >
+                        {item.met ? "✓" : "•"}
+                      </span>
+                      <span className={item.met ? "text-ink" : "text-ink-muted"}>{item.label}</span>
+                      <span className="sr-only">{item.met ? "(met)" : "(not met yet)"}</span>
+                    </li>
+                  ))
+                : theme.constraints.map((c, i) => (
+                    <li key={i} className="text-sm text-ink-muted">
+                      {describeConstraint(c)}
+                    </li>
+                  ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

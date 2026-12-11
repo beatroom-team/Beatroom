@@ -4,6 +4,7 @@ import {
   STAND_IN_THEMES,
   chooseSide,
   drawTheme,
+  practiceBeat,
   practicePlayers,
   seatPractice,
   setReady,
@@ -45,5 +46,23 @@ describe("stand-in match", () => {
       ["practice-2", "B", true],
       ["practice-3", "B", true],
     ]);
+  });
+
+  it("builds a practice beat that keeps to the theme", () => {
+    const used = (theme: Parameters<typeof practiceBeat>[0]) =>
+      practiceBeat(theme, "p")
+        .filter((t) => t.pattern.some(Boolean))
+        .map((t) => t.id);
+    expect(used(STAND_IN_THEMES[0]!)).toEqual(["kick", "snare", "hat", "clap"]);
+    expect(used({ title: "x", bpm: 100, constraints: [{ kind: "maxTracks", value: 2 }] })).toEqual([
+      "kick",
+      "snare",
+    ]);
+    expect(
+      used({ title: "x", bpm: 100, constraints: [{ kind: "forbidTrack", trackId: "kick" }] }),
+    ).toEqual(["snare", "hat"]);
+    const clap = practiceBeat(STAND_IN_THEMES[0]!, "p").find((t) => t.id === "clap")!;
+    expect(clap.pattern[4]).toBe("p");
+    expect(clap.pattern[12]).toBe("p");
   });
 });
