@@ -128,3 +128,34 @@ describe("Grid", () => {
     expect(cell("Kick, step 2")).toHaveFocus();
   });
 });
+
+describe("per-track state (Chaos)", () => {
+  it("locks one row, adds its status to the header and shows the owner color", () => {
+    const onToggle = vi.fn();
+    render(
+      <Grid
+        label="Chaos grid"
+        tracks={[
+          { id: "kick", pattern: Array<string | null>(16).fill(null), status: "yours" },
+          {
+            id: "snare",
+            pattern: Array<string | null>(16).fill(null),
+            locked: true,
+            accent: "#22d3ee",
+            status: "Ana's, frozen",
+            muted: true,
+          },
+        ]}
+        colorFor={() => "#fff"}
+        playheadStep={null}
+        onToggle={onToggle}
+      />,
+    );
+    const snare = screen.getByRole("rowheader", { name: "Snare (Ana's, frozen, muted)" });
+    expect(snare).toHaveStyle({ borderLeftColor: "#22d3ee" });
+    fireEvent.click(screen.getByRole("button", { name: "Snare, step 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Kick, step 1" }));
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(onToggle).toHaveBeenCalledWith("kick", 0);
+  });
+});

@@ -5,6 +5,7 @@ import { MODE_INFO } from "../components/room/ModePicker";
 import type { JoinIdentity } from "../components/room/join";
 import { StudioGate, stubAudio } from "../components/studio";
 import { JamView } from "../modes/jam/JamView";
+import { ChaosView } from "../modes/chaos/ChaosView";
 import { MatchView } from "../modes/match/MatchView";
 import { useRoomsApi } from "../net/RoomsApiContext";
 import { isRoomCode } from "../net/roomCode";
@@ -112,9 +113,7 @@ export function Room() {
       ) : room.mode === "duel" || room.mode === "team" ? (
         <MatchView roomCode={room.code} mode={room.mode} me={me} />
       ) : (
-        <Notice title={`${modeName} is coming soon`}>
-          <p className="text-ink-muted">Jam, Duel and Team Battle rooms work so far.</p>
-        </Notice>
+        <ChaosView roomCode={room.code} me={me} />
       )}
     </StudioGate>
   );

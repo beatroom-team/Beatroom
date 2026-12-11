@@ -85,15 +85,14 @@ describe("Room", () => {
     expect(await screen.findByRole("heading", { name: "Duel lobby" })).toBeInTheDocument();
   });
 
-  it("holds Chaos behind a coming-soon notice", async () => {
+  it("opens the Chaos studio in Chaos rooms", async () => {
     const chaos: RoomInfo = { code: "k7x2mq", mode: "chaos", players: 0, spectators: 0 };
     renderApp(
       "/room/k7x2mq",
       apiWith(() => Promise.resolve(chaos)),
     );
     await joinAs("Arda");
-    expect(
-      await screen.findByRole("heading", { name: "Chaos is coming soon" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("grid", { name: "Chaos grid" })).toBeInTheDocument();
+    expect(screen.getByRole("rowheader", { name: "Kick (yours)" })).toBeInTheDocument();
   });
 });
