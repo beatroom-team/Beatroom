@@ -735,7 +735,7 @@ beatroom/
 
 | Week | Phase | Deliverables | Owner |
 |---|---|---|---|
-| 1 | Design and setup | Moodboard, Figma screens for all modes; monorepo, lint, CI, empty deploys | All |
+| 1 | Design and setup | Moodboard, design template for all modes; monorepo, lint, CI, empty deploys | All |
 | 2 | Single-player engine | Tone.js sequencer, samples, 16-step grid, play/stop, BPM | Audio |
 | 3 | Server foundation | Express + Socket.io, RoomManager, join/leave, roles, room-state, Zod schemas | Backend |
 | 4 | Jam mode | Real-time editing, presence, cursors, playback sync, persistence | Backend + Audio |
@@ -748,7 +748,7 @@ beatroom/
 **Suggested roles (team of 3)**
 - **Audio:** Tone.js engine, sequencer, effects, reveal playback, WAV export
 - **Backend:** Node server, rooms, clock sync, match manager, scoring, chaos engine, deployment
-- **Design / UI:** Figma, all mode screens, animations, visualizer, cursors, results screen
+- **Design / UI:** design template, all mode screens, animations, visualizer, cursors, results screen
 
 **Milestone checks**
 - End of week 2: one person can make a beat locally.

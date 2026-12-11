@@ -92,7 +92,7 @@ Say so explicitly instead of claiming success:
 
 - That two devices play in sync, or that audio sounds right.
 - Behavior on Safari / iOS.
-- Visual design against the Figma screens.
+- Visual design against the design template (there are no Figma screens).
 - Deploys on Vercel / Render.
 
 Ask the human to test these, and list the manual steps in the PR.
