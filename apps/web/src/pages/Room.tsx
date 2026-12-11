@@ -5,6 +5,7 @@ import { MODE_INFO } from "../components/room/ModePicker";
 import type { JoinIdentity } from "../components/room/join";
 import { StudioGate, stubAudio } from "../components/studio";
 import { JamView } from "../modes/jam/JamView";
+import { MatchView } from "../modes/match/MatchView";
 import { useRoomsApi } from "../net/RoomsApiContext";
 import { isRoomCode } from "../net/roomCode";
 import type { RoomInfo } from "../net/roomsApi";
@@ -30,7 +31,7 @@ function Notice({ title, children }: { title: string; children?: ReactNode }) {
 
 /**
  * A room (plan §6.1): look it up, pick nickname/color/role, Enter studio, then the
- * mode view. Only Jam has a view so far; the others arrive with their issues.
+ * mode view. Jam and the match lobby (Duel, Team Battle) have views; Chaos comes later.
  */
 export function Room() {
   const params = useParams();
@@ -106,9 +107,11 @@ export function Room() {
     >
       {room.mode === "jam" ? (
         <JamView roomCode={room.code} me={me} readOnly={me.role === "spectator"} />
+      ) : room.mode === "duel" || room.mode === "team" ? (
+        <MatchView roomCode={room.code} mode={room.mode} me={me} />
       ) : (
         <Notice title={`${modeName} is coming soon`}>
-          <p className="text-ink-muted">Only Jam rooms work so far.</p>
+          <p className="text-ink-muted">Jam, Duel and Team Battle rooms work so far.</p>
         </Notice>
       )}
     </StudioGate>
