@@ -75,13 +75,25 @@ describe("Room", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Can't reach it.");
   });
 
-  it("holds non-Jam modes behind a coming-soon notice", async () => {
+  it("opens the match lobby in Duel rooms", async () => {
     const duel: RoomInfo = { code: "k7x2mq", mode: "duel", players: 0, spectators: 0 };
     renderApp(
       "/room/k7x2mq",
       apiWith(() => Promise.resolve(duel)),
     );
     await joinAs("Arda");
-    expect(await screen.findByRole("heading", { name: "Duel is coming soon" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Duel lobby" })).toBeInTheDocument();
+  });
+
+  it("holds Chaos behind a coming-soon notice", async () => {
+    const chaos: RoomInfo = { code: "k7x2mq", mode: "chaos", players: 0, spectators: 0 };
+    renderApp(
+      "/room/k7x2mq",
+      apiWith(() => Promise.resolve(chaos)),
+    );
+    await joinAs("Arda");
+    expect(
+      await screen.findByRole("heading", { name: "Chaos is coming soon" }),
+    ).toBeInTheDocument();
   });
 });
