@@ -28,10 +28,23 @@ function renderMatch(role: "player" | "spectator" = "player", mode: "duel" | "te
           buildMs={10_000}
           lockedMs={1000}
           practiceReadyMs={3000}
+          spectatorBuildMs={4000}
+          votingMs={10_000}
+          practiceVoteMs={1000}
+          closedMs={500}
         />
       </ToastProvider>
     </MemoryRouter>,
   );
+}
+
+/** Advances fake time a second at a time, letting effects re-arm their timers. */
+function tick(seconds: number) {
+  for (let i = 0; i < seconds; i++) {
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+  }
 }
 
 describe("MatchView (local stand-in)", () => {
@@ -83,7 +96,16 @@ describe("MatchView (local stand-in)", () => {
     act(() => {
       vi.advanceTimersByTime(2 * 2824);
     });
-    expect(screen.getByRole("heading", { name: "Voting comes next" })).toBeInTheDocument();
+    // Players watch the vote but can't cast one.
+    expect(screen.getByRole("heading", { name: "Vote" })).toBeInTheDocument();
+    expect(screen.getByText(/Spectators are voting/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Vote for side A/ })).not.toBeInTheDocument();
+
+    // Five practice votes, one a second, close the vote early.
+    tick(5);
+    expect(screen.getByRole("img", { name: /^Side A 5, side B 0/ })).toBeInTheDocument();
+    tick(1);
+    expect(screen.getByRole("heading", { name: "Voting closed" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Back to lobby" }));
     expect(screen.getByRole("button", { name: "Ready" })).toHaveAttribute("aria-pressed", "false");
   });
@@ -95,7 +117,7 @@ describe("MatchView (local stand-in)", () => {
     expect(screen.getByText("Waiting for Arda to get ready")).toBeInTheDocument();
   });
 
-  it("lets spectators watch the lobby, then the build without grids", () => {
+  it("lets spectators watch the lobby and build, then vote once", () => {
     vi.useFakeTimers();
     renderMatch("spectator");
     expect(screen.getByRole("heading", { name: "Duel lobby" })).toBeInTheDocument();
@@ -111,5 +133,18 @@ describe("MatchView (local stand-in)", () => {
     });
     expect(screen.getByRole("heading", { name: "Both sides are building" })).toBeInTheDocument();
     expect(screen.queryByRole("grid")).not.toBeInTheDocument();
+    // No practice skip button for spectators: controls stay hidden.
+    expect(screen.queryByRole("button", { name: /End the build/ })).not.toBeInTheDocument();
+
+    // Build 4 s, locked 1 s, reveal lead-in 2 s, then 4 loops at 85 BPM (~2.8 s each).
+    tick(4 + 1 + 2 + 12);
+    expect(screen.getByRole("heading", { name: "Vote" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Vote for side A/ }));
+    expect(screen.getByRole("button", { name: /^Vote for side A/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: /^Vote for side B/ })).toBeDisabled();
+    expect(screen.getByText("You voted for side A. Thanks!")).toBeInTheDocument();
   });
 });

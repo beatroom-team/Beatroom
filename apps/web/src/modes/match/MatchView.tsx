@@ -11,6 +11,8 @@ import { BuildPhase } from "./BuildPhase";
 import { Lobby } from "./Lobby";
 import { Reveal, type RevealSideInfo } from "./Reveal";
 import { ThemeDraw } from "./ThemeDraw";
+import { Vote } from "./Vote";
+import { votingClosed, type VoteCounts } from "./voting";
 import {
   allReady,
   lobbySides,
@@ -45,6 +47,14 @@ export interface MatchViewProps {
   lockedMs?: number;
   /** Spectator stand-in: how long until the practice players get ready. */
   practiceReadyMs?: number;
+  /** Build length when watching: spectators have no skip button, so keep it short. */
+  spectatorBuildMs?: number;
+  /** Voting length (plan §2.2: 30 s). */
+  votingMs?: number;
+  /** Stand-in: time between practice votes. */
+  practiceVoteMs?: number;
+  /** Pause on the final tally before the results. */
+  closedMs?: number;
 }
 
 type Stage =
@@ -52,16 +62,26 @@ type Stage =
   | { phase: "themeDraw"; theme: Theme; buildStartsAt: number }
   | { phase: "build"; theme: Theme; buildEndsAt: number }
   | { phase: "reveal"; theme: Theme; startAt: number; sides: Record<Side, RevealSideInfo> }
-  | { phase: "voting"; theme: Theme };
+  | {
+      phase: "voting";
+      theme: Theme;
+      players: Record<Side, string[]>;
+      endsAt: number;
+      votes: VoteCounts;
+      myVote: Side | null;
+    }
+  | { phase: "results"; theme: Theme; votes: VoteCounts };
 
 const DECOYS = STAND_IN_THEMES.map((t) => t.title);
 const REVEAL_LEAD_MS = 2000;
+/** Stand-in jury: practice spectators whose votes trickle in. */
+const PRACTICE_VOTERS = 5;
 
 const unseatPractice = (users: LobbyUser[]) =>
   users.map((u) => (u.id.startsWith("practice-") ? { ...u, side: undefined, ready: false } : u));
 
 /**
- * Duel and Team Battle (#42, #43): lobby → theme draw → build → reveal, run by a local
+ * Duel and Team Battle (#42, #43, #50): lobby → theme draw → build → reveal → voting, run by a local
  * stand-in with practice players. TODO(#41): read phase, users, theme and reveal-play
  * from the match store and emit choose-side / set-ready; the server runs the timers.
  */
@@ -76,8 +96,14 @@ export function MatchView({
   buildMs = 180_000,
   lockedMs = 2000,
   practiceReadyMs = 3000,
+  spectatorBuildMs = 20_000,
+  votingMs = 30_000,
+  practiceVoteMs = 2500,
+  closedMs = 2000,
 }: MatchViewProps) {
   const spectator = me.role === "spectator";
+  const buildLength = spectator ? spectatorBuildMs : buildMs;
+  const voters = PRACTICE_VOTERS + (spectator ? 1 : 0);
   const [users, setUsers] = useState<LobbyUser[]>(() =>
     spectator
       ? seatPractice([me, ...practicePlayers(mode, true)], mode, false)
@@ -146,7 +172,7 @@ export function MatchView({
       next = () => ({
         phase: "build",
         theme: stage.theme,
-        buildEndsAt: stage.buildStartsAt + buildMs,
+        buildEndsAt: stage.buildStartsAt + buildLength,
       });
     } else if (stage.phase === "build") {
       at = stage.buildEndsAt + lockedMs;
@@ -156,15 +182,53 @@ export function MatchView({
         startAt: now() + REVEAL_LEAD_MS,
         sides: latestRevealSides.current(),
       });
+    } else if (stage.phase === "voting") {
+      const closed = votingClosed(stage.votes, voters, false);
+      at = closed ? now() + closedMs : stage.endsAt;
+      next = () => ({ phase: "results", theme: stage.theme, votes: stage.votes });
     } else return;
     const timer = setTimeout(() => setStage(next()), Math.max(0, at - now()));
     return () => clearTimeout(timer);
-  }, [stage, now, buildMs, lockedMs]);
+  }, [stage, now, buildLength, lockedMs, voters, closedMs]);
+
+  // Stand-in for other spectators' cast-vote: one practice vote every few seconds.
+  useEffect(() => {
+    if (stage.phase !== "voting") return;
+    const practiceCast = stage.votes.A + stage.votes.B - (stage.myVote ? 1 : 0);
+    if (practiceCast >= PRACTICE_VOTERS || stage.endsAt <= now()) return;
+    const timer = setTimeout(() => {
+      const side: Side = rng() < 0.5 ? "A" : "B";
+      setStage((s) =>
+        s.phase === "voting" ? { ...s, votes: { ...s.votes, [side]: s.votes[side] + 1 } } : s,
+      );
+    }, practiceVoteMs);
+    return () => clearTimeout(timer);
+  }, [stage, now, rng, practiceVoteMs]);
 
   const onRevealDone = useCallback(
-    () => setStage((s) => (s.phase === "reveal" ? { phase: "voting", theme: s.theme } : s)),
-    [],
+    () =>
+      setStage((s) =>
+        s.phase === "reveal"
+          ? {
+              phase: "voting",
+              theme: s.theme,
+              players: { A: [...s.sides.A.players], B: [...s.sides.B.players] },
+              endsAt: now() + votingMs,
+              votes: { A: 0, B: 0 },
+              myVote: null,
+            }
+          : s,
+      ),
+    [now, votingMs],
   );
+
+  // cast-vote as the vote collector would apply it: spectators only, once, while open.
+  const onVote = (side: Side) =>
+    setStage((s) =>
+      s.phase === "voting" && spectator && !s.myVote && s.endsAt > now()
+        ? { ...s, myVote: side, votes: { ...s.votes, [side]: s.votes[side] + 1 } }
+        : s,
+    );
 
   const onChooseSide = (side: Side) =>
     update(seatPractice(chooseSide(unseatPractice(users), mode, me.id, side), mode, true));
@@ -235,7 +299,7 @@ export function MatchView({
                 ? { side: mySide, tracks: myTracks, colorFor, onToggle }
                 : {})}
             />
-            {stage.buildEndsAt > now() && (
+            {!spectator && stage.buildEndsAt > now() && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -258,14 +322,28 @@ export function MatchView({
           />
         )}
         {stage.phase === "voting" && (
+          <Vote
+            players={stage.players}
+            votes={stage.votes}
+            endsAt={stage.endsAt}
+            now={now}
+            canVote={spectator}
+            myVote={stage.myVote}
+            onVote={onVote}
+          />
+        )}
+        {stage.phase === "results" && (
           <section className="mx-auto flex max-w-md flex-col items-center gap-4 text-center">
-            <h2 className="font-display text-2xl font-semibold">Voting comes next</h2>
+            <h2 className="font-display text-2xl font-semibold">Voting closed</h2>
             <p className="text-ink-muted">
-              Spectator voting (#50) and the results (#51) arrive with their own issues.
+              Side A {stage.votes.A} · Side B {stage.votes.B}. Scores and the winner arrive with the
+              results screen (#51).
             </p>
-            <Button variant="secondary" onClick={backToLobby}>
-              Back to lobby
-            </Button>
+            {!spectator && (
+              <Button variant="secondary" onClick={backToLobby}>
+                Back to lobby
+              </Button>
+            )}
           </section>
         )}
       </main>
