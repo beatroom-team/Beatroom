@@ -67,4 +67,14 @@ describe("Vote", () => {
       screen.getByRole("img", { name: "Side A 1, side B 2 (33% to 67%)" }),
     ).toBeInTheDocument();
   });
+
+  it("names teams in Team Battle", () => {
+    renderVote({ mode: "team", myVote: "B", votes: { A: 1, B: 1 } });
+    expect(screen.getByRole("button", { name: /^Vote for team B/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByText("You voted for team B. Thanks!")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /^Team A 1, team B 1/ })).toBeInTheDocument();
+  });
 });

@@ -1,10 +1,12 @@
 import { Countdown } from "../../components/ui/Countdown";
 import { cx } from "../../components/ui/cx";
 import { useTimeUp } from "./BuildPhase";
-import { SIDES, type Side } from "./lobbyRules";
+import { SIDES, SIDE_COLOR, sideName, type MatchMode, type Side } from "./lobbyRules";
 import { voteShares, votesLabel, type VoteCounts } from "./voting";
 
 export interface VoteProps {
+  /** Duel sides or Team Battle teams (#56); only changes names. */
+  mode?: MatchMode;
   /** Nicknames on each side, to help voters tell the beats apart. */
   players: Record<Side, readonly string[]>;
   /** Totals from vote-progress (plan §10.3). */
@@ -20,23 +22,27 @@ export interface VoteProps {
   onVote: (side: Side) => void;
 }
 
-const sideTone: Record<Side, string> = {
-  A: "bg-accent",
-  B: "bg-player-2",
-};
-
 /**
  * Voting (#50, plan §2.2 phase 5). Mobile first: the jury votes from their phones, so
  * the two sides are big tap targets stacked on narrow screens.
  */
-export function Vote({ players, votes, endsAt, now, canVote, myVote, onVote }: VoteProps) {
+export function Vote({
+  players,
+  votes,
+  endsAt,
+  now,
+  canVote,
+  myVote,
+  onVote,
+  mode = "duel",
+}: VoteProps) {
   const timeUp = useTimeUp(endsAt, now);
   const shares = voteShares(votes);
   const locked = timeUp || myVote !== null;
 
   let prompt: string;
   if (!canVote) prompt = "Spectators are voting for their favorite beat.";
-  else if (myVote) prompt = `You voted for side ${myVote}. Thanks!`;
+  else if (myVote) prompt = `You voted for ${sideName(mode, myVote, true)}. Thanks!`;
   else if (timeUp) prompt = "Voting has closed.";
   else prompt = "Which beat did you like more?";
 
@@ -63,7 +69,7 @@ export function Vote({ players, votes, endsAt, now, canVote, myVote, onVote }: V
               <button
                 key={side}
                 type="button"
-                aria-label={`Vote for side ${side} (${players[side].join(" & ") || "no players"})`}
+                aria-label={`Vote for ${sideName(mode, side, true)} (${players[side].join(" & ") || "no players"})`}
                 aria-pressed={chosen}
                 disabled={locked}
                 onClick={() => onVote(side)}
@@ -75,7 +81,7 @@ export function Vote({ players, votes, endsAt, now, canVote, myVote, onVote }: V
                   locked && !chosen && "opacity-50",
                 )}
               >
-                <span className="font-display text-3xl font-bold">Side {side}</span>
+                <span className="font-display text-3xl font-bold">{sideName(mode, side)}</span>
                 <span className="text-sm text-ink-muted">
                   {players[side].join(" & ") || "No players"}
                 </span>
@@ -94,15 +100,15 @@ export function Vote({ players, votes, endsAt, now, canVote, myVote, onVote }: V
           aria-label={
             shares.total === 0
               ? "No votes yet"
-              : `Side A ${votes.A}, side B ${votes.B} (${shares.A}% to ${shares.B}%)`
+              : `${sideName(mode, "A")} ${votes.A}, ${sideName(mode, "B", true)} ${votes.B} (${shares.A}% to ${shares.B}%)`
           }
           className="flex h-4 w-full overflow-hidden rounded-full bg-surface-700"
         >
           {SIDES.map((side) => (
             <div
               key={side}
-              className={cx("h-full transition-[width] duration-300", sideTone[side])}
-              style={{ width: `${shares[side]}%` }}
+              className="h-full transition-[width] duration-300"
+              style={{ width: `${shares[side]}%`, background: SIDE_COLOR[side] }}
             />
           ))}
         </div>

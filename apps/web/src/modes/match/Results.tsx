@@ -4,11 +4,14 @@ import { Link } from "react-router";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { cx } from "../../components/ui/cx";
-import { SIDES, type Side } from "./lobbyRules";
+import { SIDES, sideName, type MatchMode, type Side } from "./lobbyRules";
+import { SideTag } from "./sideIdentity";
 import { CRITERIA, formatPoints, leader, type MatchResults, type Score } from "./scoreDisplay";
 import { votesLabel, type VoteCounts } from "./voting";
 
 export interface ResultsProps {
+  /** Duel sides or Team Battle teams (#56); only changes names. */
+  mode?: MatchMode;
   /** match-results from the server (plan §10.3); shown as sent, never recomputed. */
   results: MatchResults;
   players: Record<Side, readonly string[]>;
@@ -56,6 +59,7 @@ export function Results({
   onRematch,
   sample = false,
   suspenseMs = 1500,
+  mode = "duel",
 }: ResultsProps) {
   const reduceMotion = useReducedMotion();
   const suspense = !reduceMotion && suspenseMs > 0;
@@ -91,7 +95,7 @@ export function Results({
             transition={{ duration: 0.3, ease: "easeOut" }}
           >
             <h2 id="results-title" className="font-display text-4xl font-bold text-accent-strong">
-              Side {winner} wins!
+              {sideName(mode, winner)} wins!
             </h2>
             <p className="text-ink-muted">{players[winner].join(" & ")}</p>
             <p className="font-mono text-3xl font-semibold tabular-nums">
@@ -133,7 +137,7 @@ export function Results({
                   </th>
                   {SIDES.map((side) => (
                     <th key={side} scope="col" className="px-3 py-2 text-right font-medium">
-                      Side {side}
+                      <SideTag mode={mode} side={side} className="justify-end" />
                       {side === winner && <span className="sr-only"> (winner)</span>}
                     </th>
                   ))}

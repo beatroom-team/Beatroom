@@ -55,6 +55,8 @@ export interface MatchViewProps {
   votingMs?: number;
   /** Stand-in: time between practice votes. */
   practiceVoteMs?: number;
+  /** Team Battle stand-in: time between a practice teammate's steps on your grid. */
+  practiceTeammateMs?: number;
   /** Pause on the final tally before the results. */
   closedMs?: number;
 }
@@ -102,6 +104,7 @@ export function MatchView({
   spectatorBuildMs = 20_000,
   votingMs = 30_000,
   practiceVoteMs = 2500,
+  practiceTeammateMs = 4000,
   closedMs = 2000,
 }: MatchViewProps) {
   const spectator = me.role === "spectator";
@@ -116,6 +119,7 @@ export function MatchView({
   const [shareOpen, setShareOpen] = useState(false);
   const mySide = users.find((u) => u.id === me.id)?.side;
   const myTracks = useRoomStore(selectTracks(mySide ?? "A"));
+  const teammates = users.filter((u) => u.side === mySide && u.id !== me.id);
 
   const colorFor = useCallback(
     (userId: string) => users.find((u) => u.id === userId)?.color ?? "var(--color-ink-subtle)",
@@ -208,6 +212,28 @@ export function MatchView({
     return () => clearTimeout(timer);
   }, [stage, now, rng, practiceVoteMs]);
 
+  // Team Battle stand-in: a practice teammate builds on your shared grid (plan §2.2).
+  // TODO(#24/#55): teammates' step-changed events arrive on the side channel instead.
+  const helperId = teammates.find((u) => u.id.startsWith("practice-"))?.id;
+  useEffect(() => {
+    if (stage.phase !== "build" || !helperId || !mySide || spectator) return;
+    const timer = setInterval(() => {
+      if (now() >= stage.buildEndsAt) return;
+      const grid = roomStore.getState().grids[mySide]?.tracks ?? [];
+      const plan = practiceBeat(stage.theme, helperId);
+      for (const track of plan) {
+        const step = track.pattern.findIndex(
+          (by, i) => by && !grid.find((t) => t.id === track.id)?.pattern[i],
+        );
+        if (step >= 0) {
+          roomStore.getState().toggleStep(mySide, track.id, step, helperId);
+          return;
+        }
+      }
+    }, practiceTeammateMs);
+    return () => clearInterval(timer);
+  }, [stage, helperId, mySide, spectator, now, practiceTeammateMs]);
+
   const onRevealDone = useCallback(
     () =>
       setStage((s) =>
@@ -295,11 +321,18 @@ export function MatchView({
         {stage.phase === "build" && (
           <div className="flex flex-col gap-3">
             <BuildPhase
+              mode={mode}
               theme={stage.theme}
               endsAt={stage.buildEndsAt}
               now={now}
               {...(!spectator && mySide
-                ? { side: mySide, tracks: myTracks, colorFor, onToggle }
+                ? {
+                    side: mySide,
+                    tracks: myTracks,
+                    colorFor,
+                    onToggle,
+                    teammates: teammates.map((u) => u.nickname),
+                  }
                 : {})}
             />
             {!spectator && stage.buildEndsAt > now() && (
@@ -316,6 +349,7 @@ export function MatchView({
         )}
         {stage.phase === "reveal" && (
           <Reveal
+            mode={mode}
             sides={stage.sides}
             bpm={stage.theme.bpm}
             startAt={stage.startAt}
@@ -326,6 +360,7 @@ export function MatchView({
         )}
         {stage.phase === "voting" && (
           <Vote
+            mode={mode}
             players={stage.players}
             votes={stage.votes}
             endsAt={stage.endsAt}
@@ -338,6 +373,7 @@ export function MatchView({
         {stage.phase === "results" && (
           // TODO(#41): match-results from the server instead of the sample payload.
           <Results
+            mode={mode}
             results={SAMPLE_RESULTS}
             players={stage.players}
             votes={stage.votes}

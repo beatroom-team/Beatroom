@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../../components/ui/Toast";
@@ -115,11 +115,23 @@ describe("MatchView (local stand-in)", () => {
     expect(screen.getByRole("button", { name: "Ready" })).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("fills a Team Battle with three practice players", () => {
+  it("runs a Team Battle with team names and a teammate on the shared grid", () => {
+    vi.useFakeTimers();
     renderMatch("player", "team");
-    fireEvent.click(screen.getByRole("button", { name: "Join side A" }));
+    expect(screen.getByRole("heading", { name: "Team Battle lobby" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Join team A" }));
     expect(screen.getAllByText(/^Practice \d$/)).toHaveLength(3);
     expect(screen.getByText("Waiting for Arda to get ready")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ready" }));
+    tick(5);
+    expect(screen.getByText("Sharing this grid with Practice 1")).toBeInTheDocument();
+    const grid = screen.getByRole("grid", { name: "Team A grid" });
+    expect(within(grid).queryAllByRole("button", { pressed: true })).toHaveLength(0);
+
+    // The practice teammate places a step every 4 s on the grid we share.
+    tick(4);
+    expect(within(grid).queryAllByRole("button", { pressed: true })).toHaveLength(1);
   });
 
   it("lets spectators watch the lobby and build, then vote once", () => {

@@ -3,7 +3,8 @@ import { Grid, type GridTrack } from "../../components/grid";
 import { Countdown } from "../../components/ui/Countdown";
 import { cx } from "../../components/ui/cx";
 import { constraintChecklist } from "./buildReveal";
-import { describeConstraint, type Side, type Theme } from "./lobbyRules";
+import { describeConstraint, sideName, type MatchMode, type Side, type Theme } from "./lobbyRules";
+import { SideTag } from "./sideIdentity";
 
 /** True from `endsAt` on (server ms), re-rendering once when that moment passes. */
 export function useTimeUp(endsAt: number, now: () => number): boolean {
@@ -19,6 +20,8 @@ export function useTimeUp(endsAt: number, now: () => number): boolean {
 }
 
 export interface BuildPhaseProps {
+  /** Duel sides or Team Battle teams (#56); only changes names. */
+  mode?: MatchMode;
   theme: Theme;
   /** Server ms when the build ends and grids lock (plan §6.4: 3 min). */
   endsAt: number;
@@ -29,6 +32,8 @@ export interface BuildPhaseProps {
   tracks?: readonly GridTrack[];
   colorFor?: (userId: string) => string;
   onToggle?: (trackId: string, step: number) => void;
+  /** Teammates sharing this grid in Team Battle (plan §2.2). */
+  teammates?: readonly string[];
 }
 
 /**
@@ -43,6 +48,8 @@ export function BuildPhase({
   tracks,
   colorFor,
   onToggle,
+  mode = "duel",
+  teammates = [],
 }: BuildPhaseProps) {
   const locked = useTimeUp(endsAt, now);
   const checklist = tracks ? constraintChecklist(theme, tracks) : null;
@@ -77,10 +84,16 @@ export function BuildPhase({
             className="flex min-w-0 flex-col gap-3 overflow-x-auto rounded-panel bg-surface-900 p-4 shadow-panel"
           >
             <h2 id="build-grid-title" className="text-sm font-semibold text-ink-muted">
-              Side {side} · only your side can see and hear this
+              <SideTag mode={mode} side={side} /> · only your {mode === "team" ? "team" : "side"}{" "}
+              can see and hear this
             </h2>
+            {teammates.length > 0 && (
+              <p className="text-sm text-ink-muted">
+                Sharing this grid with {teammates.join(" & ")}
+              </p>
+            )}
             <Grid
-              label={`Side ${side} grid`}
+              label={`${sideName(mode, side)} grid`}
               tracks={tracks}
               colorFor={colorFor}
               playheadStep={null}
