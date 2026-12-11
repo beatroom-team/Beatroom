@@ -1,57 +1,60 @@
 @import "tailwindcss";
 
 /*
- * Design tokens (#10). PLACEHOLDER values until the visual direction (#8) lands:
- * swap the values here and every component follows. Keep player colors in sync
- * with PLAYER_COLORS in src/components/ui/tokens.ts.
+ * Design tokens (#10), values from docs/visual-direction.md (#8). Change them here and
+ * every component follows. Keep player colors in sync with PLAYER_COLORS in
+ * src/components/ui/tokens.ts.
  */
 @theme {
-  /* Surfaces, darkest to lightest */
-  --color-surface-950: #0a0a0f;
-  --color-surface-900: #111119;
-  --color-surface-800: #1a1a25;
-  --color-surface-700: #262634;
-  --color-surface-600: #363647;
+  /* Surfaces, darkest to lightest (docs/visual-direction.md §2) */
+  --color-surface-950: #08090a;
+  --color-surface-900: #0f1013;
+  --color-surface-800: #17181c;
+  --color-surface-700: #212328;
+  --color-surface-600: #2c2f35;
+  --color-line: rgb(255 255 255 / 0.07);
 
   /* Text */
-  --color-ink: #f4f4f8;
-  --color-ink-muted: #a6a6ba;
-  --color-ink-subtle: #8e8ea4;
+  --color-ink: #ececef;
+  --color-ink-muted: #a4a7af;
+  --color-ink-subtle: #8b8e97;
 
-  /* Brand and status */
-  --color-accent: #6f4ef5;
-  --color-accent-strong: #9277ff;
-  --color-success: #22c55e;
-  --color-warning: #f59e0b;
-  --color-danger: #ef4444;
+  /* The one brand light. Text on it is surface-950, never white. */
+  --color-accent: #c6ff3a;
+  --color-accent-strong: #d6ff6e;
+
+  /* Status */
+  --color-success: #3ee08f;
+  --color-warning: #ffb23e;
+  --color-danger: #ff5a6a;
   /* Filled danger buttons: white text needs a darker red. */
-  --color-danger-strong: #dc2626;
+  --color-danger-strong: #d4213a;
 
-  /* Player colors, in seat order */
-  --color-player-1: #ff5d73;
-  --color-player-2: #22d3ee;
-  --color-player-3: #a3e635;
-  --color-player-4: #fbbf24;
+  /* Player colors, in seat order; far apart in hue so four stay readable */
+  --color-player-1: #ff3d8b;
+  --color-player-2: #22e1ff;
+  --color-player-3: #ff9e2c;
+  --color-player-4: #b57bff;
 
-  /* Type */
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Type: system fonts only, nothing to download */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   /* Spacing additions (base scale is Tailwind's 0.25rem) */
   --spacing-cell: 2.75rem;
 
-  /* Radius */
-  --radius-cell: 0.375rem;
-  --radius-control: 0.625rem;
-  --radius-panel: 1rem;
+  /* Radius: small, like hardware */
+  --radius-cell: 0.25rem;
+  --radius-control: 0.375rem;
+  --radius-panel: 0.625rem;
 
-  /* Shadows */
-  --shadow-panel: 0 8px 24px -8px rgb(0 0 0 / 0.6);
-  --shadow-glow: 0 0 0 1px rgb(111 78 245 / 0.5), 0 0 24px -4px rgb(111 78 245 / 0.6);
+  /* Depth: a hairline, never a drop shadow. Glow is only for lit things. */
+  --shadow-panel: 0 0 0 1px rgb(255 255 255 / 0.07);
+  --shadow-glow: 0 0 0 1px rgb(198 255 58 / 0.6), 0 0 18px -4px rgb(198 255 58 / 0.55);
 
-  /* Motion: keep UI animations under ~300 ms (guide §6.4) */
-  --ease-snappy: cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  /* Motion: under 200 ms for feedback, 300 ms max (guide §6.4); no overshoot */
+  --ease-snappy: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 @layer base {
@@ -64,7 +67,11 @@
   }
 
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-accent-strong;
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
+
+  .font-display {
+    letter-spacing: -0.02em;
   }
 
   @media (prefers-reduced-motion: reduce) {

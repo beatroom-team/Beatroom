@@ -1,4 +1,5 @@
 import { motion } from "framer-motion";
+import { PadStrip } from "../components/ui/PadStrip";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { ModePicker } from "../components/room/ModePicker";
@@ -53,6 +54,7 @@ export function Landing() {
         transition={{ duration: MOTION_MAX_S }}
       >
         <h1 className="font-display text-5xl font-bold tracking-tight">Beatroom</h1>
+        <PadStrip />
         <p className="text-ink-muted">Make beats together, in sync, in the browser.</p>
       </motion.header>
 

@@ -61,6 +61,7 @@ The web app runs at http://localhost:5173 and the server at http://localhost:300
 | [docs/implementation-guide.md](docs/implementation-guide.md) | **How** we write code: golden rules, patterns per layer, recipes, testing, phase checklist |
 | [docs/git-workflow.md](docs/git-workflow.md) | Issues, project board, branches, commits, pull requests, reviews, merging |
 | [docs/development-setup.md](docs/development-setup.md) | Tools, install, environment variables, scripts, troubleshooting |
+| [docs/visual-direction.md](docs/visual-direction.md) | **How it looks**: palette, type, spacing, motion, responsive layout per screen |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Short contributor checklist |
 | [AGENTS.md](AGENTS.md) | Rules for AI coding agents |
 
