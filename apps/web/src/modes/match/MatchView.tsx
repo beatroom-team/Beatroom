@@ -7,6 +7,7 @@ import { Button } from "../../components/ui/Button";
 import type { RoomTrack } from "../../store/roomState";
 import { roomStore, useRoomStore } from "../../store/roomStore";
 import { selectTracks } from "../../store/selectors";
+import { useCursorChannel } from "../../components/cursors";
 import { BuildPhase } from "./BuildPhase";
 import { Lobby } from "./Lobby";
 import { Reveal, type RevealSideInfo } from "./Reveal";
@@ -120,6 +121,12 @@ export function MatchView({
   const mySide = users.find((u) => u.id === me.id)?.side;
   const myTracks = useRoomStore(selectTracks(mySide ?? "A"));
   const teammates = users.filter((u) => u.side === mySide && u.id !== me.id);
+  // Teammates share a grid and see each other's cursors (plan §2.2); opponents never do.
+  const teamCursors = useCursorChannel(
+    mode === "team" && mySide && !spectator && stage.phase === "build"
+      ? `room:${roomCode}:side:${mySide}`
+      : null,
+  );
 
   const colorFor = useCallback(
     (userId: string) => users.find((u) => u.id === userId)?.color ?? "var(--color-ink-subtle)",
@@ -332,6 +339,8 @@ export function MatchView({
                     colorFor,
                     onToggle,
                     teammates: teammates.map((u) => u.nickname),
+                    cursorChannel: teamCursors,
+                    me,
                   }
                 : {})}
             />

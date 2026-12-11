@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { LiveCursors, type CursorChannel } from "../../components/cursors";
 import { Grid, type GridTrack } from "../../components/grid";
 import { Countdown } from "../../components/ui/Countdown";
 import { cx } from "../../components/ui/cx";
@@ -34,6 +35,9 @@ export interface BuildPhaseProps {
   onToggle?: (trackId: string, step: number) => void;
   /** Teammates sharing this grid in Team Battle (plan §2.2). */
   teammates?: readonly string[];
+  /** Team Battle: teammates' live cursors on the side channel (#34). */
+  cursorChannel?: CursorChannel | null;
+  me?: { id: string; nickname: string; color: string };
 }
 
 /**
@@ -50,6 +54,8 @@ export function BuildPhase({
   onToggle,
   mode = "duel",
   teammates = [],
+  cursorChannel = null,
+  me,
 }: BuildPhaseProps) {
   const locked = useTimeUp(endsAt, now);
   const checklist = tracks ? constraintChecklist(theme, tracks) : null;
@@ -92,14 +98,27 @@ export function BuildPhase({
                 Sharing this grid with {teammates.join(" & ")}
               </p>
             )}
-            <Grid
-              label={`${sideName(mode, side)} grid`}
-              tracks={tracks}
-              colorFor={colorFor}
-              playheadStep={null}
-              onToggle={onToggle}
-              readOnly={locked}
-            />
+            {me ? (
+              <LiveCursors channel={cursorChannel} me={me} readOnly={locked}>
+                <Grid
+                  label={`${sideName(mode, side)} grid`}
+                  tracks={tracks}
+                  colorFor={colorFor}
+                  playheadStep={null}
+                  onToggle={onToggle}
+                  readOnly={locked}
+                />
+              </LiveCursors>
+            ) : (
+              <Grid
+                label={`${sideName(mode, side)} grid`}
+                tracks={tracks}
+                colorFor={colorFor}
+                playheadStep={null}
+                onToggle={onToggle}
+                readOnly={locked}
+              />
+            )}
           </section>
         ) : (
           <section className="flex flex-col items-center justify-center gap-2 rounded-panel bg-surface-900 p-8 text-center shadow-panel">

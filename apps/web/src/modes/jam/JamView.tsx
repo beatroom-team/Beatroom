@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { Link } from "react-router";
+import { LiveCursors, useCursorChannel } from "../../components/cursors";
 import { Grid } from "../../components/grid";
 import {
   ConnectionBanner,
@@ -55,6 +56,7 @@ export function JamView({
   const [shareOpen, setShareOpen] = useState(false);
   const status = transportStatus(transport, Date.now());
   const playheadStep = useVisualPlayhead(status === "playing", bpm);
+  const cursorChannel = useCursorChannel(`room:${roomCode}`);
 
   // Each step is colored by its author; people who left fall back to a neutral color.
   const colorFor = useCallback(
@@ -116,14 +118,16 @@ export function JamView({
           <h2 id="jam-grid-title" className="text-sm font-semibold text-ink-muted">
             Pattern
           </h2>
-          <Grid
-            label="Shared grid"
-            tracks={tracks}
-            colorFor={colorFor}
-            playheadStep={playheadStep}
-            onToggle={onToggle}
-            readOnly={readOnly}
-          />
+          <LiveCursors channel={cursorChannel} me={me} readOnly={readOnly}>
+            <Grid
+              label="Shared grid"
+              tracks={tracks}
+              colorFor={colorFor}
+              playheadStep={playheadStep}
+              onToggle={onToggle}
+              readOnly={readOnly}
+            />
+          </LiveCursors>
         </section>
 
         <section
