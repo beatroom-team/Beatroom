@@ -79,4 +79,11 @@ describe("Results", () => {
     renderResults({ sample: true });
     expect(screen.getByText(/Sample scores/)).toBeInTheDocument();
   });
+
+  it("names the winning team in Team Battle", () => {
+    renderResults({ mode: "team", players: { A: ["Ana", "Cem"], B: ["Ben", "Dan"] } });
+    expect(screen.getByRole("heading", { name: "Team B wins!" })).toBeInTheDocument();
+    expect(screen.getByText("Ben & Dan")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /Team A/ })).toBeInTheDocument();
+  });
 });

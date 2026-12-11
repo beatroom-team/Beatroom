@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Grid, type GridTrack } from "../../components/grid";
 import { cx } from "../../components/ui/cx";
 import { revealMoment, revealSlots, type RevealMoment } from "./buildReveal";
-import { SIDES, type Side } from "./lobbyRules";
+import { SIDES, SIDE_COLOR, sideName, type MatchMode, type Side } from "./lobbyRules";
+import { SideTag } from "./sideIdentity";
 
 export interface RevealSideInfo {
   tracks: readonly GridTrack[];
@@ -12,6 +13,8 @@ export interface RevealSideInfo {
 }
 
 export interface RevealProps {
+  /** Duel sides or Team Battle teams (#56); only changes names. */
+  mode?: MatchMode;
   sides: Record<Side, RevealSideInfo>;
   bpm: number;
   /** Server ms when side A's first loop starts (reveal-play, plan §10.3). */
@@ -37,7 +40,16 @@ const sameMoment = (a: RevealMoment, b: RevealMoment) =>
  * see the same side, loop and step. TODO(#13/#40): the engine plays the audio from the
  * same startAt; this frame loop only draws.
  */
-export function Reveal({ sides, bpm, startAt, loops = 2, now, colorFor, onDone }: RevealProps) {
+export function Reveal({
+  sides,
+  bpm,
+  startAt,
+  loops = 2,
+  now,
+  colorFor,
+  onDone,
+  mode = "duel",
+}: RevealProps) {
   const slots = useMemo(() => revealSlots(startAt, bpm, loops), [startAt, bpm, loops]);
   const [moment, setMoment] = useState(() => revealMoment(slots, bpm, loops, now()));
 
@@ -69,8 +81,8 @@ export function Reveal({ sides, bpm, startAt, loops = 2, now, colorFor, onDone }
         <p className="text-xs font-medium tracking-widest text-ink-subtle uppercase">Reveal</p>
         <h2 aria-live="polite" className="font-display text-3xl font-bold">
           {moment.state === "waiting" &&
-            `Side ${moment.next} plays in ${Math.ceil(moment.startsIn / 1000)}…`}
-          {playing && `Side ${playing.side} is playing`}
+            `${sideName(mode, moment.next)} plays in ${Math.ceil(moment.startsIn / 1000)}…`}
+          {playing && `${sideName(mode, playing.side)} is playing`}
           {done && "Both beats played"}
         </h2>
         {playing && (
@@ -80,15 +92,18 @@ export function Reveal({ sides, bpm, startAt, loops = 2, now, colorFor, onDone }
             </p>
             <div
               role="progressbar"
-              aria-label={`Side ${playing.side} progress`}
+              aria-label={`${sideName(mode, playing.side)} progress`}
               aria-valuemin={0}
               aria-valuemax={totalSteps}
               aria-valuenow={stepsIn}
               className="h-1.5 overflow-hidden rounded-full bg-surface-700"
             >
               <div
-                className="h-full bg-accent"
-                style={{ width: `${(stepsIn / totalSteps) * 100}%` }}
+                className="h-full"
+                style={{
+                  width: `${(stepsIn / totalSteps) * 100}%`,
+                  background: SIDE_COLOR[playing.side],
+                }}
               />
             </div>
           </div>
@@ -103,7 +118,7 @@ export function Reveal({ sides, bpm, startAt, loops = 2, now, colorFor, onDone }
           return (
             <section
               key={side}
-              aria-label={`Side ${side}`}
+              aria-label={sideName(mode, side)}
               aria-current={active ? "true" : undefined}
               className={cx(
                 "relative flex min-w-0 flex-col gap-3 overflow-x-auto rounded-panel bg-surface-900 p-4 shadow-panel transition-opacity duration-300",
@@ -121,14 +136,14 @@ export function Reveal({ sides, bpm, startAt, loops = 2, now, colorFor, onDone }
                 />
               )}
               <h3 className="flex items-baseline justify-between gap-2">
-                <span className="font-display text-lg font-semibold">Side {side}</span>
+                <SideTag mode={mode} side={side} className="font-display text-lg font-semibold" />
                 <span className="truncate text-sm text-ink-muted">
                   {sides[side].players.join(" & ")}
                 </span>
               </h3>
               {shown ? (
                 <Grid
-                  label={`Side ${side} beat`}
+                  label={`${sideName(mode, side)} beat`}
                   tracks={sides[side].tracks}
                   colorFor={colorFor}
                   playheadStep={active ? playing.step : null}

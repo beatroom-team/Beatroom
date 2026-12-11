@@ -5,6 +5,7 @@ import {
   lobbySides,
   lobbyStatus,
   seatsPerSide,
+  sideName,
   type LobbyUser,
 } from "./lobbyRules";
 
@@ -47,7 +48,7 @@ describe("lobby helpers", () => {
     expect(lobbyStatus([user("ana", { side: "A" })], "duel")).toBe(
       "Waiting for a player on side B",
     );
-    expect(lobbyStatus([], "team")).toBe("Waiting for 2 players on side A");
+    expect(lobbyStatus([], "team")).toBe("Waiting for 2 players on team A");
     expect(
       lobbyStatus([user("ana", { side: "A" }), user("ben", { side: "B", ready: true })], "duel"),
     ).toBe("Waiting for ana to get ready");
@@ -80,5 +81,11 @@ describe("lobby helpers", () => {
     expect(describeConstraint({ kind: "requireStep", trackId: "kick", steps: [0] })).toBe(
       "Kick on step 1",
     );
+  });
+
+  it("calls sides teams in Team Battle", () => {
+    expect(sideName("duel", "A")).toBe("Side A");
+    expect(sideName("team", "B")).toBe("Team B");
+    expect(sideName("team", "A", true)).toBe("team A");
   });
 });

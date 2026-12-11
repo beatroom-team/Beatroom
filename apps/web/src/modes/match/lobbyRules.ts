@@ -27,6 +27,21 @@ export interface Theme {
 
 export type MatchMode = "duel" | "team";
 
+/**
+ * Side identity (#56): a Duel has sides, Team Battle has teams. Each side keeps one color
+ * on every screen so teams are easy to follow. Design tokens; PLACEHOLDER until #8.
+ */
+export const SIDE_COLOR: Record<Side, string> = {
+  A: "var(--color-accent)",
+  B: "var(--color-player-2)",
+};
+
+/** "Side A" in a Duel, "Team A" in Team Battle; `lower` for mid-sentence use. */
+export function sideName(mode: MatchMode, side: Side, lower = false): string {
+  const word = mode === "team" ? "Team" : "Side";
+  return `${lower ? word.toLowerCase() : word} ${side}`;
+}
+
 /** Players per side: 1 in a Duel, 2 in Team Battle. */
 export function seatsPerSide(mode: MatchMode): number {
   return mode === "team" ? 2 : 1;
@@ -75,7 +90,7 @@ export function lobbyStatus(users: readonly LobbyUser[], mode: MatchMode): strin
   for (const side of SIDES) {
     const open = seats - sides[side].length;
     if (open > 0)
-      return `Waiting for ${open === 1 ? "a player" : `${open} players`} on side ${side}`;
+      return `Waiting for ${open === 1 ? "a player" : `${open} players`} on ${sideName(mode, side, true)}`;
   }
   const waiting = [...sides.A, ...sides.B].filter((u) => !u.ready).map((u) => u.nickname);
   if (waiting.length === 0) return "Everyone's ready";

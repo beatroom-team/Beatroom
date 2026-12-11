@@ -5,14 +5,17 @@ import { Button } from "../../components/ui/Button";
 import { cx } from "../../components/ui/cx";
 import {
   SIDES,
+  SIDE_COLOR,
   canTakeSide,
   lobbySides,
   lobbyStatus,
   seatsPerSide,
+  sideName,
   type LobbyUser,
   type MatchMode,
   type Side,
 } from "./lobbyRules";
+import { SideTag } from "./sideIdentity";
 
 export interface LobbyProps {
   mode: MatchMode;
@@ -73,13 +76,16 @@ export function Lobby({ mode, users, meId, onChooseSide, onSetReady }: LobbyProp
           return (
             <section
               key={side}
-              aria-label={`Side ${side}`}
+              aria-label={sideName(mode, side)}
+              style={{ borderTopColor: SIDE_COLOR[side] }}
               className={cx(
-                "flex flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel",
+                "flex flex-col gap-3 rounded-panel border-t-4 bg-surface-900 p-4 shadow-panel",
                 mine && "ring-2 ring-accent",
               )}
             >
-              <h3 className="font-display text-lg font-semibold">Side {side}</h3>
+              <h3 className="font-display text-lg font-semibold">
+                <SideTag mode={mode} side={side} />
+              </h3>
               <ul className="flex flex-col gap-2">
                 {Array.from({ length: seats }, (_, i) => (
                   <Seat key={seated[i]?.id ?? i} user={seated[i]} isMe={seated[i]?.id === meId} />
@@ -91,7 +97,7 @@ export function Lobby({ mode, users, meId, onChooseSide, onSetReady }: LobbyProp
                   disabled={!canTakeSide(users, mode, side, meId)}
                   onClick={() => onChooseSide(side)}
                 >
-                  Join side {side}
+                  Join {sideName(mode, side, true)}
                 </Button>
               )}
             </section>
