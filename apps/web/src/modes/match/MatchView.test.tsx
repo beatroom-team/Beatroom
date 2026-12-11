@@ -48,7 +48,7 @@ function tick(seconds: number) {
 }
 
 describe("MatchView (local stand-in)", () => {
-  it("goes lobby → Ready → theme draw → build → locked → reveal → voting", () => {
+  it("goes lobby → Ready → theme draw → build → locked → reveal → voting → results", () => {
     vi.useFakeTimers();
     renderMatch();
     expect(screen.getByText("Waiting for a player on side A")).toBeInTheDocument();
@@ -105,8 +105,13 @@ describe("MatchView (local stand-in)", () => {
     tick(5);
     expect(screen.getByRole("img", { name: /^Side A 5, side B 0/ })).toBeInTheDocument();
     tick(1);
-    expect(screen.getByRole("heading", { name: "Voting closed" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Back to lobby" }));
+    expect(screen.getByRole("heading", { name: "And the winner is…" })).toBeInTheDocument();
+    tick(2);
+    expect(screen.getByRole("heading", { name: "Side B wins!" })).toBeInTheDocument();
+    expect(screen.getByText(/Sample scores/)).toBeInTheDocument();
+    // My side's real vote count sits next to the sample vote score.
+    expect(screen.getByRole("row", { name: /Votes/ })).toHaveTextContent("5 votes");
+    fireEvent.click(screen.getByRole("button", { name: "Rematch" }));
     expect(screen.getByRole("button", { name: "Ready" })).toHaveAttribute("aria-pressed", "false");
   });
 

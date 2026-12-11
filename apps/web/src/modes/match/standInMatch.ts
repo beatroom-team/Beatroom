@@ -4,6 +4,7 @@
  * lobby and the theme draw. TODO(#41): replace with matchStore + choose-side/set-ready.
  */
 import { PLAYER_COLORS } from "../../components/ui/tokens";
+import type { MatchResults } from "./scoreDisplay";
 import { TRACK_IDS, createTrack, type RoomTrack } from "../../store/roomState";
 import {
   SIDES,
@@ -120,3 +121,36 @@ export function practiceBeat(theme: Theme, authorId: string, variant = 0): RoomT
       : track;
   });
 }
+
+/**
+ * A fixed match-results payload for the stand-in. It is a sample, not a score of the
+ * beats played: scoring happens only on the server (guide §1 rule 8). Side B wins on
+ * votes despite a lower algorithm score, to show how the 60/40 split works.
+ */
+export const SAMPLE_RESULTS: MatchResults = {
+  scores: {
+    A: {
+      groove: 22,
+      density: 16,
+      syncopation: 11,
+      variety: 15,
+      theme: 20,
+      algorithm: 84,
+      vote: 40,
+      final: 66.4,
+    },
+    B: {
+      groove: 18,
+      density: 18,
+      syncopation: 13,
+      variety: 18,
+      theme: 10,
+      algorithm: 77,
+      vote: 60,
+      final: 70.2,
+    },
+  },
+  winner: "B",
+  judgeComment:
+    "Side B's hats danced around the beat and the crowd loved it. Side A nailed the theme but played it safe.",
+};

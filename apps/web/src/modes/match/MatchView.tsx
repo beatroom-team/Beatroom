@@ -10,6 +10,7 @@ import { selectTracks } from "../../store/selectors";
 import { BuildPhase } from "./BuildPhase";
 import { Lobby } from "./Lobby";
 import { Reveal, type RevealSideInfo } from "./Reveal";
+import { Results } from "./Results";
 import { ThemeDraw } from "./ThemeDraw";
 import { Vote } from "./Vote";
 import { votingClosed, type VoteCounts } from "./voting";
@@ -22,6 +23,7 @@ import {
   type Theme,
 } from "./lobbyRules";
 import {
+  SAMPLE_RESULTS,
   STAND_IN_THEMES,
   chooseSide,
   drawTheme,
@@ -70,7 +72,7 @@ type Stage =
       votes: VoteCounts;
       myVote: Side | null;
     }
-  | { phase: "results"; theme: Theme; votes: VoteCounts };
+  | { phase: "results"; players: Record<Side, string[]>; votes: VoteCounts };
 
 const DECOYS = STAND_IN_THEMES.map((t) => t.title);
 const REVEAL_LEAD_MS = 2000;
@@ -81,9 +83,10 @@ const unseatPractice = (users: LobbyUser[]) =>
   users.map((u) => (u.id.startsWith("practice-") ? { ...u, side: undefined, ready: false } : u));
 
 /**
- * Duel and Team Battle (#42, #43, #50): lobby → theme draw → build → reveal → voting, run by a local
- * stand-in with practice players. TODO(#41): read phase, users, theme and reveal-play
- * from the match store and emit choose-side / set-ready; the server runs the timers.
+ * Duel and Team Battle (#42, #43, #50, #51): lobby → theme draw → build → reveal →
+ * voting → results, run by a local stand-in with practice players. TODO(#41): read
+ * phase, users, theme, reveal-play and match-results from the match store and emit
+ * choose-side / set-ready / rematch; the server runs the timers and the scoring.
  */
 export function MatchView({
   roomCode,
@@ -185,7 +188,7 @@ export function MatchView({
     } else if (stage.phase === "voting") {
       const closed = votingClosed(stage.votes, voters, false);
       at = closed ? now() + closedMs : stage.endsAt;
-      next = () => ({ phase: "results", theme: stage.theme, votes: stage.votes });
+      next = () => ({ phase: "results", players: stage.players, votes: stage.votes });
     } else return;
     const timer = setTimeout(() => setStage(next()), Math.max(0, at - now()));
     return () => clearTimeout(timer);
@@ -333,18 +336,15 @@ export function MatchView({
           />
         )}
         {stage.phase === "results" && (
-          <section className="mx-auto flex max-w-md flex-col items-center gap-4 text-center">
-            <h2 className="font-display text-2xl font-semibold">Voting closed</h2>
-            <p className="text-ink-muted">
-              Side A {stage.votes.A} · Side B {stage.votes.B}. Scores and the winner arrive with the
-              results screen (#51).
-            </p>
-            {!spectator && (
-              <Button variant="secondary" onClick={backToLobby}>
-                Back to lobby
-              </Button>
-            )}
-          </section>
+          // TODO(#41): match-results from the server instead of the sample payload.
+          <Results
+            results={SAMPLE_RESULTS}
+            players={stage.players}
+            votes={stage.votes}
+            canRematch={!spectator}
+            onRematch={backToLobby}
+            sample
+          />
         )}
       </main>
     </div>
