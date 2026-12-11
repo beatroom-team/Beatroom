@@ -1,0 +1,285 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router";
+import { LiveCursors, useCursorChannel } from "../../components/cursors";
+import { Grid, type GridTrack } from "../../components/grid";
+import { PresenceBar, type PresenceUser } from "../../components/presence";
+import { ShareDialog } from "../../components/room/ShareDialog";
+import { TrackControlsPanel, type TrackPatch } from "../../components/tracks";
+import { TransportBar } from "../../components/transport";
+import { Badge } from "../../components/ui/Badge";
+import { Button } from "../../components/ui/Button";
+import { Countdown } from "../../components/ui/Countdown";
+import { chaosStore, useChaosStore } from "../../store/chaosStore";
+import { roomStore, useRoomStore } from "../../store/roomStore";
+import { transportStatus } from "../../store/roomState";
+import { selectBpm, selectTracks, selectTransport, selectUsers } from "../../store/selectors";
+import { useVisualPlayhead } from "../jam/useVisualPlayhead";
+import {
+  CHAOS_ROUND_MS,
+  canEditTrack,
+  formatClock,
+  isFrozen,
+  ownerOf,
+  type ChaosState,
+} from "./chaosRules";
+import { EventBanner } from "./EventBanner";
+import { beatFileName, beatToJson, downloadText } from "./exportBeat";
+import { useChaosStandIn } from "./useChaosStandIn";
+
+export interface ChaosViewProps {
+  roomCode: string;
+  me: PresenceUser;
+  now?: () => number;
+  rng?: () => number;
+  roundMs?: number;
+  practiceStepMs?: number;
+}
+
+const selectMainTracks = selectTracks("main");
+const trackName = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
+
+/** Re-renders every second, for freezes running out. A UI clock, not musical timing. */
+function useSecondTick(now: () => number): number {
+  const [time, setTime] = useState(now);
+  useEffect(() => {
+    const timer = setInterval(() => setTime(now()), 1000);
+    return () => clearInterval(timer);
+  }, [now]);
+  return time;
+}
+
+/**
+ * Chaos (#59, plan §2.3): four players on one grid, each owning 1–2 tracks shown in their
+ * color, while server events shake things up. Reads the room store for the grid and the
+ * chaos store for ownership, freezes, events and the round.
+ */
+export function ChaosView({
+  roomCode,
+  me,
+  now = Date.now,
+  rng = Math.random,
+  roundMs = CHAOS_ROUND_MS,
+  practiceStepMs = 3000,
+}: ChaosViewProps) {
+  useChaosStandIn({ roomCode, me, now, rng, roundMs, practiceStepMs });
+  const chaos = useChaosStore((s) => s.chaos);
+  const tracks = useRoomStore(selectMainTracks);
+  const bpm = useRoomStore(selectBpm);
+  const transport = useRoomStore(selectTransport);
+  const people = useRoomStore(selectUsers);
+  const [shareOpen, setShareOpen] = useState(false);
+  const time = useSecondTick(now);
+  const status = transportStatus(transport, now());
+  const playheadStep = useVisualPlayhead(status === "playing", bpm);
+  const cursorChannel = useCursorChannel(`room:${roomCode}`);
+
+  const person = useCallback((id: string | null) => people.find((u) => u.id === id), [people]);
+  const colorFor = useCallback(
+    (userId: string) => person(userId)?.color ?? "var(--color-ink-subtle)",
+    [person],
+  );
+
+  const decorated = useMemo<GridTrack[]>(
+    () =>
+      tracks.map((t) => {
+        if (!chaos) return t;
+        const owner = person(ownerOf(chaos.ownership, t.id));
+        const frozen = isFrozen(chaos, t.id, time);
+        const whose = owner?.id === me.id ? "yours" : owner ? `${owner.nickname}'s` : undefined;
+        return {
+          ...t,
+          accent: owner?.color,
+          locked: !canEditTrack(chaos, me.id, t.id, time),
+          status: [whose, frozen && "frozen"].filter(Boolean).join(", ") || undefined,
+        };
+      }),
+    [tracks, chaos, person, me.id, time],
+  );
+  const mine = tracks.filter((t) => chaos && ownerOf(chaos.ownership, t.id) === me.id);
+
+  const onToggle = useCallback(
+    (trackId: string, step: number) => {
+      const state = chaosStore.getState().chaos;
+      // The server enforces this too (plan §10.4); here it just avoids a pointless rollback.
+      if (state && canEditTrack(state, me.id, trackId, now())) {
+        roomStore.getState().toggleStep("main", trackId, step, me.id);
+      }
+    },
+    [me.id, now],
+  );
+  const onTrackChange = useCallback(
+    (trackId: string, patch: TrackPatch) => {
+      const state = chaosStore.getState().chaos;
+      if (state && canEditTrack(state, me.id, trackId, now())) {
+        roomStore.getState().setTrack("main", trackId, patch);
+      }
+    },
+    [me.id, now],
+  );
+  const { play: onPlay, stop: onStop, setBpm: onBpmChange } = roomStore.getState();
+  const ended = chaos?.ended ?? false;
+
+  return (
+    <div className="mx-auto flex min-h-dvh max-w-6xl flex-col gap-4 p-4 md:p-6">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Link to="/" className="rounded font-display text-xl font-bold">
+            Beatroom
+          </Link>
+          <Badge tone="danger">Chaos</Badge>
+          <span className="font-mono text-sm text-ink-muted">{roomCode}</span>
+        </div>
+        <div className="flex items-center gap-3">
+          {chaos && !ended && <Countdown endsAt={chaos.roundEndsAt} now={now} label="Round" />}
+          <PresenceBar users={people} meId={me.id} />
+          <Button variant="secondary" size="sm" onClick={() => setShareOpen(true)}>
+            Share
+          </Button>
+        </div>
+      </header>
+      <ShareDialog open={shareOpen} onClose={() => setShareOpen(false)} roomCode={roomCode} />
+
+      {ended ? (
+        <RoundOver
+          onPlay={onPlay}
+          onStop={onStop}
+          playing={status !== "stopped"}
+          onExport={() => downloadText(beatFileName(roomCode), beatToJson(roomStore.getState()))}
+        />
+      ) : (
+        <EventBanner event={chaos?.lastEvent ?? null} now={now} />
+      )}
+
+      <TransportBar
+        status={status}
+        bpm={bpm}
+        onPlay={onPlay}
+        onStop={onStop}
+        onBpmChange={onBpmChange}
+        readOnly={ended}
+      />
+
+      <main className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
+        <section
+          aria-labelledby="chaos-grid-title"
+          className="flex min-w-0 flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel"
+        >
+          <h2 id="chaos-grid-title" className="text-sm font-semibold text-ink-muted">
+            {ended ? "Final beat" : "Shared grid · you can edit only your tracks"}
+          </h2>
+          <div className="overflow-x-auto">
+            <LiveCursors channel={cursorChannel} me={me} readOnly={ended}>
+              <Grid
+                label="Chaos grid"
+                tracks={decorated}
+                colorFor={colorFor}
+                playheadStep={playheadStep}
+                onToggle={onToggle}
+                readOnly={ended}
+              />
+            </LiveCursors>
+          </div>
+        </section>
+
+        {chaos && <Ownership chaos={chaos} people={people} meId={me.id} time={time} />}
+      </main>
+
+      {!ended && mine.length > 0 && (
+        <section
+          aria-labelledby="chaos-mixer-title"
+          className="flex flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel"
+        >
+          <h2 id="chaos-mixer-title" className="text-sm font-semibold text-ink-muted">
+            Your tracks
+          </h2>
+          <TrackControlsPanel tracks={mine} onChange={onTrackChange} />
+        </section>
+      )}
+    </div>
+  );
+}
+
+function Ownership({
+  chaos,
+  people,
+  meId,
+  time,
+}: {
+  chaos: ChaosState;
+  people: readonly PresenceUser[];
+  meId: string;
+  time: number;
+}) {
+  const frozen = Object.entries(chaos.frozen).filter(([, until]) => until > time);
+  return (
+    <aside
+      aria-labelledby="chaos-owners-title"
+      className="flex flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel"
+    >
+      <h2 id="chaos-owners-title" className="text-sm font-semibold text-ink-muted">
+        Who owns what
+      </h2>
+      <ul className="flex flex-col gap-2">
+        {people.map((u) => (
+          <li key={u.id} className="flex items-center gap-2 text-sm">
+            <span
+              aria-hidden="true"
+              className="size-3 shrink-0 rounded-full"
+              style={{ background: u.color }}
+            />
+            <span className="font-medium">
+              {u.nickname}
+              {u.id === meId && <span className="text-ink-muted"> (you)</span>}
+            </span>
+            <span className="ml-auto text-ink-muted">
+              {(chaos.ownership[u.id] ?? []).map(trackName).join(", ") || "—"}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {frozen.length > 0 && (
+        <ul aria-label="Frozen tracks" className="flex flex-col gap-1 text-sm text-player-2">
+          {frozen.map(([trackId, until]) => (
+            <li key={trackId}>
+              ❄ {trackName(trackId)} frozen · {formatClock(until - time)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </aside>
+  );
+}
+
+function RoundOver({
+  playing,
+  onPlay,
+  onStop,
+  onExport,
+}: {
+  playing: boolean;
+  onPlay: () => void;
+  onStop: () => void;
+  onExport: () => void;
+}) {
+  return (
+    <section
+      aria-labelledby="chaos-over-title"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-accent/50 bg-accent/10 p-4"
+    >
+      <div>
+        <h2 id="chaos-over-title" className="font-display text-2xl font-semibold">
+          Round over
+        </h2>
+        <p className="text-ink-muted">You survived the chaos. Here is what you made together.</p>
+      </div>
+      <div className="flex gap-2">
+        <Button onClick={playing ? onStop : onPlay}>
+          {playing ? "Stop" : "Play the final beat"}
+        </Button>
+        <Button variant="secondary" onClick={onExport}>
+          Export beat
+        </Button>
+      </div>
+    </section>
+  );
+}
