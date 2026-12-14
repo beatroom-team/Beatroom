@@ -1,0 +1,110 @@
+import {
+  ChooseSideSchema,
+  EVENTS,
+  PHASE_DURATIONS_MS,
+  SetReadySchema,
+  type Theme,
+} from "@beatroom/shared";
+import { logger, type Logger } from "../logger.js";
+import { areAllPlayersReady, canChooseSide, canSetReady, DEFAULT_THEME } from "../match/lobby.js";
+import type { MatchManager } from "../match/MatchManager.js";
+import { roomChannel, sideChannel } from "../rooms/channels.js";
+import type { RoomManager } from "../rooms/RoomManager.js";
+import { buildRoomState } from "../rooms/snapshot.js";
+import type { LiveRoom } from "../rooms/types.js";
+import type { BeatroomIO, BeatroomSocket } from "../server.js";
+import { emitError, withRoom } from "./withRoom.js";
+
+export type MatchHandlerOptions = {
+  matchManager: MatchManager;
+  drawTheme?: () => Theme;
+  now?: () => number;
+  log?: Logger;
+};
+
+/** Sends each connected member in a room their own filtered room-state snapshot (no leaks). */
+export function broadcastFilteredSnapshots(io: BeatroomIO, room: LiveRoom): void {
+  for (const [socketId, member] of room.users.entries()) {
+    io.to(socketId).emit(EVENTS.ROOM_STATE, buildRoomState(room, member));
+  }
+}
+
+/**
+ * Registers competitive lobby handlers (`choose-side`, `set-ready`) with private side channel
+ * membership and filtered snapshots (plan §4.1, §6.5, §10.3).
+ */
+export function registerMatchHandlers(
+  io: BeatroomIO,
+  socket: BeatroomSocket,
+  rooms: RoomManager,
+  options: MatchHandlerOptions,
+): void {
+  const { matchManager } = options;
+  const drawTheme = options.drawTheme ?? (() => DEFAULT_THEME);
+  const now = options.now ?? Date.now;
+  const log = options.log ?? logger;
+
+  socket.on(
+    EVENTS.CHOOSE_SIDE,
+    withRoom(
+      socket,
+      rooms,
+      ChooseSideSchema,
+      ({ room, user, payload }) => {
+        const denied = canChooseSide(room, user, payload.side);
+        if (denied) {
+          emitError(socket, denied, "Cannot choose that side right now");
+          return;
+        }
+
+        const prevSide = user.side;
+        if (prevSide && prevSide !== payload.side) {
+          void socket.leave(sideChannel(room._id, prevSide));
+        }
+
+        user.side = payload.side;
+        user.ready = false;
+        void socket.join(sideChannel(room._id, payload.side));
+
+        broadcastFilteredSnapshots(io, room);
+        log.info(room._id, "Player chose side", { userId: user.id, side: payload.side });
+      },
+      log,
+    ),
+  );
+
+  socket.on(
+    EVENTS.SET_READY,
+    withRoom(
+      socket,
+      rooms,
+      SetReadySchema,
+      ({ room, user, payload }) => {
+        const denied = canSetReady(room, user);
+        if (denied) {
+          emitError(socket, denied, "Cannot change ready state right now");
+          return;
+        }
+
+        user.ready = payload.ready;
+        broadcastFilteredSnapshots(io, room);
+
+        if (payload.ready && areAllPlayersReady(room) && room.match) {
+          const theme = drawTheme();
+          room.match.theme = theme;
+          room.bpm = theme.bpm;
+          const buildEndsAt = now() + PHASE_DURATIONS_MS.themeDraw + PHASE_DURATIONS_MS.build;
+
+          io.to(roomChannel(room._id)).emit(EVENTS.MATCH_STARTED, {
+            theme,
+            constraints: theme.constraints,
+            buildEndsAt,
+          });
+
+          matchManager.transition(room, "ALL_READY");
+        }
+      },
+      log,
+    ),
+  );
+}

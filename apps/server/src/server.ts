@@ -1,5 +1,5 @@
 import { createServer, type Server as HttpServer } from "node:http";
-import type { ClientToServerEvents, ServerToClientEvents } from "@beatroom/shared";
+import type { ClientToServerEvents, ServerToClientEvents, Theme } from "@beatroom/shared";
 import type { Express } from "express";
 import { Server as SocketIOServer, type Socket } from "socket.io";
 import { createApp } from "./app.js";
@@ -29,6 +29,7 @@ export type ServerOptions = {
   clientOrigin: string;
   rooms?: RoomManager;
   roomRepo?: RoomRepository;
+  drawTheme?: () => Theme;
   hooks?: HandlerDeps["hooks"];
   now?: () => number;
   log?: Logger;
@@ -65,6 +66,8 @@ export function createBeatroomServer(options: ServerOptions): BeatroomServerBund
   registerSocketHandlers({
     io,
     rooms,
+    matchManager,
+    drawTheme: options.drawTheme,
     hooks: {
       onUserJoined: (room, user, socket) => {
         persistence.cancelIdleEviction(room._id);
