@@ -1,0 +1,133 @@
+import { z } from "zod";
+import {
+  BPM_MAX,
+  BPM_MIN,
+  GRID_IDS,
+  MODES,
+  ROLES,
+  ROOM_CODE_LENGTH,
+  SIDES,
+  STEPS,
+  TRACK_IDS,
+  VOLUME_MAX,
+  VOLUME_MIN,
+} from "./constants.js";
+
+const FILTER_MIN_HZ = 80;
+const FILTER_MAX_HZ = 18_000;
+const ROOM_CODE_REGEX = new RegExp(`^[a-z0-9]{${ROOM_CODE_LENGTH}}$`);
+const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
+
+// Primitive enum and identifier schemas (plan §9, §10; guide §4.2)
+export const ModeSchema = z.enum(MODES);
+export const GridIdSchema = z.enum(GRID_IDS);
+export const SideSchema = z.enum(SIDES);
+export const RoleSchema = z.enum(ROLES);
+export const TrackIdSchema = z.enum(TRACK_IDS);
+export const RoomCodeSchema = z
+  .string()
+  .regex(ROOM_CODE_REGEX, `Room code must be ${ROOM_CODE_LENGTH} lowercase alphanumeric chars`);
+
+// REST payload schemas (plan §10.1)
+export const CreateRoomSchema = z.object({
+  mode: ModeSchema,
+});
+export type CreateRoomPayload = z.infer<typeof CreateRoomSchema>;
+
+export const RoomCodeParamSchema = z.object({
+  code: RoomCodeSchema,
+});
+export type RoomCodeParam = z.infer<typeof RoomCodeParamSchema>;
+
+// Socket C -> S payload schemas — all modes (plan §10.2)
+export const JoinRoomSchema = z.object({
+  roomCode: RoomCodeSchema,
+  nickname: z.string().trim().min(1).max(24),
+  color: z.string().regex(HEX_COLOR_REGEX, "Color must be a 6-digit hex code"),
+  role: RoleSchema,
+});
+export type JoinRoomPayload = z.infer<typeof JoinRoomSchema>;
+
+export const ToggleStepSchema = z.object({
+  gridId: GridIdSchema,
+  trackId: TrackIdSchema,
+  step: z
+    .number()
+    .int()
+    .min(0)
+    .max(STEPS - 1),
+  value: z.boolean(),
+});
+export type ToggleStepPayload = z.infer<typeof ToggleStepSchema>;
+
+export const SetBpmSchema = z.object({
+  bpm: z.number().int().min(BPM_MIN).max(BPM_MAX),
+});
+export type SetBpmPayload = z.infer<typeof SetBpmSchema>;
+
+export const TrackEffectsPatchSchema = z
+  .object({
+    filterFreq: z.number().min(FILTER_MIN_HZ).max(FILTER_MAX_HZ).optional(),
+    reverbWet: z.number().min(0).max(1).optional(),
+    delayWet: z.number().min(0).max(1).optional(),
+  })
+  .strict();
+
+export const TrackPatchSchema = z
+  .object({
+    volume: z.number().min(VOLUME_MIN).max(VOLUME_MAX).optional(),
+    muted: z.boolean().optional(),
+    effects: TrackEffectsPatchSchema.optional(),
+  })
+  .strict()
+  .refine(
+    (patch) =>
+      patch.volume !== undefined ||
+      patch.muted !== undefined ||
+      (patch.effects !== undefined && Object.keys(patch.effects).length > 0),
+    "Track patch must include at least one property to update",
+  );
+export type TrackPatchInput = z.infer<typeof TrackPatchSchema>;
+
+export const SetTrackSchema = z.object({
+  gridId: GridIdSchema,
+  trackId: TrackIdSchema,
+  patch: TrackPatchSchema,
+});
+export type SetTrackPayload = z.infer<typeof SetTrackSchema>;
+
+export const PlaySchema = z.object({});
+export type PlayPayload = z.infer<typeof PlaySchema>;
+
+export const StopSchema = z.object({});
+export type StopPayload = z.infer<typeof StopSchema>;
+
+export const ClockPingSchema = z.object({
+  t0: z.number().finite(),
+});
+export type ClockPingPayload = z.infer<typeof ClockPingSchema>;
+
+export const CursorMoveSchema = z.object({
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+});
+export type CursorMovePayload = z.infer<typeof CursorMoveSchema>;
+
+// Socket C -> S payload schemas — challenge modes (plan §10.3)
+export const ChooseSideSchema = z.object({
+  side: SideSchema,
+});
+export type ChooseSidePayload = z.infer<typeof ChooseSideSchema>;
+
+export const SetReadySchema = z.object({
+  ready: z.boolean(),
+});
+export type SetReadyPayload = z.infer<typeof SetReadySchema>;
+
+export const CastVoteSchema = z.object({
+  side: SideSchema,
+});
+export type CastVotePayload = z.infer<typeof CastVoteSchema>;
+
+export const RematchSchema = z.object({});
+export type RematchPayload = z.infer<typeof RematchSchema>;
