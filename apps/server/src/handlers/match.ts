@@ -1,4 +1,5 @@
 import {
+  CastVoteSchema,
   ChooseSideSchema,
   EVENTS,
   PHASE_DURATIONS_MS,
@@ -8,6 +9,7 @@ import {
 import { logger, type Logger } from "../logger.js";
 import { areAllPlayersReady, canChooseSide, canSetReady, DEFAULT_THEME } from "../match/lobby.js";
 import type { MatchManager } from "../match/MatchManager.js";
+import { castSpectatorVote } from "../match/VoteCollector.js";
 import { roomChannel, sideChannel } from "../rooms/channels.js";
 import type { RoomManager } from "../rooms/RoomManager.js";
 import { buildRoomState } from "../rooms/snapshot.js";
@@ -30,8 +32,8 @@ export function broadcastFilteredSnapshots(io: BeatroomIO, room: LiveRoom): void
 }
 
 /**
- * Registers competitive lobby handlers (`choose-side`, `set-ready`) with private side channel
- * membership and filtered snapshots (plan §4.1, §6.5, §10.3).
+ * Registers competitive lobby & voting handlers (`choose-side`, `set-ready`, `cast-vote`)
+ * with private side channel membership and filtered snapshots (plan §4.1, §6.5, §10.3).
  */
 export function registerMatchHandlers(
   io: BeatroomIO,
@@ -102,6 +104,30 @@ export function registerMatchHandlers(
           });
 
           matchManager.transition(room, "ALL_READY");
+        }
+      },
+      log,
+    ),
+  );
+
+  socket.on(
+    EVENTS.CAST_VOTE,
+    withRoom(
+      socket,
+      rooms,
+      CastVoteSchema,
+      ({ room, user, payload }) => {
+        const result = castSpectatorVote(room, user, payload.side);
+        if (!result.ok) {
+          emitError(socket, result.code, result.message);
+          return;
+        }
+
+        io.to(roomChannel(room._id)).emit(EVENTS.VOTE_PROGRESS, result.votes);
+        log.info(room._id, "Spectator vote recorded", { userId: user.id, side: payload.side });
+
+        if (result.allSpectatorsVoted) {
+          matchManager.transition(room, "VOTING_ENDED");
         }
       },
       log,
