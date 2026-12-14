@@ -5,6 +5,7 @@ import type { LiveRoom } from "../rooms/types.js";
 import type { BeatroomIO } from "../server.js";
 import { startRevealPlayback } from "./reveal.js";
 import { transitionPhase, type MatchEvent } from "./stateMachine.js";
+import { resetVotes } from "./VoteCollector.js";
 
 export type MatchPhaseHooks = {
   onPhaseEntered?: (room: LiveRoom, phase: Phase) => void;
@@ -108,6 +109,10 @@ export class MatchManager {
           this.transition(room, nextEvent);
         }, durationMs);
       }
+    }
+
+    if (next === "voting") {
+      resetVotes(room);
     }
 
     if (next === "reveal") {
