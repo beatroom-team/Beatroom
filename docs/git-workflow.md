@@ -170,7 +170,7 @@ gh pr create --base main --fill
 
 ### 4.3 CI (required checks)
 
-The CI workflow (`.github/workflows/ci.yml`, a Week 1 task) runs on every PR and every push to `main`:
+The CI workflow ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs on every PR and every push to `main`. It caches the pnpm store and needs no secrets:
 
 1. `pnpm install --frozen-lockfile`
 2. `pnpm format:check`
