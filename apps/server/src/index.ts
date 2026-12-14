@@ -1,20 +1,26 @@
-import { createServer } from "node:http";
-import { createApp } from "./app.js";
 import { loadConfig } from "./config.js";
+import { connectDatabase, disconnectDatabase } from "./db/connect.js";
+import { logger } from "./logger.js";
+import { createBeatroomServer } from "./server.js";
 
-// Server entry point (guide §5.1). Socket.io, CORS, logger and Mongoose wire in #20.
+// Server entry point (guide §5.1): bootstrap only, no game logic.
 const config = loadConfig();
-const app = createApp();
-const httpServer = createServer(app);
+const { httpServer, io } = createBeatroomServer({ clientOrigin: config.clientOrigin });
 
 httpServer.listen(config.port, () => {
-  process.stdout.write(`beatroom-server listening on port ${config.port}\n`);
+  logger.info("server", `Listening on port ${config.port}`);
 });
 
+void connectDatabase(config.mongodbUri, logger);
+
 function shutdown(signal: NodeJS.Signals): void {
-  process.stdout.write(`Received ${signal}, shutting down beatroom-server\n`);
-  httpServer.close(() => {
-    process.exit(0);
+  logger.info("server", `Received ${signal}, shutting down`);
+  void io.close(() => {
+    httpServer.close(() => {
+      void disconnectDatabase(logger).finally(() => {
+        process.exit(0);
+      });
+    });
   });
 }
 
