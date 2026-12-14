@@ -1,0 +1,76 @@
+import type { Grid, GridId, RoomStatePayload, User } from "@beatroom/shared";
+import type { LiveRoom, LiveUser } from "./types.js";
+
+/** Strips server-only socketId before broadcasting a user to clients. */
+export function toPublicUser(user: LiveUser): User {
+  const pub: User = {
+    id: user.id,
+    nickname: user.nickname,
+    color: user.color,
+    role: user.role,
+  };
+  if (user.side !== undefined) pub.side = user.side;
+  if (user.ready !== undefined) pub.ready = user.ready;
+  return pub;
+}
+
+function visibleGridsFor(room: LiveRoom, user: LiveUser): Partial<Record<GridId, Grid>> {
+  if (room.mode === "jam" || room.mode === "chaos") {
+    return room.grids.main ? { main: room.grids.main } : {};
+  }
+
+  // Competitive modes (duel, team): NEVER expose opponent grid before Reveal (guide §1 rule 5).
+  const phase = room.match?.phase ?? "lobby";
+  const revealed = phase === "reveal" || phase === "voting" || phase === "results";
+  if (revealed) {
+    const out: Partial<Record<GridId, Grid>> = {};
+    if (room.grids.A) out.A = room.grids.A;
+    if (room.grids.B) out.B = room.grids.B;
+    return out;
+  }
+
+  if (user.role === "player" && user.side) {
+    const ownGrid = room.grids[user.side];
+    return ownGrid ? { [user.side]: ownGrid } : {};
+  }
+
+  // Spectators and unassigned lobby players see no private grids before Reveal.
+  return {};
+}
+
+/**
+ * Builds a per-user filtered room-state snapshot (plan §6.2, guide §5.2).
+ * Never emits raw LiveRoom objects.
+ */
+export function buildRoomState(room: LiveRoom, user: LiveUser): RoomStatePayload {
+  const snapshot: RoomStatePayload = {
+    code: room._id,
+    mode: room.mode,
+    maxPlayers: room.maxPlayers,
+    bpm: room.bpm,
+    grids: visibleGridsFor(room, user),
+    transport: { ...room.transport },
+    users: Array.from(room.users.values(), toPublicUser),
+    version: room.version,
+    selfId: user.id,
+  };
+
+  if (room.match) {
+    snapshot.match = {
+      phase: room.match.phase,
+      phaseEndsAt: room.match.phaseEndsAt,
+      ...(room.match.theme ? { theme: room.match.theme } : {}),
+      votes: { ...room.match.votes },
+    };
+  }
+
+  if (room.chaos) {
+    snapshot.chaos = {
+      ownership: { ...room.chaos.ownership },
+      frozen: { ...room.chaos.frozen },
+      roundEndsAt: room.chaos.roundEndsAt,
+    };
+  }
+
+  return snapshot;
+}
