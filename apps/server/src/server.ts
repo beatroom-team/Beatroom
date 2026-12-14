@@ -10,6 +10,7 @@ import {
 } from "./db/PersistenceService.js";
 import { registerSocketHandlers, type HandlerDeps } from "./handlers/register.js";
 import { logger, type Logger } from "./logger.js";
+import { MatchManager } from "./match/MatchManager.js";
 import { RoomManager } from "./rooms/RoomManager.js";
 
 export type BeatroomIO = SocketIOServer<ClientToServerEvents, ServerToClientEvents>;
@@ -21,6 +22,7 @@ export type BeatroomServerBundle = {
   io: BeatroomIO;
   rooms: RoomManager;
   persistence: PersistenceService;
+  matchManager: MatchManager;
 };
 
 export type ServerOptions = {
@@ -33,15 +35,12 @@ export type ServerOptions = {
 };
 
 /**
- * Creates the Express app, HTTP server, typed Socket.io gateway, RoomManager and PersistenceService
- * with shared CORS (guide §4.3, §5.1). Contains no game logic.
+ * Creates the Express app, HTTP server, typed Socket.io gateway, RoomManager,
+ * MatchManager and PersistenceService with shared CORS (guide §4.3, §5.1).
  */
 export function createBeatroomServer(options: ServerOptions): BeatroomServerBundle {
   const log = options.log ?? logger;
   const rooms = options.rooms ?? new RoomManager({ now: options.now });
-  const repo = options.roomRepo ?? new MongooseRoomRepository();
-  const persistence = new PersistenceService(repo, rooms, { log });
-
   const app = createApp({ clientOrigin: options.clientOrigin, rooms });
   const httpServer = createServer(app);
   const io: BeatroomIO = new SocketIOServer<ClientToServerEvents, ServerToClientEvents>(
@@ -53,6 +52,15 @@ export function createBeatroomServer(options: ServerOptions): BeatroomServerBund
       },
     },
   );
+
+  const matchManager = new MatchManager(io, { now: options.now, log });
+  const repo = options.roomRepo ?? new MongooseRoomRepository();
+  const persistence = new PersistenceService(repo, rooms, {
+    log,
+    onBeforeEvict: (room) => {
+      matchManager.clearTimers(room);
+    },
+  });
 
   registerSocketHandlers({
     io,
@@ -75,5 +83,5 @@ export function createBeatroomServer(options: ServerOptions): BeatroomServerBund
     log,
   });
 
-  return { app, httpServer, io, rooms, persistence };
+  return { app, httpServer, io, rooms, persistence, matchManager };
 }
