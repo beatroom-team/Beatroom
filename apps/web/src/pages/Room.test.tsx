@@ -1,11 +1,22 @@
-import { fireEvent, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { EVENTS, ERROR_CODES, JoinRoomSchema } from "@beatroom/shared";
+import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RoomsApiError, createLocalRoomsApi, type RoomInfo, type RoomsApi } from "../net/roomsApi";
 import { fakeAudioEngine } from "../test/fakeAudioEngine";
+import { fakeServer, fakeSocket } from "../test/fakeSocket";
 import { renderApp } from "../test/renderApp";
 
 // jsdom has no Web Audio: the gate gets the fake engine's unlock/load.
 vi.mock("../audio", () => import("../test/fakeAudioEngine").then((m) => m.fakeAudioModule));
+// No network: the app's socket is a fake that answers join-room like the server.
+vi.mock("socket.io-client", () => import("../test/fakeSocket").then((m) => m.fakeSocketIoModule));
+vi.stubEnv("VITE_SERVER_URL", "http://localhost:3001");
+
+beforeEach(() => {
+  fakeServer.mode = "jam";
+  fakeServer.refuse = null;
+  fakeSocket.emitted = [];
+});
 
 function apiWith(getRoom: RoomsApi["getRoom"]): RoomsApi {
   return { createRoom: () => Promise.resolve({ code: "k7x2mq" }), getRoom };
@@ -38,6 +49,74 @@ describe("Room", () => {
       "aria-pressed",
       "true",
     );
+  });
+
+  it("joins over the socket and uses the server's id for me", async () => {
+    renderApp("/room/k7x2mq", createLocalRoomsApi());
+    await joinAs("Arda");
+    await screen.findByRole("grid", { name: "Shared grid" });
+    const [join] = fakeSocket.emitted;
+    expect(join?.event).toBe(EVENTS.JOIN_ROOM);
+    // The payload passes the server's own validation (6-digit hex color included).
+    expect(JoinRoomSchema.parse(join?.payload)).toMatchObject({
+      roomCode: "k7x2mq",
+      nickname: "Arda",
+      role: "player",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Kick, step 1" }));
+    expect(fakeSocket.emitted[1]).toEqual({
+      event: EVENTS.TOGGLE_STEP,
+      payload: { gridId: "main", trackId: "kick", step: 0, value: true },
+    });
+    // The step's author is the server's id (selfId), shown in my color.
+    act(() =>
+      fakeSocket.serverEmit(EVENTS.STEP_CHANGED, {
+        gridId: "main",
+        trackId: "kick",
+        step: 0,
+        value: true,
+        version: 1,
+        by: "server-me",
+      }),
+    );
+    expect(screen.getByRole("button", { name: "Kick, step 1" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("shows the reconnecting banner while the connection is down", async () => {
+    renderApp("/room/k7x2mq", createLocalRoomsApi());
+    await joinAs("Arda");
+    await screen.findByRole("grid", { name: "Shared grid" });
+    act(() => fakeSocket.drop());
+    expect(await screen.findByText(/reconnect/i)).toBeInTheDocument();
+    act(() => fakeSocket.serverConnect());
+    expect(await screen.findByText("Back online")).toBeInTheDocument();
+    // Re-joined as the new user the server made for the new socket.
+    expect(fakeSocket.emitted.filter((e) => e.event === EVENTS.JOIN_ROOM)).toHaveLength(2);
+  });
+
+  it("explains a refused join", async () => {
+    fakeServer.refuse = { code: ERROR_CODES.ROOM_FULL, message: "Room is full" };
+    renderApp("/room/k7x2mq", createLocalRoomsApi());
+    fireEvent.change(await screen.findByRole("textbox", { name: "Nickname" }), {
+      target: { value: "Arda" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Join/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/player spot is taken/);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("textbox", { name: "Nickname" })).toBeInTheDocument();
+  });
+
+  it("leaves the room when the page goes away", async () => {
+    renderApp("/room/k7x2mq", createLocalRoomsApi());
+    await joinAs("Arda");
+    await screen.findByRole("grid", { name: "Shared grid" });
+    const before = fakeSocket.disconnectCalls;
+    cleanup();
+    expect(fakeSocket.disconnectCalls).toBe(before + 1);
+    expect(fakeSocket.connected).toBe(false);
   });
 
   it("makes spectators read-only", async () => {
@@ -86,6 +165,7 @@ describe("Room", () => {
   });
 
   it("opens the match lobby in Duel rooms", async () => {
+    fakeServer.mode = "duel";
     const duel: RoomInfo = { code: "k7x2mq", mode: "duel", players: 0, spectators: 0 };
     renderApp(
       "/room/k7x2mq",
@@ -97,6 +177,7 @@ describe("Room", () => {
   });
 
   it("opens the Chaos studio in Chaos rooms", async () => {
+    fakeServer.mode = "chaos";
     const chaos: RoomInfo = { code: "k7x2mq", mode: "chaos", players: 0, spectators: 0 };
     renderApp(
       "/room/k7x2mq",

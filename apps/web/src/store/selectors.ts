@@ -13,6 +13,9 @@ export const selectBpm = (s: RoomStore) => s.bpm;
 export const selectTransport = (s: RoomStore) => s.transport;
 export const selectUsers = (s: RoomStore) => s.users;
 export const selectVersion = (s: RoomStore) => s.version;
+export const selectConnection = (s: RoomStore) => s.connection;
+export const selectMeId = (s: RoomStore) => s.meId;
+export const selectJoinError = (s: RoomStore) => s.joinError;
 
 export const selectTracks =
   (gridId: GridId) =>

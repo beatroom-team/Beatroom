@@ -1,5 +1,13 @@
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
+import type {
+  BpmChangedPayload,
+  ErrorPayload,
+  RoomStatePayload,
+  TransportStartedPayload,
+  User,
+} from "@beatroom/shared";
+import type { ConnectionStatus } from "../components/presence";
 import type { TrackPatch } from "../components/tracks";
 import {
   INITIAL_SYNC,
@@ -12,7 +20,9 @@ import {
 } from "./optimistic";
 import {
   createRoomState,
+  presenceUser,
   roomReducer,
+  roomStateFromPayload,
   type GridId,
   type RoomAction,
   type RoomInit,
@@ -20,7 +30,7 @@ import {
 
 /**
  * Intents the store sends for optimistic edits. The socket client (#24) emits them as
- * toggle-step / set-track using the shared EVENTS constants (#5).
+ * toggle-step / set-track using the shared EVENTS constants.
  */
 export type RoomIntent =
   | { kind: "toggleStep"; gridId: GridId; trackId: string; step: number; value: boolean }
@@ -57,37 +67,63 @@ export interface RoomActions {
   receiveTrackChanged: (event: ServerTrackChanged) => void;
   /** error from the server: rolls back the refused edit. */
   receiveError: (event: { code: string; message: string }) => void;
+  /** room-state (plan §6.2): the server's snapshot replaces the room; selfId is me. */
+  hydrate: (payload: RoomStatePayload) => void;
+  /** user-joined: adds the user, or replaces the one with the same id. */
+  userJoined: (user: User) => void;
+  /** user-left. */
+  userLeft: (user: User) => void;
+  /** bpm-changed, transport-started, transport-stopped (the server sends them from #29). */
+  receiveBpmChanged: (event: BpmChangedPayload) => void;
+  receiveTransportStarted: (event: TransportStartedPayload) => void;
+  receiveTransportStopped: () => void;
+  setConnection: (status: ConnectionStatus) => void;
+  /** The server refused join-room (ROOM_FULL, ROOM_NOT_FOUND …). */
+  setJoinError: (error: ErrorPayload | null) => void;
+  /** An empty room with no user: after leaving, or before a new join. */
+  reset: () => void;
+  /** Where intents go from now on: the socket client registers itself (#24). */
+  setSender: (send: (intent: RoomIntent) => void) => void;
 }
 
-export type RoomStore = SyncState & { meId: string | null } & RoomActions;
+export type RoomStore = SyncState & {
+  meId: string | null;
+  connection: ConnectionStatus;
+  joinError: ErrorPayload | null;
+} & RoomActions;
 
 export interface RoomStoreDeps {
   /** Server time in ms; clock sync (#33) replaces Date.now. */
   now?: () => number;
-  /** Where intents go. TODO(#24): the socket client; until then nothing listens. */
+  /** Where intents go until `setSender` replaces it. */
   send?: (intent: RoomIntent) => void;
 }
+
+const EMPTY_ROOM: RoomInit = { code: "", mode: "jam" };
 
 /**
  * The room store (guide §6.2). Step and track edits are optimistic (#28, guide §6.3): they
  * apply at once, go out as intents, and reconcile with the server's broadcasts. BPM and
- * play/stop still apply locally. TODO(#24): wait for bpm-changed / transport-started.
+ * play/stop still apply locally until the server sends them (#29/#30).
  * Serializable state only: the socket and Tone.js objects live in their own modules.
  */
 export function createRoomStore({
   now = Date.now,
-  send = () => {},
+  send: initialSend = () => {},
 }: RoomStoreDeps = {}): StoreApi<RoomStore> {
+  let send = initialSend;
   return createStore<RoomStore>()((set, get) => {
     const dispatch = (action: RoomAction) => set((s) => roomReducer(s, action));
     const fresh = (init: RoomInit) => ({
       ...createRoomState(init),
       ...INITIAL_SYNC,
-      // The joining user comes first in `users` (Room's join, #23/#24).
+      // Local stand-ins (match, chaos) put the joining user first; room-state uses selfId.
       meId: init.users?.[0]?.id ?? null,
     });
     return {
-      ...fresh({ code: "", mode: "jam" }),
+      ...fresh(EMPTY_ROOM),
+      connection: "connecting",
+      joinError: null,
       enterRoom: (init) => set(fresh(init)),
       toggleStep: (gridId, trackId, step, userId) => {
         const { state, change } = applyLocalStep(get(), gridId, trackId, step, userId);
@@ -104,6 +140,32 @@ export function createRoomStore({
       receiveStepChanged: (event) => set((s) => serverStepChanged(s, event, s.meId)),
       receiveTrackChanged: (event) => set((s) => serverTrackChanged(s, event, s.meId)),
       receiveError: (event) => set((s) => serverError(s, event)),
+      hydrate: (payload) =>
+        set({
+          ...roomStateFromPayload(payload),
+          ...INITIAL_SYNC,
+          meId: payload.selfId,
+          joinError: null,
+        }),
+      userJoined: (user) =>
+        set((s) => {
+          const next = presenceUser(user);
+          const i = s.users.findIndex((u) => u.id === user.id);
+          return {
+            users: i < 0 ? [...s.users, next] : s.users.map((u, j) => (j === i ? next : u)),
+          };
+        }),
+      userLeft: (user) => set((s) => ({ users: s.users.filter((u) => u.id !== user.id) })),
+      receiveBpmChanged: ({ bpm, version }) => set({ bpm, version }),
+      receiveTransportStarted: ({ bpm, startAt }) =>
+        set({ bpm, transport: { playing: true, startAt } }),
+      receiveTransportStopped: () => set({ transport: { playing: false, startAt: null } }),
+      setConnection: (connection) => set({ connection }),
+      setJoinError: (joinError) => set({ joinError }),
+      reset: () => set({ ...fresh(EMPTY_ROOM), joinError: null }),
+      setSender: (next) => {
+        send = next;
+      },
       setBpm: (bpm) => dispatch({ type: "setBpm", bpm }),
       // Local play starts now; the server will hand out a shared startAt (plan §8).
       play: () => dispatch({ type: "play", startAt: now() }),

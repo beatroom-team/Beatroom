@@ -21,7 +21,7 @@ import { useEngineStep } from "./useEngineStep";
 
 export interface JamViewProps {
   roomCode: string;
-  /** The local user from the join screen; join-room (#23/#24) makes it server-backed. */
+  /** The local user; `id` is the server's selfId from room-state (#24). */
   me: PresenceUser;
   connection?: ConnectionStatus;
   /** Spectators: watch and listen, no edits (guide §6.4). */
