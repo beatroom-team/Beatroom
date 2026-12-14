@@ -3,6 +3,7 @@ import type { ClientToServerEvents, ServerToClientEvents, Theme } from "@beatroo
 import type { Express } from "express";
 import { Server as SocketIOServer, type Socket } from "socket.io";
 import { createApp } from "./app.js";
+import { ChaosEngine } from "./chaos/ChaosEngine.js";
 import {
   MongooseRoomRepository,
   PersistenceService,
@@ -27,6 +28,7 @@ export type BeatroomServerBundle = {
   rooms: RoomManager;
   persistence: PersistenceService;
   matchManager: MatchManager;
+  chaosEngine: ChaosEngine;
 };
 
 export type ServerOptions = {
@@ -35,6 +37,7 @@ export type ServerOptions = {
   roomRepo?: RoomRepository;
   drawTheme?: () => Theme;
   hooks?: HandlerDeps["hooks"];
+  rng?: () => number;
   now?: () => number;
   log?: Logger;
 };
@@ -60,10 +63,19 @@ export function createBeatroomServer(options: ServerOptions): BeatroomServerBund
 
   const matchManager = new MatchManager(io, { now: options.now, log });
   const repo = options.roomRepo ?? new MongooseRoomRepository();
+  const chaosEngine = new ChaosEngine(io, {
+    rng: options.rng,
+    now: options.now,
+    log,
+    onRoomDirty: (room) => {
+      persistence.markDirty(room);
+    },
+  });
   const persistence = new PersistenceService(repo, rooms, {
     log,
     onBeforeEvict: (room) => {
       matchManager.clearTimers(room);
+      chaosEngine.stopRound(room);
     },
   });
 
@@ -95,5 +107,5 @@ export function createBeatroomServer(options: ServerOptions): BeatroomServerBund
     log,
   });
 
-  return { app, httpServer, io, rooms, persistence, matchManager };
+  return { app, httpServer, io, rooms, persistence, matchManager, chaosEngine };
 }
