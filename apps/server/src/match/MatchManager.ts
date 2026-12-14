@@ -3,6 +3,7 @@ import { logger, type Logger } from "../logger.js";
 import { roomChannel } from "../rooms/channels.js";
 import type { LiveRoom } from "../rooms/types.js";
 import type { BeatroomIO } from "../server.js";
+import { startRevealPlayback } from "./reveal.js";
 import { transitionPhase, type MatchEvent } from "./stateMachine.js";
 
 export type MatchPhaseHooks = {
@@ -107,6 +108,17 @@ export class MatchManager {
           this.transition(room, nextEvent);
         }, durationMs);
       }
+    }
+
+    if (next === "reveal") {
+      startRevealPlayback(
+        this.io,
+        room,
+        () => {
+          this.transition(room, "REVEAL_ENDED");
+        },
+        this.now,
+      );
     }
 
     this.hooks.onPhaseEntered?.(room, next);
