@@ -1,7 +1,11 @@
 import { fireEvent, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { RoomsApiError, createLocalRoomsApi, type RoomInfo, type RoomsApi } from "../net/roomsApi";
+import { fakeAudioEngine } from "../test/fakeAudioEngine";
 import { renderApp } from "../test/renderApp";
+
+// jsdom has no Web Audio: the gate gets the fake engine's unlock/load.
+vi.mock("../audio", () => import("../test/fakeAudioEngine").then((m) => m.fakeAudioModule));
 
 function apiWith(getRoom: RoomsApi["getRoom"]): RoomsApi {
   return { createRoom: () => Promise.resolve({ code: "k7x2mq" }), getRoom };
@@ -18,10 +22,15 @@ async function joinAs(nickname: string, role?: "spectator") {
 
 describe("Room", () => {
   it("goes join screen → Enter studio → Jam studio", async () => {
+    fakeAudioEngine.unlock.mockClear();
+    fakeAudioEngine.load.mockClear();
     renderApp("/room/k7x2mq", createLocalRoomsApi());
     await joinAs("Arda");
 
     expect(await screen.findByRole("grid", { name: "Shared grid" })).toBeInTheDocument();
+    // The gate unlocks and loads through the audio engine.
+    expect(fakeAudioEngine.unlock).toHaveBeenCalledTimes(1);
+    expect(fakeAudioEngine.load).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("heading", { level: 1, name: "Jam room k7x2mq" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Arda (you)" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Kick, step 1" }));

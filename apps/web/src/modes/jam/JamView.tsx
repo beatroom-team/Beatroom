@@ -17,7 +17,7 @@ import { roomStore, useRoomStore } from "../../store/roomStore";
 import { transportStatus } from "../../store/roomState";
 import { selectBpm, selectTracks, selectTransport, selectUsers } from "../../store/selectors";
 import { Visualizer, createFakeSpectrum } from "../../visualizer";
-import { useVisualPlayhead } from "./useVisualPlayhead";
+import { useEngineStep } from "./useEngineStep";
 
 export interface JamViewProps {
   roomCode: string;
@@ -30,7 +30,7 @@ export interface JamViewProps {
 
 const selectMainTracks = selectTracks("main");
 
-/** Read straight from the store each frame, never through React state. TODO(#13): engine analyser. */
+/** Read straight from the store each frame, never through React state. TODO(#54): engine analyser. */
 const jamSpectrum = createFakeSpectrum({
   transport: () => {
     const { bpm, transport } = roomStore.getState();
@@ -41,7 +41,7 @@ const jamSpectrum = createFakeSpectrum({
 
 /**
  * Jam studio (#17): transport, shared grid and mixer, reading the room store (#12) and
- * calling its actions. The audio engine (#13) replaces the visual playhead.
+ * calling its actions. The playhead follows the audio engine's step signal (#13).
  */
 export function JamView({
   roomCode,
@@ -55,7 +55,7 @@ export function JamView({
   const people = useRoomStore(selectUsers);
   const [shareOpen, setShareOpen] = useState(false);
   const status = transportStatus(transport, Date.now());
-  const playheadStep = useVisualPlayhead(status === "playing", bpm);
+  const playheadStep = useEngineStep();
   const cursorChannel = useCursorChannel(`room:${roomCode}`);
 
   // Each step is colored by its author; people who left fall back to a neutral color.

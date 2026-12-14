@@ -321,6 +321,7 @@ BPM, play/stop and everything in matches and chaos are **not** optimistic: wait 
 
 - **Unlock audio with a gesture.** The "Enter studio" button calls `await Tone.start()` before connecting. Resume the context on `visibilitychange` (iOS).
 - **One `AudioEngine` module** owns `Tone.Transport`, the samplers, the effect chain per track and the analyser. Expose a small API: `load()`, `startAt(localTimeSec, offsetSec)`, `stop()`, `setBpm()`, `setTrack()`, `playReveal(grid, startAt, loops)`, `exportWav()`.
+  - **Built so far (#13)**, in `apps/web/src/audio/` (the only place that imports Tone.js; use the non-deprecated `getTransport()` / `getDraw()`): `unlock()` (`Tone.start()`), `load(onProgress)`, `startAt(startAtMs, offsetMs = 0)` (server ms, converted with the plan §8 formula), `stop()`, `setBpm(bpm)`, `setActiveGrid(gridId)`, `subscribeStep(listener)` / `getStep()` for the playhead (emitted from the Draw scheduler, read in React with `useEngineStep()`), and `dispose()`. `getAudioEngine()` returns the app's one engine. `setTrack()` comes with #14, `playReveal()` with #40, `exportWav()` with #60.
 - **Schedule with the Transport.** Use one `Tone.Sequence` over the 16 steps. In its callback, read the *current* pattern from the store and trigger samplers at the given `time` argument. Never call `triggerAttack()` without that `time`.
 - **Starting in sync** ([plan §6.6](implementation-plan.md#66-synchronized-playback-sequence)):
 

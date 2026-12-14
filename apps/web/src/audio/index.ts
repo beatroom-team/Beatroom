@@ -1,0 +1,15 @@
+import { roomStore } from "../store/roomStore";
+import { AudioEngine } from "./AudioEngine";
+
+export type { AudioEngine, StepListener } from "./AudioEngine";
+
+let engine: AudioEngine | null = null;
+
+/**
+ * The app's one AudioEngine, following the room store. Created on first use, so importing
+ * this module builds no engine; its Tone nodes wait for `load()` after the gesture.
+ */
+export function getAudioEngine(): AudioEngine {
+  engine ??= new AudioEngine({ store: roomStore, now: Date.now });
+  return engine;
+}
