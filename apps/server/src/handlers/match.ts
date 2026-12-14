@@ -1,14 +1,17 @@
 import {
   CastVoteSchema,
   ChooseSideSchema,
+  ERROR_CODES,
   EVENTS,
   PHASE_DURATIONS_MS,
+  RematchSchema,
   SetReadySchema,
   type Theme,
 } from "@beatroom/shared";
 import { logger, type Logger } from "../logger.js";
 import { areAllPlayersReady, canChooseSide, canSetReady, DEFAULT_THEME } from "../match/lobby.js";
 import type { MatchManager } from "../match/MatchManager.js";
+import { prepareRematch } from "../match/results.js";
 import { castSpectatorVote } from "../match/VoteCollector.js";
 import { roomChannel, sideChannel } from "../rooms/channels.js";
 import type { RoomManager } from "../rooms/RoomManager.js";
@@ -129,6 +132,31 @@ export function registerMatchHandlers(
         if (result.allSpectatorsVoted) {
           matchManager.transition(room, "VOTING_ENDED");
         }
+      },
+      log,
+    ),
+  );
+
+  socket.on(
+    EVENTS.REMATCH,
+    withRoom(
+      socket,
+      rooms,
+      RematchSchema,
+      ({ room, user }) => {
+        if (user.role !== "player") {
+          emitError(socket, ERROR_CODES.NOT_ALLOWED, "Only players can request a rematch");
+          return;
+        }
+        if (!room.match || room.match.phase !== "results") {
+          emitError(socket, ERROR_CODES.WRONG_PHASE, "Rematch is only available after Results");
+          return;
+        }
+
+        prepareRematch(room, now());
+        matchManager.transition(room, "REMATCH");
+        broadcastFilteredSnapshots(io, room);
+        log.info(room._id, "Rematch started; returned to lobby", { by: user.id });
       },
       log,
     ),

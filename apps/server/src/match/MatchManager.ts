@@ -1,20 +1,23 @@
-import { EVENTS, PHASE_DURATIONS_MS, type Phase } from "@beatroom/shared";
+import { EVENTS, PHASE_DURATIONS_MS, type MatchResultsPayload, type Phase } from "@beatroom/shared";
 import { logger, type Logger } from "../logger.js";
 import { roomChannel } from "../rooms/channels.js";
 import type { LiveRoom } from "../rooms/types.js";
 import type { BeatroomIO } from "../server.js";
+import { emitMatchResults, type JudgeCommentGenerator } from "./results.js";
 import { startRevealPlayback } from "./reveal.js";
 import { transitionPhase, type MatchEvent } from "./stateMachine.js";
 import { resetVotes } from "./VoteCollector.js";
 
 export type MatchPhaseHooks = {
   onPhaseEntered?: (room: LiveRoom, phase: Phase) => void;
+  onMatchResults?: (room: LiveRoom, results: MatchResultsPayload) => void;
 };
 
 export type MatchManagerOptions = {
   now?: () => number;
   log?: Logger;
   hooks?: MatchPhaseHooks;
+  generateJudgeComment?: JudgeCommentGenerator;
 };
 
 /**
@@ -26,6 +29,7 @@ export class MatchManager {
   private readonly now: () => number;
   private readonly log: Logger;
   private hooks: MatchPhaseHooks;
+  private readonly generateJudgeComment: JudgeCommentGenerator | undefined;
 
   constructor(
     private readonly io: BeatroomIO,
@@ -34,6 +38,7 @@ export class MatchManager {
     this.now = options.now ?? Date.now;
     this.log = options.log ?? logger;
     this.hooks = options.hooks ?? {};
+    this.generateJudgeComment = options.generateJudgeComment;
   }
 
   setHooks(hooks: MatchPhaseHooks): void {
@@ -124,6 +129,14 @@ export class MatchManager {
         },
         this.now,
       );
+    }
+
+    if (next === "results") {
+      void emitMatchResults(this.io, room, this.generateJudgeComment).then((results) => {
+        if (results) {
+          this.hooks.onMatchResults?.(room, results);
+        }
+      });
     }
 
     this.hooks.onPhaseEntered?.(room, next);
