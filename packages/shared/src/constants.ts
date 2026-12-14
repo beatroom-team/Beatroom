@@ -11,6 +11,12 @@ export const VOLUME_MIN = -40;
 export const VOLUME_MAX = 6;
 export const DEFAULT_VOLUME = 0;
 
+/** Per-track effect ranges (plan §9.1): low-pass cutoff in Hz, reverb/delay send level 0–1. */
+export const FILTER_MIN_HZ = 80;
+export const FILTER_MAX_HZ = 18_000;
+export const WET_MIN = 0;
+export const WET_MAX = 1;
+
 /** Default per-track effect settings (plan §9.1). */
 export const DEFAULT_EFFECTS = {
   filterFreq: 18_000,

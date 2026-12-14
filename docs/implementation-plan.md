@@ -578,7 +578,7 @@ type Track = {
   pattern: (string | null)[]; // length 16, userId who placed the step or null
   volume: number;           // dB, -40–6
   muted: boolean;
-  effects: { filterFreq: number; reverbWet: number; delayWet: number };
+  effects: { filterFreq: number; reverbWet: number; delayWet: number }; // filterFreq Hz 80–18000; reverbWet, delayWet 0–1
 };
 ```
 

@@ -1,5 +1,17 @@
 import { DEFAULT_BPM } from "@beatroom/shared";
-import { Player, Sequence, getDraw, getTransport, now as toneNow, start as toneStart } from "tone";
+import {
+  Channel,
+  FeedbackDelay,
+  Filter,
+  Gain,
+  Player,
+  Reverb,
+  Sequence,
+  getDraw,
+  getTransport,
+  now as toneNow,
+  start as toneStart,
+} from "tone";
 import type { GridId, RoomState } from "../store/roomState";
 import {
   STEP_INDICES,
@@ -8,6 +20,18 @@ import {
   startDelaySec,
   tracksToTrigger,
 } from "./sequencer";
+import {
+  DEFAULT_MIX,
+  DELAY_FEEDBACK,
+  MIX_RAMP_SEC,
+  REVERB_DECAY_SEC,
+  applyMixPatch,
+  clampTrackMix,
+  eighthNoteSec,
+  mixPatch,
+  type MixPatch,
+  type MixValues,
+} from "./trackMix";
 
 /** The part of the room state the engine reads. */
 export type EngineState = Pick<RoomState, "bpm" | "grids" | "transport">;
@@ -29,16 +53,47 @@ export interface AudioEngineDeps {
 export type StepListener = (step: number | null) => void;
 
 /**
- * The one audio module (guide §7): owns the Transport, one Player per track and the
- * 16-step Sequence, and follows the room store outside React (guide §6.1). Tone nodes are
- * created in `load()`, after the gesture has unlocked audio; until then the engine only
- * listens. Long-lived service, so a class (guide §3).
+ * One track's nodes, built once in `load()` (never per note):
+ * Player → lowpass Filter → Channel (volume, mute) → destination, and post-fader sends
+ * from the Channel to the shared reverb and delay, so mute and volume silence them too.
+ */
+interface TrackChain {
+  player: Player;
+  filter: Filter;
+  channel: Channel;
+  reverbSend: Gain;
+  delaySend: Gain;
+}
+
+/** The send effects every track shares: six tracks, one reverb, one delay. */
+interface SharedEffects {
+  reverb: Reverb;
+  delay: FeedbackDelay;
+}
+
+function disposeChain(chain: TrackChain): void {
+  chain.player.dispose();
+  chain.filter.dispose();
+  chain.channel.dispose();
+  chain.reverbSend.dispose();
+  chain.delaySend.dispose();
+}
+
+/**
+ * The one audio module (guide §7): owns the Transport, each track's chain (player, filter,
+ * channel, sends), the shared reverb and delay, and the 16-step Sequence, and follows the
+ * room store outside React (guide §6.1). Tone nodes are created in `load()`, after the
+ * gesture has unlocked audio; until then the engine only listens and keeps the latest mix.
+ * Long-lived service, so a class (guide §3).
  */
 export class AudioEngine {
   private readonly store: EngineStore;
   private readonly now: () => number;
   private readonly urls: ReadonlyMap<string, string>;
-  private readonly players = new Map<string, Player>();
+  private readonly chains = new Map<string, TrackChain>();
+  private effects: SharedEffects | null = null;
+  /** Latest clamped mix per track id, kept before load() so load() builds with it. */
+  private readonly mixes = new Map<string, MixValues>();
   private sequence: Sequence<number> | null = null;
   private gridId: GridId = "main";
   private bpm: number;
@@ -51,8 +106,12 @@ export class AudioEngine {
     this.now = now;
     this.urls = urls;
     this.bpm = clampTransportBpm(store.getState().bpm) ?? DEFAULT_BPM;
+    for (const id of urls.keys()) this.mixes.set(id, DEFAULT_MIX);
+    this.applyGridMix();
     this.unsubscribeStore = store.subscribe((state, prev) => {
       if (state.bpm !== prev.bpm) this.setBpm(state.bpm);
+      const grid = state.grids[this.gridId];
+      if (grid && grid !== prev.grids[this.gridId]) this.followMix(grid);
       if (state.transport !== prev.transport) this.followTransport(state.transport);
     });
   }
@@ -61,9 +120,10 @@ export class AudioEngine {
   readonly unlock = (): Promise<void> => toneStart();
 
   /**
-   * Loads every sample (one Player per track), reporting progress from 0 to 1, then builds
-   * the Sequence. Rejects with a readable Error if a sample fails, keeping nothing, so the
-   * gate's "Try again" starts fresh. Resolves at once when already loaded.
+   * Builds each track's chain once and the shared reverb/delay, loads every sample
+   * (reporting progress from 0 to 1) and waits for the reverb's impulse response, then
+   * builds the Sequence. Rejects with a readable Error if a sample fails, disposing every
+   * node, so the gate's "Try again" starts fresh. Resolves at once when already loaded.
    */
   readonly load = async (onProgress: (fraction: number) => void = () => {}): Promise<void> => {
     if (this.sequence) {
@@ -71,29 +131,44 @@ export class AudioEngine {
       return;
     }
     onProgress(0);
-    const created = new Map<string, Player>();
+    const effects: SharedEffects = {
+      reverb: new Reverb({ decay: REVERB_DECAY_SEC, wet: 1 }).toDestination(),
+      delay: new FeedbackDelay({
+        delayTime: eighthNoteSec(this.bpm),
+        feedback: DELAY_FEEDBACK,
+        wet: 1,
+      }).toDestination(),
+    };
+    const created = new Map<string, TrackChain>();
+    for (const id of this.urls.keys()) created.set(id, this.buildChain(id, effects));
+
     const errors: Error[] = [];
     let loaded = 0;
-    await Promise.all(
-      [...this.urls].map(async ([id, url]) => {
-        const player = new Player().toDestination();
-        created.set(id, player);
+    const reverbReady = effects.reverb.ready.catch((cause: unknown) => {
+      errors.push(new Error("Couldn't prepare the reverb.", { cause }));
+    });
+    await Promise.all([
+      reverbReady,
+      ...[...this.urls].map(async ([id, url]) => {
         try {
-          await player.load(url);
+          await created.get(id)?.player.load(url);
           loaded += 1;
           onProgress(loaded / this.urls.size);
         } catch (cause) {
           errors.push(new Error(`Couldn't load the ${id} sound (${url}).`, { cause }));
         }
       }),
-    );
+    ]);
     const [firstError] = errors;
     if (firstError) {
-      created.forEach((player) => player.dispose());
+      created.forEach(disposeChain);
+      effects.reverb.dispose();
+      effects.delay.dispose();
       throw firstError;
     }
 
-    created.forEach((player, id) => this.players.set(id, player));
+    created.forEach((chain, id) => this.chains.set(id, chain));
+    this.effects = effects;
     getTransport().bpm.value = this.bpm;
     this.sequence = new Sequence<number>(
       (time, step) => this.onStep(time, step),
@@ -135,12 +210,49 @@ export class AudioEngine {
     const clamped = clampTransportBpm(bpm);
     if (clamped === null) return;
     this.bpm = clamped;
-    if (this.sequence) getTransport().bpm.value = clamped;
+    if (!this.sequence) return;
+    getTransport().bpm.value = clamped;
+    this.effects?.delay.delayTime.rampTo(eighthNoteSec(clamped), MIX_RAMP_SEC);
   }
 
-  /** Which grid the Sequence plays: "main" in Jam and Chaos, "A"/"B" in match modes. */
+  /**
+   * Which grid the Sequence plays: "main" in Jam and Chaos, "A"/"B" in match modes.
+   * Applies that grid's whole mix, so the sound matches what its mixer shows.
+   */
   setActiveGrid(gridId: GridId): void {
     this.gridId = gridId;
+    this.applyGridMix();
+  }
+
+  /**
+   * Applies the given mix fields to one track, clamped to the shared ranges, with a short
+   * ramp so moving a knob doesn't click. Before `load()` it only keeps the values, which
+   * `load()` builds with. An unknown track id does nothing.
+   */
+  setTrack(trackId: string, patch: MixPatch): void {
+    const prev = this.mixes.get(trackId);
+    if (!prev) return;
+    const next = clampTrackMix(applyMixPatch(prev, patch));
+    this.mixes.set(trackId, next);
+    const chain = this.chains.get(trackId);
+    if (!chain) return;
+
+    const { channel, filter, reverbSend, delaySend } = chain;
+    if (patch.muted !== undefined) channel.mute = next.muted;
+    // Tone mutes by setting the volume to -Infinity, so a volume ramp while muted would
+    // unmute: keep the value and ramp to it when the track is unmuted.
+    if (!next.muted && (patch.volume !== undefined || patch.muted === false)) {
+      channel.volume.rampTo(next.volume, MIX_RAMP_SEC);
+    }
+    if (patch.effects?.filterFreq !== undefined) {
+      filter.frequency.rampTo(next.effects.filterFreq, MIX_RAMP_SEC);
+    }
+    if (patch.effects?.reverbWet !== undefined) {
+      reverbSend.gain.rampTo(next.effects.reverbWet, MIX_RAMP_SEC);
+    }
+    if (patch.effects?.delayWet !== undefined) {
+      delaySend.gain.rampTo(next.effects.delayWet, MIX_RAMP_SEC);
+    }
   }
 
   /** Playhead signal for the UI (`useSyncExternalStore`). Returns the unsubscribe. */
@@ -162,8 +274,13 @@ export class AudioEngine {
       this.sequence.dispose();
       this.sequence = null;
     }
-    this.players.forEach((player) => player.dispose());
-    this.players.clear();
+    this.chains.forEach(disposeChain);
+    this.chains.clear();
+    if (this.effects) {
+      this.effects.reverb.dispose();
+      this.effects.delay.dispose();
+      this.effects = null;
+    }
     this.emit(null);
     this.listeners.clear();
   }
@@ -171,9 +288,41 @@ export class AudioEngine {
   /** Sequence callback: read the CURRENT pattern and trigger at the callback's `time`. */
   private onStep(time: number, step: number): void {
     const grid = this.store.getState().grids[this.gridId];
-    for (const id of tracksToTrigger(grid, step)) this.players.get(id)?.start(time);
+    for (const id of tracksToTrigger(grid, step)) this.chains.get(id)?.player.start(time);
     // Draw runs the callback on the animation frame closest to `time`, in step with the audio.
     getDraw().schedule(() => this.emit(step), time);
+  }
+
+  /** Builds one track's chain with its latest mix (see `TrackChain`). */
+  private buildChain(id: string, effects: SharedEffects): TrackChain {
+    const mix = this.mixes.get(id) ?? DEFAULT_MIX;
+    const chain: TrackChain = {
+      player: new Player(),
+      filter: new Filter({ type: "lowpass", frequency: mix.effects.filterFreq }),
+      channel: new Channel({ volume: mix.volume, mute: mix.muted }).toDestination(),
+      reverbSend: new Gain(mix.effects.reverbWet).connect(effects.reverb),
+      delaySend: new Gain(mix.effects.delayWet).connect(effects.delay),
+    };
+    chain.player.connect(chain.filter);
+    chain.filter.connect(chain.channel);
+    chain.channel.connect(chain.reverbSend);
+    chain.channel.connect(chain.delaySend);
+    return chain;
+  }
+
+  /** Store → engine: apply only the mix fields that changed on the active grid. */
+  private followMix(grid: NonNullable<EngineState["grids"][GridId]>): void {
+    for (const track of grid.tracks) {
+      const current = this.mixes.get(track.id);
+      const patch = current && mixPatch(current, clampTrackMix(track));
+      if (patch) this.setTrack(track.id, patch);
+    }
+  }
+
+  /** The active grid's whole mix, from the store. */
+  private applyGridMix(): void {
+    const grid = this.store.getState().grids[this.gridId];
+    for (const track of grid?.tracks ?? []) this.setTrack(track.id, track);
   }
 
   private followTransport({ playing, startAt }: EngineState["transport"]): void {
