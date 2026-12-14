@@ -10,6 +10,10 @@ import {
 } from "./db/PersistenceService.js";
 import { registerSocketHandlers, type HandlerDeps } from "./handlers/register.js";
 import { logger, type Logger } from "./logger.js";
+import {
+  handlePlayerDisconnectDuringMatch,
+  tryRestoreDisconnectedPlayer,
+} from "./match/disconnectGrace.js";
 import { MatchManager } from "./match/MatchManager.js";
 import { RoomManager } from "./rooms/RoomManager.js";
 
@@ -71,9 +75,14 @@ export function createBeatroomServer(options: ServerOptions): BeatroomServerBund
     hooks: {
       onUserJoined: (room, user, socket) => {
         persistence.cancelIdleEviction(room._id);
+        tryRestoreDisconnectedPlayer(room, user, socket, log);
         options.hooks?.onUserJoined?.(room, user, socket);
       },
       onUserLeft: (room, user) => {
+        handlePlayerDisconnectDuringMatch(io, matchManager, room, user, {
+          now: options.now,
+          log,
+        });
         options.hooks?.onUserLeft?.(room, user);
         persistence.handleUserLeft(room);
       },
