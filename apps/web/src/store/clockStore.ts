@@ -12,18 +12,21 @@ export interface ClockState {
   /** Round-trip time of the kept sample in ms; null before the first sync. */
   rtt: number | null;
   synced: boolean;
+  /** Local ms (`Date.now()`) when the last sample was kept; null before the first sync. */
+  syncedAt: number | null;
 }
 
 export type ClockStore = ClockState & {
   setSample: (sample: ClockSample) => void;
 };
 
-export function createClockStore(): StoreApi<ClockStore> {
+export function createClockStore(now: () => number = Date.now): StoreApi<ClockStore> {
   return createStore<ClockStore>()((set) => ({
     offset: 0,
     rtt: null,
     synced: false,
-    setSample: ({ offset, rtt }) => set({ offset, rtt, synced: true }),
+    syncedAt: null,
+    setSample: ({ offset, rtt }) => set({ offset, rtt, synced: true, syncedAt: now() }),
   }));
 }
 

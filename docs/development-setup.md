@@ -59,6 +59,47 @@ pnpm dev:server     # only the server
 
 Rooms are created, looked up and joined on the server (REST and Socket.io at `VITE_SERVER_URL`), so the client needs the server running: use `pnpm dev`, not `pnpm dev:web` alone. To test multiplayer on one machine, open the room URL in two different browsers (or one normal and one private window). To test on your phone, run the web dev server with `--host`, open `http://<your-LAN-IP>:5173`, and set `VITE_SERVER_URL` to `http://<your-LAN-IP>:3001`.
 
+### Measuring sync
+
+Add `?debug=sync` to a room URL in dev (`http://localhost:5173/room/<code>?debug=sync`) to open the sync debug overlay in a corner. It exists only in `pnpm dev`: a production build ships none of its code. **Hide** collapses it; the rest of the panel lets touches through to the grid.
+
+| Row | Meaning |
+|---|---|
+| Synced, Offset, RTT | The clock store ([plan §8](implementation-plan.md#8-clock-synchronization)): `serverTime ≈ Date.now() + offset`, and the round-trip time of the kept sample. Offset is 0 until the first round finishes |
+| Last sync | Time since the last sync round finished (a new round runs every 30 s and on reconnect) |
+| BPM | The room's tempo, and the tempo the last run started at |
+| startAt | The shared start moment of the last run, server ms |
+| Planned | When this device told the Transport to start, as server ms. Equal to `startAt` for an on-time start |
+| Late join | Whether this device joined a run already playing, and the loop position (s) it started at |
+| Actual | The first step after the start: its scheduled audio time converted to server ms, and its step number |
+| Error | Actual minus where that step belongs on the shared grid (`startAt + k · step`), signed; green under the 20 ms target |
+| Base / Output latency | The AudioContext's `baseLatency` and `outputLatency`, or n/a where the browser doesn't report them |
+
+"Actual" is computed from the time the audio was scheduled, not heard through a microphone, so it can't see output latency or a device that plays late. The recorded test below is the real proof ([plan §13](implementation-plan.md#13-testing-plan)).
+
+**Two phones and a laptop on the LAN.** The server accepts one `CLIENT_ORIGIN`, so every device, the laptop included, must open the app through the LAN address, never `localhost`:
+
+1. Find the laptop's LAN IP (macOS: `ipconfig getifaddr en0`; Windows: `ipconfig`; Linux: `hostname -I`). All devices must be on the same Wi-Fi.
+2. In `apps/web/.env` set `VITE_SERVER_URL=http://<LAN-IP>:3001`; in `apps/server/.env` set `CLIENT_ORIGIN=http://<LAN-IP>:5173`. Put `localhost` back when you're done.
+3. Run `pnpm dev:server` and, in a second terminal, `pnpm --filter @beatroom/web dev --host`. Allow incoming connections if the OS firewall asks.
+4. Open `http://<LAN-IP>:5173/room/<code>?debug=sync` on every device, join, and press **Enter studio** on each.
+5. Program only a kick on steps 1, 5, 9 and 13, press **Play**, and record 20–30 s with a third phone held between the devices. In an audio editor (e.g. Audacity), measure the gap between the devices' kicks.
+6. Repeat once with one device joining late while the others play, and once after a BPM change.
+
+Results template for the PR:
+
+| Device | Browser | Offset (ms) | RTT (ms) | Error on screen (ms) | Base / output latency (ms) |
+|---|---|---|---|---|---|
+| Laptop | | | | | |
+| Phone 1 | | | | | |
+| Phone 2 | | | | | |
+
+| Run | Kick gap in the recording (ms, max between devices) | Under 20 ms? |
+|---|---|---|
+| Play together | | |
+| Late join | | |
+| After a BPM change | | |
+
 ## 5. Scripts the scaffold must provide
 
 All scripts run from the repository root and act on every workspace.

@@ -161,6 +161,8 @@ const tone = vi.hoisted(() => {
     },
   };
   const clock = { toneNow: 10 };
+  /** The AudioContext behind Tone's context; tests set the latency fields a browser has. */
+  const context: { raw: object } = { raw: {} };
   const start = vi.fn(() => Promise.resolve());
 
   return {
@@ -176,6 +178,7 @@ const tone = vi.hoisted(() => {
     transport,
     draw,
     clock,
+    context,
     start,
     failing,
     reset() {
@@ -198,6 +201,7 @@ const tone = vi.hoisted(() => {
       draw.schedule.mockClear();
       draw.cancel.mockClear();
       clock.toneNow = 10;
+      context.raw = {};
       start.mockClear();
     },
   };
@@ -213,7 +217,7 @@ vi.mock("tone", () => ({
   Sequence: tone.FakeSequence,
   getTransport: () => tone.transport,
   getDraw: () => tone.draw,
-  getContext: () => ({ state: "running" }),
+  getContext: () => ({ state: "running", rawContext: tone.context.raw }),
   now: () => tone.clock.toneNow,
   start: tone.start,
 }));
@@ -592,6 +596,125 @@ describe("in sync across devices (#30)", () => {
 
     engine.startAt(NOW_MS + 650);
     expect(started()?.[0]).toBeCloseTo(10.5);
+  });
+});
+
+describe("sync diagnostics (#31)", () => {
+  function diagSetup(offset: number) {
+    const store = createRoomStore();
+    store.getState().enterRoom({ code: "k7x2mq", mode: "jam" });
+    const engine = new AudioEngine({ store, now: () => NOW_MS, getOffset: () => offset });
+    return { store, engine };
+  }
+  async function diagLoaded(offset: number) {
+    const ctx = diagSetup(offset);
+    await ctx.engine.load();
+    return { ...ctx, sequence: tone.FakeSequence.all[0]! };
+  }
+
+  it("is empty before any start", () => {
+    const { engine } = diagSetup(0);
+    expect(engine.getSyncStats()).toEqual({
+      start: null,
+      firstStep: null,
+      baseLatencySec: null,
+      outputLatencySec: null,
+    });
+  });
+
+  it("records an on-time start: startAt, offset, planned time, no late join", async () => {
+    tone.context.raw = { baseLatency: 0.005, outputLatency: 0.02 };
+    const { engine } = await diagLoaded(200);
+    const listener = vi.fn();
+    engine.subscribeSyncStats(listener);
+    engine.startAt(NOW_MS + 200 + 300); // server NOW + 300: Tone 10.3
+    expect(listener).toHaveBeenCalledTimes(1);
+    const stats = engine.getSyncStats();
+    expect(stats.start).toMatchObject({
+      startAtMs: NOW_MS + 500,
+      offsetMs: 200,
+      bpm: 120,
+      lateJoin: false,
+      positionSec: 0,
+    });
+    expect(stats.start?.plannedToneSec).toBeCloseTo(10.3);
+    expect(stats.start?.plannedServerMs).toBeCloseTo(NOW_MS + 500);
+    expect(stats.firstStep).toBeNull();
+    expect(stats).toMatchObject({ baseLatencySec: 0.005, outputLatencySec: 0.02 });
+  });
+
+  it("records a late join with its loop position", async () => {
+    const { engine } = await diagLoaded(-1_000);
+    const startAt = NOW_MS - 1_000 - 3_000; // 3 s ago in server time
+    engine.startAt(startAt);
+    const { start } = engine.getSyncStats();
+    expect(start?.lateJoin).toBe(true);
+    expect(start?.positionSec).toBeCloseTo(1.1);
+    expect(start?.positionSec).toBe(tone.transport.start.mock.lastCall?.[1]);
+    expect(start?.plannedToneSec).toBeCloseTo(10 + LATE_JOIN_LEAD_SEC);
+    expect(start?.plannedServerMs).toBeCloseTo(startAt + 3_100);
+  });
+
+  it("measures only the first step after a start, against the shared grid", async () => {
+    const { engine, sequence } = await diagLoaded(200);
+    engine.startAt(NOW_MS + 200 + 300);
+    // Tone calls back ahead of time with step 0 scheduled at 10.304 s (4 ms late).
+    sequence.callback(10.304, 0);
+    const first = engine.getSyncStats().firstStep;
+    expect(first?.step).toBe(0);
+    expect(first?.actualServerMs).toBeCloseTo(NOW_MS + 200 + 304);
+    expect(first?.expectedServerMs).toBe(NOW_MS + 500);
+    expect(first?.errorMs).toBeCloseTo(4);
+
+    const stats = engine.getSyncStats();
+    sequence.callback(10.429, 1);
+    sequence.callback(10.554, 2);
+    expect(engine.getSyncStats()).toBe(stats); // later steps are not measured
+  });
+
+  it("compares a late join's first step with its grid line", async () => {
+    const { engine, sequence } = await diagLoaded(0);
+    engine.startAt(NOW_MS - 3_000); // position 1.1 s: next step is 9 at 1.125 s
+    sequence.callback(10 + LATE_JOIN_LEAD_SEC + 0.025, 9);
+    const first = engine.getSyncStats().firstStep;
+    expect(first?.expectedServerMs).toBe(NOW_MS - 3_000 + 2_000 + 9 * 125);
+    expect(first?.errorMs).toBeCloseTo(0);
+  });
+
+  it("a new start resets the measurement; stop cancels it", async () => {
+    const { engine, sequence } = await diagLoaded(0);
+    engine.startAt(NOW_MS + 300);
+    sequence.callback(10.3, 0);
+    expect(engine.getSyncStats().firstStep).not.toBeNull();
+
+    engine.startAt(NOW_MS + 600);
+    expect(engine.getSyncStats().firstStep).toBeNull();
+    expect(engine.getSyncStats().start?.startAtMs).toBe(NOW_MS + 600);
+    sequence.callback(10.62, 0);
+    expect(engine.getSyncStats().firstStep?.errorMs).toBeCloseTo(20);
+
+    engine.startAt(NOW_MS + 900);
+    engine.stop();
+    const stopped = engine.getSyncStats();
+    sequence.callback(10.9, 0);
+    expect(engine.getSyncStats()).toBe(stopped);
+    expect(stopped.firstStep).toBeNull();
+  });
+
+  it("reports latencies the browser lacks as unavailable", async () => {
+    tone.context.raw = { baseLatency: 0.01 };
+    const { engine } = await diagLoaded(0);
+    engine.startAt(NOW_MS + 300);
+    expect(engine.getSyncStats()).toMatchObject({ baseLatencySec: 0.01, outputLatencySec: null });
+  });
+
+  it("changes no playback: the same Transport start with or without a listener", async () => {
+    const { engine } = await diagLoaded(0);
+    engine.startAt(NOW_MS + 300);
+    const without = tone.transport.start.mock.lastCall;
+    engine.subscribeSyncStats(() => {});
+    engine.startAt(NOW_MS + 300);
+    expect(tone.transport.start.mock.lastCall).toEqual(without);
   });
 });
 
