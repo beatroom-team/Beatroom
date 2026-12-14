@@ -1,15 +1,25 @@
+import cors from "cors";
 import express from "express";
 import type { ErrorRequestHandler, Express } from "express";
 import { healthRouter } from "./routes/health.js";
 
+export type AppOptions = {
+  clientOrigin?: string;
+};
+
 /**
- * Builds and configures the Express application (routes and middleware).
- * Kept separate from index.ts so tests can exercise HTTP routes without opening a fixed port.
+ * Builds and configures the Express application (CORS, JSON parsing, REST routes, errors).
+ * Kept separate from index.ts so tests can exercise HTTP routes cleanly.
  */
-export function createApp(): Express {
+export function createApp(options: AppOptions = {}): Express {
   const app = express();
 
   app.disable("x-powered-by");
+
+  if (options.clientOrigin) {
+    app.use(cors({ origin: options.clientOrigin, credentials: true }));
+  }
+
   app.use(express.json());
 
   // REST routes (plan §10.1)
