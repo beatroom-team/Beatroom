@@ -253,6 +253,8 @@ Implement exactly [plan §8](implementation-plan.md#8-clock-synchronization):
 - `play` → `startAt = Date.now() + 300`, store `transport = { playing: true, startAt }`, broadcast `transport-started { startAt, bpm }`.
 - `set-bpm` while playing → compute the next bar boundary from the current `startAt` and old BPM, set that as the new `startAt`, broadcast `bpm-changed { bpm, startAt, version }`.
 - Put the bar-boundary math in `shared/clock.ts` and test it.
+- `play` while already playing keeps the current `startAt`, `stop` is idempotent, and a `set-bpm` to the same BPM broadcasts nothing. The pure versions live in `apps/server/src/clock/transport.ts`.
+- Only players control the transport (`canControlTransport`). In Duel and Team Battle it is the side's during Build: `transport-started` / `transport-stopped` go to `room:{code}:side:{X}`, never to the whole room, while `bpm-changed` goes to the room ([plan §10.2](implementation-plan.md#102-socket-events-all-modes)).
 
 ### 5.6 Scoring
 

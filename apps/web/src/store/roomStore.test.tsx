@@ -8,8 +8,8 @@ import type { StoreApi } from "zustand/vanilla";
 
 const ME = { id: "me", nickname: "Arda", color: "#ff5d73", role: "player" as const };
 
-function jamStore(now = () => 5_000) {
-  const store = createRoomStore({ now });
+function jamStore() {
+  const store = createRoomStore();
   store.getState().enterRoom({ code: "k7x2mq", mode: "jam", users: [ME] });
   return store;
 }
@@ -24,23 +24,15 @@ describe("createRoomStore", () => {
     expect(Object.keys(s.grids)).toEqual(["A", "B"]);
   });
 
-  it("applies the local actions", () => {
+  it("applies step and track edits locally", () => {
     const store = jamStore();
-    const { toggleStep, setTrack, setBpm, play, stop } = store.getState();
+    const { toggleStep, setTrack } = store.getState();
     toggleStep("main", "kick", 3, "me");
     setTrack("main", "kick", { muted: true });
-    setBpm(98);
-    play();
-    let s = store.getState();
+    const s = store.getState();
     expect(s.grids.main!.tracks[0]).toMatchObject({ muted: true });
     expect(s.grids.main!.tracks[0]!.pattern[3]).toBe("me");
-    expect(s.bpm).toBe(98);
-    expect(s.transport).toEqual({ playing: true, startAt: 5_000 });
-    expect(s.version).toBe(4);
-
-    stop();
-    s = store.getState();
-    expect(s.transport.playing).toBe(false);
+    expect(s.version).toBe(2);
   });
 
   it("doesn't notify subscribers for no-ops", () => {
@@ -88,8 +80,8 @@ describe("narrow selectors", () => {
   it("keeps the track list stable when only BPM or transport change", () => {
     const store = jamStore();
     const tracks = selectTracks("main")(store.getState());
-    store.getState().setBpm(100);
-    store.getState().play();
+    store.getState().receiveBpmChanged({ bpm: 100, startAt: null, version: 1 });
+    store.getState().receiveTransportStarted({ startAt: 5_300, bpm: 100 });
     expect(selectTracks("main")(store.getState())).toBe(tracks);
     expect(selectTracks("A")(store.getState())).toEqual([]);
   });
@@ -202,5 +194,61 @@ describe("server sync (#24)", () => {
     expect(sent).toEqual([
       { kind: "setTrack", gridId: "main", trackId: "kick", patch: { volume: -3 } },
     ]);
+  });
+});
+
+describe("transport is not optimistic (#29)", () => {
+  function sendingStore() {
+    const sent: RoomIntent[] = [];
+    const store = createRoomStore({ send: (i) => sent.push(i) });
+    store.getState().enterRoom({ code: "k7x2mq", mode: "jam", users: [ME] });
+    return { store, sent };
+  }
+
+  it("sends play, stop and set-bpm without changing the room", () => {
+    const { store, sent } = sendingStore();
+    const before = store.getState();
+    store.getState().play();
+    store.getState().setBpm(98.4);
+    store.getState().stop();
+    expect(sent).toEqual([{ kind: "play" }, { kind: "setBpm", bpm: 98 }, { kind: "stop" }]);
+    expect(store.getState()).toBe(before);
+  });
+
+  it("clamps the BPM and sends nothing for the current or an invalid one", () => {
+    const { store, sent } = sendingStore();
+    store.getState().setBpm(120);
+    store.getState().setBpm(Number.NaN);
+    store.getState().setBpm(400);
+    expect(sent).toEqual([{ kind: "setBpm", bpm: 180 }]);
+  });
+
+  it("changes the transport only when the server's events arrive", () => {
+    const { store } = sendingStore();
+    store.getState().receiveTransportStarted({ startAt: 10_300, bpm: 110 });
+    expect(store.getState()).toMatchObject({
+      bpm: 110,
+      transport: { playing: true, startAt: 10_300 },
+    });
+
+    // bpm-changed while playing re-anchors at the server's next bar
+    store.getState().receiveBpmChanged({ bpm: 90, startAt: 16_300, version: 4 });
+    expect(store.getState()).toMatchObject({
+      bpm: 90,
+      version: 4,
+      transport: { playing: true, startAt: 16_300 },
+    });
+
+    store.getState().receiveTransportStopped();
+    expect(store.getState().transport).toEqual({ playing: false, startAt: null });
+  });
+
+  it("keeps a stopped transport stopped on bpm-changed (Duel: another side is playing)", () => {
+    const { store } = sendingStore();
+    store.getState().receiveBpmChanged({ bpm: 100, startAt: 7_300, version: 1 });
+    expect(store.getState()).toMatchObject({
+      bpm: 100,
+      transport: { playing: false, startAt: null },
+    });
   });
 });

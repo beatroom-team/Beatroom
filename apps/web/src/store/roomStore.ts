@@ -8,7 +8,7 @@ import type {
   User,
 } from "@beatroom/shared";
 import type { ConnectionStatus } from "../components/presence";
-import type { TrackPatch } from "../components/tracks";
+import { clampBpm, type TrackPatch } from "../components/tracks";
 import {
   INITIAL_SYNC,
   applyLocalStep,
@@ -21,20 +21,21 @@ import {
 import {
   createRoomState,
   presenceUser,
-  roomReducer,
   roomStateFromPayload,
   type GridId,
-  type RoomAction,
   type RoomInit,
 } from "./roomState";
 
 /**
- * Intents the store sends for optimistic edits. The socket client (#24) emits them as
- * toggle-step / set-track using the shared EVENTS constants.
+ * Intents the store sends. The socket client (#24) emits them with the shared EVENTS
+ * constants: toggle-step / set-track (optimistic), play / stop / set-bpm (#29, not).
  */
 export type RoomIntent =
   | { kind: "toggleStep"; gridId: GridId; trackId: string; step: number; value: boolean }
-  | { kind: "setTrack"; gridId: GridId; trackId: string; patch: TrackPatch };
+  | { kind: "setTrack"; gridId: GridId; trackId: string; patch: TrackPatch }
+  | { kind: "play" }
+  | { kind: "stop" }
+  | { kind: "setBpm"; bpm: number };
 
 /** Server broadcasts the socket client feeds in (plan §10.2). */
 export interface ServerStepChanged {
@@ -73,7 +74,7 @@ export interface RoomActions {
   userJoined: (user: User) => void;
   /** user-left. */
   userLeft: (user: User) => void;
-  /** bpm-changed, transport-started, transport-stopped (the server sends them from #29). */
+  /** bpm-changed, transport-started, transport-stopped (#29). */
   receiveBpmChanged: (event: BpmChangedPayload) => void;
   receiveTransportStarted: (event: TransportStartedPayload) => void;
   receiveTransportStopped: () => void;
@@ -93,8 +94,6 @@ export type RoomStore = SyncState & {
 } & RoomActions;
 
 export interface RoomStoreDeps {
-  /** Server time in ms; clock sync (#33) replaces Date.now. */
-  now?: () => number;
   /** Where intents go until `setSender` replaces it. */
   send?: (intent: RoomIntent) => void;
 }
@@ -104,16 +103,15 @@ const EMPTY_ROOM: RoomInit = { code: "", mode: "jam" };
 /**
  * The room store (guide §6.2). Step and track edits are optimistic (#28, guide §6.3): they
  * apply at once, go out as intents, and reconcile with the server's broadcasts. BPM and
- * play/stop still apply locally until the server sends them (#29/#30).
+ * play/stop are not optimistic: they go out as intents and change the room only when
+ * bpm-changed / transport-started / transport-stopped come back (#29).
  * Serializable state only: the socket and Tone.js objects live in their own modules.
  */
 export function createRoomStore({
-  now = Date.now,
   send: initialSend = () => {},
 }: RoomStoreDeps = {}): StoreApi<RoomStore> {
   let send = initialSend;
   return createStore<RoomStore>()((set, get) => {
-    const dispatch = (action: RoomAction) => set((s) => roomReducer(s, action));
     const fresh = (init: RoomInit) => ({
       ...createRoomState(init),
       ...INITIAL_SYNC,
@@ -156,7 +154,14 @@ export function createRoomStore({
           };
         }),
       userLeft: (user) => set((s) => ({ users: s.users.filter((u) => u.id !== user.id) })),
-      receiveBpmChanged: ({ bpm, version }) => set({ bpm, version }),
+      // A new startAt re-anchors the loop at the next bar (plan §8). Only if we play: in
+      // Duel/Team bpm-changed reaches the whole room, but the transport is per side.
+      receiveBpmChanged: ({ bpm, startAt, version }) =>
+        set((s) => ({
+          bpm,
+          version,
+          ...(startAt !== null && s.transport.playing && { transport: { playing: true, startAt } }),
+        })),
       receiveTransportStarted: ({ bpm, startAt }) =>
         set({ bpm, transport: { playing: true, startAt } }),
       receiveTransportStopped: () => set({ transport: { playing: false, startAt: null } }),
@@ -166,10 +171,12 @@ export function createRoomStore({
       setSender: (next) => {
         send = next;
       },
-      setBpm: (bpm) => dispatch({ type: "setBpm", bpm }),
-      // Local play starts now; the server will hand out a shared startAt (plan §8).
-      play: () => dispatch({ type: "play", startAt: now() }),
-      stop: () => dispatch({ type: "stop" }),
+      setBpm: (bpm) => {
+        const next = clampBpm(bpm);
+        if (next !== null && next !== get().bpm) send({ kind: "setBpm", bpm: next });
+      },
+      play: () => send({ kind: "play" }),
+      stop: () => send({ kind: "stop" }),
     };
   });
 }

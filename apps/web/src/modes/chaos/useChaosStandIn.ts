@@ -63,16 +63,19 @@ export function useChaosStandIn({
     const room = () => roomStore.getState();
     const track = (id: string) => room().grids.main?.tracks.find((t) => t.id === id);
     const baseBpm = room().bpm;
+    // As if the server sent bpm-changed: setBpm would send set-bpm from every window (#29).
+    const tempo = (bpm: number) =>
+      room().receiveBpmChanged({ bpm, startAt: null, version: room().version });
     let last: ChaosEventType | null = null;
 
     const fire = () => {
       if (now() >= roundEndsAt) return;
       // Tempo Shift lasts until the next event.
-      if (last === "tempoShift") room().setBpm(baseBpm);
+      if (last === "tempoShift") tempo(baseBpm);
       const event = pickEvent(rng, last, TRACK_IDS, now());
       last = event.type;
       const { trackId } = event.params;
-      if (event.type === "tempoShift") room().setBpm(baseBpm + (event.params.bpmDelta ?? 0));
+      if (event.type === "tempoShift") tempo(baseBpm + (event.params.bpmDelta ?? 0));
       if (event.type === "trackSwap") {
         const current = chaosStore.getState().chaos?.ownership ?? {};
         chaosStore.getState().receiveOwnership(rotateOwnership(current));
@@ -109,7 +112,7 @@ export function useChaosStandIn({
     };
     later(fire, nextEventDelay(rng));
     later(() => {
-      if (last === "tempoShift") room().setBpm(baseBpm);
+      if (last === "tempoShift") tempo(baseBpm);
       chaosStore.getState().receiveEnded();
     }, roundMs);
 
