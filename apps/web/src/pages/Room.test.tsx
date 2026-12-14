@@ -12,6 +12,9 @@ vi.mock("../audio", () => import("../test/fakeAudioEngine").then((m) => m.fakeAu
 vi.mock("socket.io-client", () => import("../test/fakeSocket").then((m) => m.fakeSocketIoModule));
 vi.stubEnv("VITE_SERVER_URL", "http://localhost:3001");
 
+/** What the app emitted, clock sync pings (#30) left out. */
+const roomEmits = () => fakeSocket.emitted.filter((e) => e.event !== EVENTS.CLOCK_PING);
+
 beforeEach(() => {
   fakeServer.mode = "jam";
   fakeServer.refuse = null;
@@ -55,7 +58,7 @@ describe("Room", () => {
     renderApp("/room/k7x2mq", createLocalRoomsApi());
     await joinAs("Arda");
     await screen.findByRole("grid", { name: "Shared grid" });
-    const [join] = fakeSocket.emitted;
+    const [join] = roomEmits();
     expect(join?.event).toBe(EVENTS.JOIN_ROOM);
     // The payload passes the server's own validation (6-digit hex color included).
     expect(JoinRoomSchema.parse(join?.payload)).toMatchObject({
@@ -64,7 +67,7 @@ describe("Room", () => {
       role: "player",
     });
     fireEvent.click(screen.getByRole("button", { name: "Kick, step 1" }));
-    expect(fakeSocket.emitted[1]).toEqual({
+    expect(roomEmits()[1]).toEqual({
       event: EVENTS.TOGGLE_STEP,
       payload: { gridId: "main", trackId: "kick", step: 0, value: true },
     });

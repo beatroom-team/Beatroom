@@ -11,6 +11,7 @@ import { Button } from "../../components/ui/Button";
 import { Countdown } from "../../components/ui/Countdown";
 import { chaosStore, useChaosStore } from "../../store/chaosStore";
 import { roomStore, useRoomStore } from "../../store/roomStore";
+import { serverNow } from "../../store/clockStore";
 import { transportStatus } from "../../store/roomState";
 import { selectBpm, selectTracks, selectTransport, selectUsers } from "../../store/selectors";
 import { useVisualPlayhead } from "../jam/useVisualPlayhead";
@@ -29,6 +30,7 @@ import { useChaosStandIn } from "./useChaosStandIn";
 export interface ChaosViewProps {
   roomCode: string;
   me: PresenceUser;
+  /** Server time in ms; defaults to the synced clock (#30). */
   now?: () => number;
   rng?: () => number;
   roundMs?: number;
@@ -48,6 +50,8 @@ function useSecondTick(now: () => number): number {
   return time;
 }
 
+const serverClock = () => serverNow();
+
 /**
  * Chaos (#59, plan §2.3): four players on one grid, each owning 1–2 tracks shown in their
  * color, while server events shake things up. Reads the room store for the grid and the
@@ -56,7 +60,7 @@ function useSecondTick(now: () => number): number {
 export function ChaosView({
   roomCode,
   me,
-  now = Date.now,
+  now = serverClock,
   rng = Math.random,
   roundMs = CHAOS_ROUND_MS,
   practiceStepMs = 3000,

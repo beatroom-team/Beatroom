@@ -13,6 +13,7 @@ import { TrackControlsPanel, type TrackPatch } from "../../components/tracks";
 import { TransportBar } from "../../components/transport";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
+import { serverNow } from "../../store/clockStore";
 import { roomStore, useRoomStore } from "../../store/roomStore";
 import { transportStatus } from "../../store/roomState";
 import { selectBpm, selectTracks, selectTransport, selectUsers } from "../../store/selectors";
@@ -36,7 +37,7 @@ const jamSpectrum = createFakeSpectrum({
     const { bpm, transport } = roomStore.getState();
     return { bpm, startAt: transport.startAt };
   },
-  now: Date.now,
+  now: () => serverNow(),
 });
 
 /**
@@ -54,7 +55,8 @@ export function JamView({
   const transport = useRoomStore(selectTransport);
   const people = useRoomStore(selectUsers);
   const [shareOpen, setShareOpen] = useState(false);
-  const status = transportStatus(transport, Date.now());
+  // startAt is server time: compare with the synced clock, not this device's (plan §8).
+  const status = transportStatus(transport, serverNow());
   const playheadStep = useEngineStep();
   const cursorChannel = useCursorChannel(`room:${roomCode}`);
 

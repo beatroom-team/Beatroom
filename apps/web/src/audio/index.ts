@@ -1,3 +1,4 @@
+import { clockStore } from "../store/clockStore";
 import { roomStore } from "../store/roomStore";
 import { AudioEngine } from "./AudioEngine";
 
@@ -10,6 +11,10 @@ let engine: AudioEngine | null = null;
  * this module builds no engine; its Tone nodes wait for `load()` after the gesture.
  */
 export function getAudioEngine(): AudioEngine {
-  engine ??= new AudioEngine({ store: roomStore, now: Date.now });
+  engine ??= new AudioEngine({
+    store: roomStore,
+    now: Date.now,
+    getOffset: () => clockStore.getState().offset,
+  });
   return engine;
 }

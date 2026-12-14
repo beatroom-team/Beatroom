@@ -15,6 +15,9 @@ export const STEP_INDICES: readonly number[] = Array.from({ length: STEPS }, (_,
  */
 export const MIN_START_LEAD_SEC = 0.05;
 
+/** Lead for a late join: start this far ahead, at the position the loop will be in then (plan §8). */
+export const LATE_JOIN_LEAD_SEC = 0.1;
+
 /** Sample URL per track, served from apps/web/public/samples/ (plan §9.1 `Track.sample`). */
 export function sampleUrls(): ReadonlyMap<TrackId, string> {
   return new Map(TRACK_IDS.map((id) => [id, `/samples/${id}.wav`]));

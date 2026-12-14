@@ -129,10 +129,15 @@ export const fakeServer: { mode: Mode; refuse: ErrorPayload | null } = {
   refuse: null,
 };
 
-/** The app's socket in page tests: connects at once and answers join-room. */
+/** The app's socket in page tests: connects at once and answers join-room and clock-ping. */
 export const fakeSocket = new FakeSocket();
 fakeSocket.autoConnect = true;
 fakeSocket.server = (socket, event, payload) => {
+  if (event === EVENTS.CLOCK_PING) {
+    const { t0 } = payload as { t0: number };
+    socket.serverEmit(EVENTS.CLOCK_PONG, { t0, serverTime: t0 });
+    return;
+  }
   if (event !== EVENTS.JOIN_ROOM) return;
   if (fakeServer.refuse) {
     socket.serverEmit(EVENTS.ERROR, fakeServer.refuse);

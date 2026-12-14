@@ -1,8 +1,8 @@
-import { BPM_MAX, BPM_MIN, STEPS, TRACK_IDS } from "@beatroom/shared";
+import { BPM_MAX, BPM_MIN, STEPS, TRACK_IDS, loopPosition } from "@beatroom/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createRoomStore } from "../store/roomStore";
 import { AudioEngine } from "./AudioEngine";
-import { MIN_START_LEAD_SEC } from "./sequencer";
+import { LATE_JOIN_LEAD_SEC, MIN_START_LEAD_SEC } from "./sequencer";
 import { MIX_RAMP_SEC, eighthNoteSec } from "./trackMix";
 
 /** Fake Tone.js: jsdom has no Web Audio, so no test may reach the real library. */
@@ -12,10 +12,10 @@ const tone = vi.hoisted(() => {
 
   /** A Param that records its ramps (value, ramp time). */
   class FakeParam {
-    ramps: { value: number; time: number }[] = [];
+    ramps: { value: number; time: number; startTime?: number }[] = [];
     constructor(public value: number) {}
-    rampTo(value: number, time: number) {
-      this.ramps.push({ value, time });
+    rampTo(value: number, time: number, startTime?: number) {
+      this.ramps.push(startTime === undefined ? { value, time } : { value, time, startTime });
       this.value = value;
       return this;
     }
@@ -142,9 +142,9 @@ const tone = vi.hoisted(() => {
   }
 
   const transport = {
-    bpm: { value: 120 },
+    bpm: { value: 120, setValueAtTime: vi.fn<(value: number, time: number) => void>() },
     position: 0 as number | string,
-    start: vi.fn<(time: number) => void>(),
+    start: vi.fn<(time: number, offset?: number) => void>(),
     stop: vi.fn<() => void>(),
   };
   const drawQueue: (() => void)[] = [];
@@ -190,6 +190,7 @@ const tone = vi.hoisted(() => {
       reverbState.fails = false;
       failing.clear();
       transport.bpm.value = 120;
+      transport.bpm.setValueAtTime.mockClear();
       transport.position = 0;
       transport.start.mockClear();
       transport.stop.mockClear();
@@ -387,10 +388,13 @@ describe("AudioEngine.startAt", () => {
     expect(tone.transport.start.mock.lastCall?.[0]).toBeCloseTo(10.2);
   });
 
-  it("clamps a start in the past to the minimum lead", async () => {
+  it("joins a start in the past late, at the loop position it will be in (plan §8)", async () => {
     const { engine } = await loaded();
     engine.startAt(NOW_MS - 5_000);
-    expect(tone.transport.start).toHaveBeenLastCalledWith(10 + MIN_START_LEAD_SEC);
+    // 5.1 s into 2 s bars at 120 BPM → 1.1 s into the loop
+    const position = loopPosition(NOW_MS + LATE_JOIN_LEAD_SEC * 1_000, NOW_MS - 5_000, 120);
+    expect(position).toBeCloseTo(1.1);
+    expect(tone.transport.start).toHaveBeenLastCalledWith(10 + LATE_JOIN_LEAD_SEC, position);
   });
 
   it("rewinds a running Transport before starting it again", async () => {
@@ -455,9 +459,10 @@ describe("following the room store", () => {
   it("starts on play, stops on stop and follows BPM", async () => {
     const { store } = await loaded();
 
-    // startAt = now(): already due, so the minimum lead
+    // startAt = now(): already due, so a late join just past the top of the loop
     store.getState().receiveTransportStarted({ startAt: NOW_MS, bpm: 120 });
-    expect(tone.transport.start).toHaveBeenLastCalledWith(10 + MIN_START_LEAD_SEC);
+    expect(tone.transport.start.mock.lastCall?.[0]).toBeCloseTo(10 + LATE_JOIN_LEAD_SEC);
+    expect(tone.transport.start.mock.lastCall?.[1]).toBeCloseTo(LATE_JOIN_LEAD_SEC);
 
     store.getState().receiveBpmChanged({ bpm: 90, startAt: null, version: 1 });
     expect(tone.transport.bpm.value).toBe(90);
@@ -474,6 +479,119 @@ describe("following the room store", () => {
     expect(tone.transport.start).not.toHaveBeenCalled();
     await engine.load();
     expect(tone.transport.start).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("in sync across devices (#30)", () => {
+  /** An engine whose clock offset the test controls; server time = NOW_MS + offset. */
+  function syncedSetup(offset: { value: number }) {
+    const store = createRoomStore();
+    store.getState().enterRoom({ code: "k7x2mq", mode: "jam" });
+    const engine = new AudioEngine({ store, now: () => NOW_MS, getOffset: () => offset.value });
+    return { store, engine };
+  }
+  async function syncedLoaded(offset: { value: number }) {
+    const ctx = syncedSetup(offset);
+    await ctx.engine.load();
+    return ctx;
+  }
+  const started = () => tone.transport.start.mock.lastCall;
+
+  it("starts at the shared moment with a positive or negative offset", async () => {
+    const ahead = { value: 500 };
+    const a = await syncedLoaded(ahead);
+    // The server's clock is 500 ms ahead: its NOW + 800 is our NOW + 300.
+    a.store.getState().receiveTransportStarted({ startAt: NOW_MS + 800, bpm: 120 });
+    expect(started()?.[0]).toBeCloseTo(10.3);
+    expect(started()?.[1]).toBeUndefined();
+
+    const behind = { value: -400 };
+    const b = await syncedLoaded(behind);
+    b.engine.startAt(NOW_MS - 100);
+    expect(started()?.[0]).toBeCloseTo(10.3);
+  });
+
+  it("starts on time when the moment is at least the minimum lead ahead", async () => {
+    const { engine } = await syncedLoaded({ value: 0 });
+    engine.startAt(NOW_MS + MIN_START_LEAD_SEC * 1_000);
+    expect(started()).toEqual([10 + MIN_START_LEAD_SEC]);
+  });
+
+  it("joins late exactly on a loop boundary at position 0", async () => {
+    const offset = { value: 250 };
+    const { engine } = await syncedLoaded(offset);
+    // Server time at the late start is exactly two 2 s bars after startAt.
+    const serverThen = NOW_MS + offset.value + LATE_JOIN_LEAD_SEC * 1_000;
+    engine.startAt(serverThen - 4_000);
+    expect(started()).toEqual([10 + LATE_JOIN_LEAD_SEC, 0]);
+  });
+
+  it("joins a room that is already playing at the right position when load() finishes", async () => {
+    const offset = { value: -1_000 };
+    const { store, engine } = syncedSetup(offset);
+    const startAt = NOW_MS + offset.value - 3_000; // 3 s ago in server time
+    store.getState().receiveTransportStarted({ startAt, bpm: 120 });
+    expect(tone.transport.start).not.toHaveBeenCalled();
+
+    await engine.load();
+    const expected = loopPosition(NOW_MS + offset.value + LATE_JOIN_LEAD_SEC * 1_000, startAt, 120);
+    expect(expected).toBeCloseTo(1.1);
+    expect(tone.transport.start).toHaveBeenCalledTimes(1);
+    expect(started()?.[0]).toBeCloseTo(10 + LATE_JOIN_LEAD_SEC);
+    expect(started()?.[1]).toBeCloseTo(expected);
+  });
+
+  it("schedules a BPM change at the bar boundary without stopping or restarting", async () => {
+    const offset = { value: 200 };
+    const { store } = await syncedLoaded(offset);
+    store.getState().receiveTransportStarted({ startAt: NOW_MS + offset.value - 700, bpm: 120 });
+    tone.transport.start.mockClear();
+    tone.transport.stop.mockClear();
+
+    // The next bar (server time) is 1.3 s from now on our clock: Tone time 11.3.
+    const boundary = NOW_MS + offset.value + 1_300;
+    store.getState().receiveBpmChanged({ bpm: 90, startAt: boundary, version: 1 });
+
+    expect(tone.transport.start).not.toHaveBeenCalled();
+    expect(tone.transport.stop).not.toHaveBeenCalled();
+    expect(tone.transport.bpm.value).toBe(120); // the old tempo plays until the bar
+    expect(tone.transport.bpm.setValueAtTime).toHaveBeenCalledTimes(1);
+    const [bpm, at] = tone.transport.bpm.setValueAtTime.mock.lastCall!;
+    expect(bpm).toBe(90);
+    expect(at).toBeCloseTo(11.3);
+    const delay = tone.FakeFeedbackDelay.all[0]!.delayTime.ramps.at(-1)!;
+    expect(delay.value).toBeCloseTo(eighthNoteSec(90));
+    expect(delay.startTime).toBeCloseTo(11.3);
+
+    // transport-stopped still stops
+    store.getState().receiveTransportStopped();
+    expect(tone.transport.stop).toHaveBeenCalled();
+  });
+
+  it("only sets the BPM while stopped", async () => {
+    const { store } = await syncedLoaded({ value: 0 });
+    store.getState().receiveBpmChanged({ bpm: 90, startAt: null, version: 1 });
+    expect(tone.transport.bpm.value).toBe(90);
+    expect(tone.transport.bpm.setValueAtTime).not.toHaveBeenCalled();
+    expect(tone.transport.start).not.toHaveBeenCalled();
+    expect(tone.transport.stop).not.toHaveBeenCalled();
+  });
+
+  it("doesn't restart for a re-sync or a repeated transport-started; the next start uses the new offset", async () => {
+    const offset = { value: 0 };
+    const { store, engine } = await syncedLoaded(offset);
+    store.getState().receiveTransportStarted({ startAt: NOW_MS + 300, bpm: 120 });
+    tone.transport.start.mockClear();
+    tone.transport.stop.mockClear();
+
+    offset.value = 150; // a later clock sync round
+    store.getState().receiveTransportStarted({ startAt: NOW_MS + 300, bpm: 120 });
+    store.getState().toggleStep("main", "kick", 0, "me");
+    expect(tone.transport.start).not.toHaveBeenCalled();
+    expect(tone.transport.stop).not.toHaveBeenCalled();
+
+    engine.startAt(NOW_MS + 650);
+    expect(started()?.[0]).toBeCloseTo(10.5);
   });
 });
 
