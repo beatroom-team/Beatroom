@@ -5,7 +5,7 @@ import { createBeatroomServer } from "./server.js";
 
 // Server entry point (guide §5.1): bootstrap only, no game logic.
 const config = loadConfig();
-const { httpServer, io } = createBeatroomServer({ clientOrigin: config.clientOrigin });
+const { httpServer, io, persistence } = createBeatroomServer({ clientOrigin: config.clientOrigin });
 
 httpServer.listen(config.port, () => {
   logger.info("server", `Listening on port ${config.port}`);
@@ -15,6 +15,7 @@ void connectDatabase(config.mongodbUri, logger);
 
 function shutdown(signal: NodeJS.Signals): void {
   logger.info("server", `Received ${signal}, shutting down`);
+  persistence.stopAll();
   void io.close(() => {
     httpServer.close(() => {
       void disconnectDatabase(logger).finally(() => {

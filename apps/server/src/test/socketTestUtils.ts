@@ -94,6 +94,7 @@ export async function startTestServer(
   }
 
   async function close(): Promise<void> {
+    bundle.persistence.stopAll();
     for (const c of clients) {
       c.disconnect();
     }
