@@ -249,6 +249,27 @@ describe("store intents → server", () => {
     ]);
   });
 
+  it("emits play, stop and set-bpm and waits for the server's answer (#29)", () => {
+    const { socket, store, joined } = setup();
+    joined();
+    store.getState().play();
+    store.getState().setBpm(96);
+    store.getState().stop();
+    expect(socket.emitted).toEqual([
+      { event: EVENTS.PLAY, payload: {} },
+      { event: EVENTS.SET_BPM, payload: { bpm: 96 } },
+      { event: EVENTS.STOP, payload: {} },
+    ]);
+    expect(store.getState()).toMatchObject({ bpm: 120, transport: { playing: false } });
+
+    socket.serverEmit(EVENTS.TRANSPORT_STARTED, { startAt: 4_300, bpm: 120 });
+    socket.serverEmit(EVENTS.BPM_CHANGED, { bpm: 96, startAt: 6_300, version: 1 });
+    expect(store.getState()).toMatchObject({
+      bpm: 96,
+      transport: { playing: true, startAt: 6_300 },
+    });
+  });
+
   it("rolls back the optimistic edit the server refuses", () => {
     const { socket, store, joined } = setup();
     joined();

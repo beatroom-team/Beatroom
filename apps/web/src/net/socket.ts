@@ -102,7 +102,7 @@ export function createSocketClient({
   socket.on(EVENTS.USER_LEFT, ({ user }) => actions().userLeft(user));
   socket.on(EVENTS.STEP_CHANGED, (event) => actions().receiveStepChanged(event));
   socket.on(EVENTS.TRACK_CHANGED, (event) => actions().receiveTrackChanged(event));
-  // The server sends these from #29; until then play/stop/BPM stay local.
+  // Play/stop/BPM are not optimistic: the store changes only here (#29).
   socket.on(EVENTS.BPM_CHANGED, (event) => actions().receiveBpmChanged(event));
   socket.on(EVENTS.TRANSPORT_STARTED, (event) => actions().receiveTransportStarted(event));
   socket.on(EVENTS.TRANSPORT_STOPPED, () => actions().receiveTransportStopped());
@@ -119,12 +119,27 @@ export function createSocketClient({
 
   // Store → server. Only while in a room: a reconnect's room-state replaces local edits.
   actions().setSender((intent: RoomIntent) => {
-    if (!socket.connected || joining || !identity || !isTrackId(intent.trackId)) return;
-    const { gridId, trackId } = intent;
-    if (intent.kind === "toggleStep") {
-      socket.emit(EVENTS.TOGGLE_STEP, { gridId, trackId, step: intent.step, value: intent.value });
-    } else {
-      socket.emit(EVENTS.SET_TRACK, { gridId, trackId, patch: intent.patch });
+    if (!socket.connected || joining || !identity) return;
+    switch (intent.kind) {
+      case "play":
+        socket.emit(EVENTS.PLAY, {});
+        return;
+      case "stop":
+        socket.emit(EVENTS.STOP, {});
+        return;
+      case "setBpm":
+        socket.emit(EVENTS.SET_BPM, { bpm: intent.bpm });
+        return;
+      case "toggleStep": {
+        const { gridId, trackId, step, value } = intent;
+        if (isTrackId(trackId)) socket.emit(EVENTS.TOGGLE_STEP, { gridId, trackId, step, value });
+        return;
+      }
+      case "setTrack": {
+        const { gridId, trackId, patch } = intent;
+        if (isTrackId(trackId)) socket.emit(EVENTS.SET_TRACK, { gridId, trackId, patch });
+        return;
+      }
     }
   });
 

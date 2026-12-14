@@ -220,7 +220,7 @@ vi.mock("tone", () => ({
 const NOW_MS = 1_000;
 
 function setup() {
-  const store = createRoomStore({ now: () => NOW_MS });
+  const store = createRoomStore();
   store.getState().enterRoom({ code: "k7x2mq", mode: "jam" });
   const engine = new AudioEngine({ store, now: () => NOW_MS });
   return { store, engine };
@@ -286,7 +286,7 @@ describe("AudioEngine.load", () => {
   });
 
   it("applies the room's tempo to the Transport", async () => {
-    const store = createRoomStore({ now: () => NOW_MS });
+    const store = createRoomStore();
     store.getState().enterRoom({ code: "k7x2mq", mode: "jam", bpm: 95 });
     await new AudioEngine({ store, now: () => NOW_MS }).load();
     expect(tone.transport.bpm.value).toBe(95);
@@ -455,21 +455,22 @@ describe("following the room store", () => {
   it("starts on play, stops on stop and follows BPM", async () => {
     const { store } = await loaded();
 
-    store.getState().play(); // startAt = now(): already due, so the minimum lead
+    // startAt = now(): already due, so the minimum lead
+    store.getState().receiveTransportStarted({ startAt: NOW_MS, bpm: 120 });
     expect(tone.transport.start).toHaveBeenLastCalledWith(10 + MIN_START_LEAD_SEC);
 
-    store.getState().setBpm(90);
+    store.getState().receiveBpmChanged({ bpm: 90, startAt: null, version: 1 });
     expect(tone.transport.bpm.value).toBe(90);
 
     tone.transport.stop.mockClear();
-    store.getState().stop();
+    store.getState().receiveTransportStopped();
     expect(tone.transport.stop).toHaveBeenCalled();
     expect(tone.transport.position).toBe(0);
   });
 
   it("catches up on load when the room is already playing", async () => {
     const { store, engine } = setup();
-    store.getState().play();
+    store.getState().receiveTransportStarted({ startAt: NOW_MS, bpm: 120 });
     expect(tone.transport.start).not.toHaveBeenCalled();
     await engine.load();
     expect(tone.transport.start).toHaveBeenCalledTimes(1);
@@ -492,8 +493,8 @@ describe("AudioEngine.dispose", () => {
     expect(seen).toEqual([2, null]);
 
     tone.transport.start.mockClear();
-    store.getState().play();
-    store.getState().setBpm(150);
+    store.getState().receiveTransportStarted({ startAt: NOW_MS, bpm: 120 });
+    store.getState().receiveBpmChanged({ bpm: 150, startAt: null, version: 1 });
     expect(tone.transport.start).not.toHaveBeenCalled();
     expect(tone.transport.bpm.value).not.toBe(150);
   });

@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../../components/ui/Toast";
-import { roomStore } from "../../store/roomStore";
+import { roomStore, type RoomIntent } from "../../store/roomStore";
 import { fakeAudioEngine } from "../../test/fakeAudioEngine";
 import { JamView } from "./JamView";
 
@@ -11,7 +11,12 @@ vi.mock("../../audio", () => import("../../test/fakeAudioEngine").then((m) => m.
 
 const ME = { id: "me", nickname: "Arda", color: "rgb(255, 93, 115)", role: "player" as const };
 
+/** Intents the store sent (the socket client's place). */
+let sent: RoomIntent[] = [];
+
 beforeEach(() => {
+  sent = [];
+  roomStore.getState().setSender((intent) => sent.push(intent));
   roomStore.getState().enterRoom({ code: "k7x2mq", mode: "jam", users: [ME] });
   fakeAudioEngine.emitStep(null);
 });
@@ -61,11 +66,17 @@ describe("JamView", () => {
     expect(screen.getByRole("img", { name: "Emir" })).toBeInTheDocument();
   });
 
-  it("plays and stops with Space", () => {
+  it("plays and stops with Space once the server answers (#29: not optimistic)", () => {
     setup();
     fireEvent.keyDown(document.body, { key: " " });
+    expect(sent).toEqual([{ kind: "play" }]);
+    expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
+    act(() => roomStore.getState().receiveTransportStarted({ startAt: Date.now(), bpm: 120 }));
     expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
+
     fireEvent.keyDown(document.body, { key: " " });
+    expect(sent).toEqual([{ kind: "play" }, { kind: "stop" }]);
+    act(() => roomStore.getState().receiveTransportStopped());
     expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
   });
 
@@ -74,6 +85,8 @@ describe("JamView", () => {
     const bpm = screen.getByRole("spinbutton", { name: "BPM" });
     fireEvent.change(bpm, { target: { value: "95" } });
     fireEvent.keyDown(bpm, { key: "Enter" });
+    expect(sent).toEqual([{ kind: "setBpm", bpm: 95 }]);
+    act(() => roomStore.getState().receiveBpmChanged({ bpm: 95, startAt: null, version: 1 }));
     expect(bpm).toHaveValue(95);
 
     const snare = within(screen.getByRole("group", { name: "Snare" }));

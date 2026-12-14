@@ -8,6 +8,7 @@ import { createCursorRateLimiter, registerCursorHandlers } from "./cursor.js";
 import { registerGridHandlers } from "./grid.js";
 import { registerMatchHandlers } from "./match.js";
 import { registerRoomHandlers, type RoomLifecycleHooks } from "./room.js";
+import { registerTransportHandlers } from "./transport.js";
 
 export type HandlerDeps = {
   io: BeatroomIO;
@@ -34,6 +35,11 @@ export function registerSocketHandlers({
   io.on("connection", (socket) => {
     registerRoomHandlers(io, socket, rooms, hooks, log);
     registerGridHandlers(io, socket, rooms, {
+      onRoomDirty: hooks?.onRoomDirty,
+      now,
+      log,
+    });
+    registerTransportHandlers(io, socket, rooms, {
       onRoomDirty: hooks?.onRoomDirty,
       now,
       log,
