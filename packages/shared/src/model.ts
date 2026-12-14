@@ -1,0 +1,153 @@
+import {
+  DEFAULT_EFFECTS,
+  DEFAULT_VOLUME,
+  STEPS,
+  TRACK_IDS,
+  type GRID_IDS,
+  type MODES,
+  type PHASES,
+  type ROLES,
+  type SIDES,
+} from "./constants.js";
+
+export type Mode = (typeof MODES)[number];
+export type MatchMode = "duel" | "team";
+export type GridId = (typeof GRID_IDS)[number];
+export type Side = (typeof SIDES)[number];
+export type Role = (typeof ROLES)[number];
+export type TrackId = (typeof TRACK_IDS)[number];
+export type Phase = (typeof PHASES)[number];
+
+export type TrackEffects = {
+  filterFreq: number;
+  reverbWet: number;
+  delayWet: number;
+};
+
+/** Single instrument row in a 16-step grid (plan §9.1). */
+export type Track = {
+  id: TrackId;
+  /** Public audio sample path, e.g. "/samples/kick.wav". */
+  sample: string;
+  /** Length 16; stores the userId who placed each step or null when empty. */
+  pattern: (string | null)[];
+  /** Volume in dB (-40 to 6). */
+  volume: number;
+  muted: boolean;
+  effects: TrackEffects;
+};
+
+/** Partial update sent via set-track (plan §10.2). */
+export type TrackPatch = {
+  volume?: number;
+  muted?: boolean;
+  effects?: Partial<TrackEffects>;
+};
+
+export type Grid = {
+  tracks: Track[];
+};
+
+/** Persisted room document (MongoDB `rooms`, plan §9.1). */
+export type Room = {
+  /** 6-character room code, e.g. "k7x2mq". */
+  _id: string;
+  mode: Mode;
+  maxPlayers: 2 | 4;
+  bpm: number;
+  /** jam/chaos: { main }; duel/team: { A, B } (filtered per user in snapshots). */
+  grids: Partial<Record<GridId, Grid>>;
+  version: number;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+/** Public participant info broadcast in presence and room-state snapshots (plan §9.3). */
+export type User = {
+  id: string;
+  nickname: string;
+  color: string;
+  role: Role;
+  side?: Side;
+  ready?: boolean;
+};
+
+/** Synchronized playback transport state (plan §8, §9.3). */
+export type TransportState = {
+  playing: boolean;
+  /** Server timestamp in ms when playback started or is scheduled to start; null when stopped. */
+  startAt: number | null;
+};
+
+/** Round constraint drawn with a challenge theme (plan §9.2). */
+export type Constraint =
+  | { kind: "maxTracks"; value: number }
+  | { kind: "requireStep"; trackId: TrackId; steps: number[] }
+  | { kind: "forbidTrack"; trackId: TrackId };
+
+export type Theme = {
+  title: string;
+  bpm: number;
+  constraints: Constraint[];
+};
+
+/** Deterministic algorithmic + spectator vote score breakdown (plan §7, §9.2). */
+export type Score = {
+  groove: number;
+  density: number;
+  syncopation: number;
+  variety: number;
+  theme: number;
+  algorithm: number;
+  vote: number;
+  final: number;
+};
+
+export type MatchSideResult = {
+  players: string[];
+  finalGrid: Grid;
+  score: Score;
+};
+
+/** Persisted completed match document (MongoDB `matches`, plan §9.2). */
+export type Match = {
+  _id: string;
+  roomCode: string;
+  mode: MatchMode;
+  theme: Theme;
+  sides: {
+    A: MatchSideResult;
+    B: MatchSideResult;
+  };
+  votes: { A: number; B: number };
+  winner: Side;
+  judgeComment: string;
+  playedAt: Date;
+};
+
+/** Chaos mode random event identifiers (plan §2.3, §6.7). */
+export type ChaosEventType = "tempoShift" | "trackSwap" | "freeze" | "mirror" | "muteRoulette";
+
+/** Returns the grid IDs that exist for a given game mode (plan §9.1). */
+export function gridIdsForMode(mode: Mode): readonly GridId[] {
+  return mode === "duel" || mode === "team" ? (["A", "B"] as const) : (["main"] as const);
+}
+
+/** Creates one empty track with default mix/effects and a 16-step null pattern (plan §9.1). */
+export function createEmptyTrack(id: TrackId): Track {
+  return {
+    id,
+    sample: `/samples/${id}.wav`,
+    pattern: Array<string | null>(STEPS).fill(null),
+    volume: DEFAULT_VOLUME,
+    muted: false,
+    effects: { ...DEFAULT_EFFECTS },
+  };
+}
+
+/** Creates a fresh empty grid containing all built-in tracks with independent arrays. */
+export function createEmptyGrid(): Grid {
+  return {
+    tracks: TRACK_IDS.map(createEmptyTrack),
+  };
+}
