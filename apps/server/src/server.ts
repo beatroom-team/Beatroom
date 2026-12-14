@@ -3,6 +3,7 @@ import type { ClientToServerEvents, ServerToClientEvents } from "@beatroom/share
 import type { Express } from "express";
 import { Server as SocketIOServer, type Socket } from "socket.io";
 import { createApp } from "./app.js";
+import { RoomManager } from "./rooms/RoomManager.js";
 
 export type BeatroomIO = SocketIOServer<ClientToServerEvents, ServerToClientEvents>;
 export type BeatroomSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
@@ -11,10 +12,12 @@ export type BeatroomServerBundle = {
   app: Express;
   httpServer: HttpServer;
   io: BeatroomIO;
+  rooms: RoomManager;
 };
 
 export type ServerOptions = {
   clientOrigin: string;
+  rooms?: RoomManager;
 };
 
 /**
@@ -22,7 +25,8 @@ export type ServerOptions = {
  * (guide §4.3, §5.1). Contains no game logic.
  */
 export function createBeatroomServer(options: ServerOptions): BeatroomServerBundle {
-  const app = createApp({ clientOrigin: options.clientOrigin });
+  const rooms = options.rooms ?? new RoomManager();
+  const app = createApp({ clientOrigin: options.clientOrigin, rooms });
   const httpServer = createServer(app);
   const io: BeatroomIO = new SocketIOServer<ClientToServerEvents, ServerToClientEvents>(
     httpServer,
@@ -34,5 +38,5 @@ export function createBeatroomServer(options: ServerOptions): BeatroomServerBund
     },
   );
 
-  return { app, httpServer, io };
+  return { app, httpServer, io, rooms };
 }
