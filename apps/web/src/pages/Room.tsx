@@ -4,6 +4,7 @@ import { JoinScreen } from "../components/room/JoinScreen";
 import { MODE_INFO } from "../components/room/ModePicker";
 import { joinErrorMessage, type JoinIdentity } from "../components/room/join";
 import { getAudioEngine } from "../audio";
+import { SyncDebug } from "../components/debug/SyncDebug";
 import { StudioGate } from "../components/studio";
 import { Button } from "../components/ui/Button";
 import { JamView } from "../modes/jam/JamView";
@@ -137,19 +138,22 @@ export function Room() {
   const modeName = MODE_INFO[room.mode].name;
   const audio = getAudioEngine();
   return (
-    <StudioGate roomCode={room.code} mode={modeName} unlock={audio.unlock} load={audio.load}>
-      {room.mode === "jam" ? (
-        <JamView
-          roomCode={room.code}
-          me={self}
-          connection={connection}
-          readOnly={me.role === "spectator"}
-        />
-      ) : room.mode === "duel" || room.mode === "team" ? (
-        <MatchView roomCode={room.code} mode={room.mode} me={self} />
-      ) : (
-        <ChaosView roomCode={room.code} me={self} />
-      )}
-    </StudioGate>
+    <>
+      <StudioGate roomCode={room.code} mode={modeName} unlock={audio.unlock} load={audio.load}>
+        {room.mode === "jam" ? (
+          <JamView
+            roomCode={room.code}
+            me={self}
+            connection={connection}
+            readOnly={me.role === "spectator"}
+          />
+        ) : room.mode === "duel" || room.mode === "team" ? (
+          <MatchView roomCode={room.code} mode={room.mode} me={self} />
+        ) : (
+          <ChaosView roomCode={room.code} me={self} />
+        )}
+      </StudioGate>
+      <SyncDebug />
+    </>
   );
 }

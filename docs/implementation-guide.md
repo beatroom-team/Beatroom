@@ -336,7 +336,7 @@ Tone.Transport.start(Tone.now() + (localStartMs - Date.now()) / 1000);
 - **BPM changes while playing never restart the Transport.** `bpm-changed` carries a new `startAt` on the next bar; the engine keeps playing and schedules the tempo there with `transport.bpm.setValueAtTime(bpm, toneTimeOfBoundary)`. Only a real start (stopped → playing, or a new run) goes through `startAt()`. The decision is the pure `planTransport()` in `audio/transportPlan.ts`.
 - **Clock sync** lives in `net/clockSync.ts` (5 sequential pings, lowest RTT kept in `clockStore`, a new round on every connect and every 30 s). Its timers are network timers, not musical timing. A re-sync never restarts playback: the new offset applies to the next start.
 - **Samples** live in `apps/web/public/samples/` as short, normalized, mono 44.1 kHz WAV files. Preload them all before showing the studio.
-- **Measure drift.** Add a dev-only debug overlay showing offset, RTT and the scheduled vs actual start time. The week 4 target is under 20 ms between devices.
+- **Measure drift.** Add a dev-only debug overlay showing offset, RTT and the scheduled vs actual start time. The week 4 target is under 20 ms between devices. Built in #31: `?debug=sync` in dev opens `components/debug/SyncOverlay.tsx`, fed by the engine's read-only `subscribeSyncStats()` / `getSyncStats()` (each start, and its first step measured against the shared grid, with pure helpers in `audio/syncStats.ts`). How to read it and run the two-device test: [development setup §4](development-setup.md#measuring-sync).
 
 ---
 

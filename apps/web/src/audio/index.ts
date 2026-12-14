@@ -2,7 +2,8 @@ import { clockStore } from "../store/clockStore";
 import { roomStore } from "../store/roomStore";
 import { AudioEngine } from "./AudioEngine";
 
-export type { AudioEngine, StepListener } from "./AudioEngine";
+export type { AudioEngine, StepListener, SyncStatsSignal } from "./AudioEngine";
+export type { SyncStats } from "./syncStats";
 
 let engine: AudioEngine | null = null;
 

@@ -7,6 +7,7 @@ import {
   Player,
   Reverb,
   Sequence,
+  getContext,
   getDraw,
   getTransport,
   now as toneNow,
@@ -33,6 +34,14 @@ import {
   type MixPatch,
   type MixValues,
 } from "./trackMix";
+import {
+  EMPTY_SYNC_STATS,
+  audioTimeToServerMs,
+  measureStep,
+  readLatencies,
+  type StartRecord,
+  type SyncStats,
+} from "./syncStats";
 import { planTransport, type TransportView } from "./transportPlan";
 
 /** The part of the room state the engine reads. */
@@ -58,6 +67,12 @@ export interface AudioEngineDeps {
 }
 
 export type StepListener = (step: number | null) => void;
+
+/** Dev-only sync diagnostics for the debug overlay (`useSyncExternalStore`, #31). */
+export interface SyncStatsSignal {
+  subscribeSyncStats: (listener: () => void) => () => void;
+  getSyncStats: () => SyncStats;
+}
 
 /**
  * One track's nodes, built once in `load()` (never per note):
@@ -107,6 +122,11 @@ export class AudioEngine {
   private bpm: number;
   private step: number | null = null;
   private readonly listeners = new Set<StepListener>();
+  /** Read-only diagnostics (#31): never read back by playback. */
+  private syncStats: SyncStats = EMPTY_SYNC_STATS;
+  /** True from a start until its first Sequence callback, the only step measured. */
+  private measureNextStep = false;
+  private readonly syncListeners = new Set<() => void>();
   private readonly unsubscribeStore: () => void;
 
   constructor({ store, now, getOffset = () => 0, urls = sampleUrls() }: AudioEngineDeps) {
@@ -203,20 +223,36 @@ export class AudioEngine {
     transport.position = 0;
     transport.bpm.value = this.bpm; // also drops a tempo change scheduled for the old run
     const nowMs = this.now();
+    const toneAt = toneNow();
     const delaySec = (startAtMs - offsetMs - nowMs) / 1000;
+    let plannedToneSec: number;
+    let positionSec = 0;
     if (!Number.isFinite(delaySec)) {
-      transport.start(toneNow() + MIN_START_LEAD_SEC);
+      plannedToneSec = toneAt + MIN_START_LEAD_SEC;
+      transport.start(plannedToneSec);
     } else if (delaySec >= MIN_START_LEAD_SEC) {
-      transport.start(toneNow() + delaySec);
+      plannedToneSec = toneAt + delaySec;
+      transport.start(plannedToneSec);
     } else {
       const serverThen = nowMs + offsetMs + LATE_JOIN_LEAD_SEC * 1000;
-      const positionSec = loopPosition(serverThen, startAtMs, this.bpm);
-      transport.start(toneNow() + LATE_JOIN_LEAD_SEC, positionSec);
+      positionSec = loopPosition(serverThen, startAtMs, this.bpm);
+      plannedToneSec = toneAt + LATE_JOIN_LEAD_SEC;
+      transport.start(plannedToneSec, positionSec);
     }
+    this.recordStart({
+      startAtMs,
+      offsetMs,
+      bpm: this.bpm,
+      plannedToneSec,
+      plannedServerMs: audioTimeToServerMs(plannedToneSec, toneAt, nowMs, offsetMs),
+      lateJoin: Number.isFinite(delaySec) && delaySec < MIN_START_LEAD_SEC,
+      positionSec,
+    });
   }
 
   /** Stops the Transport, rewinds it to the first step and clears the playhead. */
   stop(): void {
+    this.measureNextStep = false;
     if (this.sequence) {
       const transport = getTransport();
       transport.stop();
@@ -302,6 +338,17 @@ export class AudioEngine {
   /** The step on screen now, or null while stopped. */
   readonly getStep = (): number | null => this.step;
 
+  /** Sync diagnostics signal for the dev-only overlay. Returns the unsubscribe. */
+  readonly subscribeSyncStats = (listener: () => void): (() => void) => {
+    this.syncListeners.add(listener);
+    return () => {
+      this.syncListeners.delete(listener);
+    };
+  };
+
+  /** The latest start and its first measured step (same object until they change). */
+  readonly getSyncStats = (): SyncStats => this.syncStats;
+
   /** Stops following the store and releases every Tone node. */
   dispose(): void {
     this.unsubscribeStore();
@@ -319,12 +366,14 @@ export class AudioEngine {
     }
     this.emit(null);
     this.listeners.clear();
+    this.syncListeners.clear();
   }
 
   /** Sequence callback: read the CURRENT pattern and trigger at the callback's `time`. */
   private onStep(time: number, step: number): void {
     const grid = this.store.getState().grids[this.gridId];
     for (const id of tracksToTrigger(grid, step)) this.chains.get(id)?.player.start(time);
+    if (this.measureNextStep) this.measureFirstStep(time, step);
     // Draw runs the callback on the animation frame closest to `time`, in step with the audio.
     getDraw().schedule(() => this.emit(step), time);
   }
@@ -382,6 +431,38 @@ export class AudioEngine {
         this.startAt(plan.startAt);
         return;
     }
+  }
+
+  /** Diagnostics only: keeps what this start planned and waits for its first step. */
+  private recordStart(start: StartRecord): void {
+    this.measureNextStep = true;
+    this.publishSyncStats({ ...this.latencies(), start, firstStep: null });
+  }
+
+  /**
+   * Diagnostics only, once per start: the step's audio `time` as server ms, against where
+   * that step belongs on the shared grid. Not a microphone measurement (#31).
+   */
+  private measureFirstStep(time: number, step: number): void {
+    this.measureNextStep = false;
+    const { start } = this.syncStats;
+    if (!start) return;
+    const actual = audioTimeToServerMs(time, toneNow(), this.now(), start.offsetMs);
+    this.publishSyncStats({
+      ...this.latencies(),
+      start,
+      firstStep: measureStep(start, step, actual),
+    });
+  }
+
+  /** The AudioContext's latencies, read through Tone's context (null where unsupported). */
+  private latencies() {
+    return readLatencies(getContext().rawContext);
+  }
+
+  private publishSyncStats(stats: SyncStats): void {
+    this.syncStats = stats;
+    this.syncListeners.forEach((listener) => listener());
   }
 
   private emit(step: number | null): void {
