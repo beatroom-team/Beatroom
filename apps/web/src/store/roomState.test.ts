@@ -1,8 +1,10 @@
+import { createEmptyGrid, type RoomStatePayload } from "@beatroom/shared";
 import { describe, expect, it } from "vitest";
 import {
   TRACK_IDS,
   createRoomState,
   roomReducer,
+  roomStateFromPayload,
   transportStatus,
   type RoomState,
 } from "./roomState";
@@ -125,5 +127,64 @@ describe("transportStatus", () => {
     expect(transportStatus({ playing: true, startAt: 1_300 }, 1_000)).toBe("scheduled");
     expect(transportStatus({ playing: true, startAt: 1_000 }, 1_000)).toBe("playing");
     expect(transportStatus({ playing: true, startAt: null }, 1_000)).toBe("playing");
+  });
+});
+
+describe("roomStateFromPayload", () => {
+  const grid = createEmptyGrid();
+  grid.tracks[0]!.pattern[2] = "u-ben";
+  grid.tracks[4]!.volume = -8;
+  grid.tracks[4]!.effects.reverbWet = 0.5;
+  const payload: RoomStatePayload = {
+    code: "k7x2mq",
+    mode: "duel",
+    maxPlayers: 2,
+    bpm: 132,
+    grids: { A: grid },
+    transport: { playing: true, startAt: 4_000 },
+    users: [
+      { id: "u-arda", nickname: "Arda", color: "#ff5d73", role: "player", side: "A", ready: true },
+      { id: "u-jury", nickname: "Jury", color: "#4dd4ac", role: "spectator" },
+    ],
+    version: 12,
+    selfId: "u-arda",
+  };
+
+  it("keeps the room's code, mode, bpm, transport and version", () => {
+    expect(roomStateFromPayload(payload)).toMatchObject({
+      code: "k7x2mq",
+      mode: "duel",
+      bpm: 132,
+      transport: { playing: true, startAt: 4_000 },
+      version: 12,
+    });
+  });
+
+  it("maps only the grids the server sent, track by track", () => {
+    const { grids } = roomStateFromPayload(payload);
+    expect(Object.keys(grids)).toEqual(["A"]);
+    const tracks = grids.A!.tracks;
+    expect(tracks.map((t) => t.id)).toEqual(TRACK_IDS);
+    expect(tracks[0]!.pattern[2]).toBe("u-ben");
+    expect(tracks[4]).toEqual({
+      id: "bass",
+      pattern: Array<null>(16).fill(null),
+      volume: -8,
+      muted: false,
+      effects: { filterFreq: 18_000, reverbWet: 0.5, delayWet: 0 },
+    });
+  });
+
+  it("copies arrays so the payload can't change the store", () => {
+    const tracks = roomStateFromPayload(payload).grids.A!.tracks;
+    expect(tracks[0]!.pattern).not.toBe(grid.tracks[0]!.pattern);
+    expect(tracks[0]!.effects).not.toBe(grid.tracks[0]!.effects);
+  });
+
+  it("maps users to presence users", () => {
+    expect(roomStateFromPayload(payload).users).toEqual([
+      { id: "u-arda", nickname: "Arda", color: "#ff5d73", role: "player" },
+      { id: "u-jury", nickname: "Jury", color: "#4dd4ac", role: "spectator" },
+    ]);
   });
 });

@@ -1,10 +1,9 @@
 /**
- * Room state and its pure reducer (#12, guide §6.2). Works locally for now; the socket
- * client (#24) will replace local application with intents to the server and apply the
- * server's broadcasts through the same reducer.
+ * Room state and its pure reducer (#12, guide §6.2). The socket client (#24) hydrates it
+ * from room-state and applies the server's broadcasts through the same reducer.
  * TODO(#5): take Mode, GridId, Track, TRACK_IDS and the user type from @beatroom/shared.
  */
-import { STEPS } from "@beatroom/shared";
+import { STEPS, type Grid, type RoomStatePayload, type User } from "@beatroom/shared";
 import type { GridTrack } from "../components/grid";
 import type { PresenceUser } from "../components/presence";
 import { clampBpm, type TrackMix, type TrackPatch } from "../components/tracks";
@@ -73,6 +72,41 @@ export function createRoomState({ code, mode, users = [], bpm = 120 }: RoomInit)
     users,
     version: 0,
   };
+}
+
+/**
+ * The server's room-state snapshot (plan §10.2) as the store's room. The store still has
+ * stand-in types (TODO(#5)), so this keeps only the fields they hold: a track's `sample`
+ * and a user's `side` / `ready` are not stored yet.
+ */
+export function roomStateFromPayload(payload: RoomStatePayload): RoomState {
+  const grids: Partial<Record<GridId, RoomGrid>> = {};
+  for (const [id, grid] of Object.entries(payload.grids) as [GridId, Grid | undefined][]) {
+    if (!grid) continue;
+    grids[id] = {
+      tracks: grid.tracks.map((t) => ({
+        id: t.id,
+        pattern: [...t.pattern],
+        volume: t.volume,
+        muted: t.muted,
+        effects: { ...t.effects },
+      })),
+    };
+  }
+  return {
+    code: payload.code,
+    mode: payload.mode,
+    bpm: payload.bpm,
+    grids,
+    transport: { playing: payload.transport.playing, startAt: payload.transport.startAt },
+    users: payload.users.map(presenceUser),
+    version: payload.version,
+  };
+}
+
+/** A shared `User` as the presence stand-in type. */
+export function presenceUser({ id, nickname, color, role }: User): PresenceUser {
+  return { id, nickname, color, role };
 }
 
 /**

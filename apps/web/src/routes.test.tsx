@@ -1,7 +1,22 @@
 import { render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "./routes";
+
+// AppLayout talks to the real rooms endpoints: answer them here, never over the network.
+const requests: string[] = [];
+beforeEach(() => {
+  vi.stubEnv("VITE_SERVER_URL", "http://localhost:3001");
+  vi.stubGlobal("fetch", (url: string) => {
+    requests.push(url);
+    const room = { exists: true, mode: "jam", players: 0, spectators: 0 };
+    return Promise.resolve(new Response(JSON.stringify(room), { status: 200 }));
+  });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  requests.length = 0;
+});
 
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
@@ -17,6 +32,7 @@ describe("routes", () => {
   it("renders the join screen for the room at /room/:code", async () => {
     renderAt("/room/k7x2mq");
     expect(await screen.findByRole("heading", { name: "Join room k7x2mq" })).toBeInTheDocument();
+    expect(requests).toEqual(["http://localhost:3001/api/rooms/k7x2mq"]);
   });
 
   it("lazy-loads the component gallery at /dev/components", async () => {

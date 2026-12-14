@@ -1,3 +1,4 @@
+import { createEmptyGrid, type RoomStatePayload } from "@beatroom/shared";
 import { act, render } from "@testing-library/react";
 import { useStore } from "zustand";
 import { describe, expect, it } from "vitest";
@@ -149,5 +150,57 @@ describe("optimistic edits (#28)", () => {
       by: "ana",
     });
     expect(store.getState().grids.main!.tracks.find((t) => t.id === "hat")!.muted).toBe(true);
+  });
+});
+
+describe("server sync (#24)", () => {
+  const snapshot: RoomStatePayload = {
+    code: "k7x2mq",
+    mode: "jam",
+    maxPlayers: 2,
+    bpm: 101,
+    grids: { main: createEmptyGrid() },
+    transport: { playing: false, startAt: null },
+    users: [
+      { id: "ben", nickname: "Ben", color: "#4dd4ac", role: "player" },
+      { id: "srv-me", nickname: "Arda", color: "#ff5d73", role: "player" },
+    ],
+    version: 9,
+    selfId: "srv-me",
+  };
+
+  it("hydrates from room-state with selfId as me and no pending edits", () => {
+    const store = jamStore();
+    store.getState().toggleStep("main", "kick", 0, "me");
+    store.getState().setJoinError({ code: "ROOM_FULL", message: "Full" });
+    store.getState().hydrate(snapshot);
+    const s = store.getState();
+    expect(s).toMatchObject({ meId: "srv-me", bpm: 101, version: 9, pending: [] });
+    expect(s.joinError).toBeNull();
+    expect(s.grids.main!.tracks[0]!.pattern[0]).toBeNull();
+    expect(s.users.map((u) => u.id)).toEqual(["ben", "srv-me"]);
+  });
+
+  it("tracks the connection status", () => {
+    const store = createRoomStore();
+    expect(store.getState().connection).toBe("connecting");
+    store.getState().setConnection("reconnecting");
+    expect(store.getState().connection).toBe("reconnecting");
+  });
+
+  it("resets to an empty room with no user", () => {
+    const store = jamStore();
+    store.getState().reset();
+    expect(store.getState()).toMatchObject({ code: "", meId: null, users: [], version: 0 });
+  });
+
+  it("sends intents to the sender registered later", () => {
+    const store = jamStore();
+    const sent: RoomIntent[] = [];
+    store.getState().setSender((intent) => sent.push(intent));
+    store.getState().setTrack("main", "kick", { volume: -3 });
+    expect(sent).toEqual([
+      { kind: "setTrack", gridId: "main", trackId: "kick", patch: { volume: -3 } },
+    ]);
   });
 });

@@ -57,7 +57,7 @@ pnpm dev:web        # only the client
 pnpm dev:server     # only the server
 ```
 
-To test multiplayer on one machine, open the room URL in two different browsers (or one normal and one private window). To test on your phone, run the web dev server with `--host`, open `http://<your-LAN-IP>:5173`, and set `VITE_SERVER_URL` to `http://<your-LAN-IP>:3001`.
+Rooms are created, looked up and joined on the server (REST and Socket.io at `VITE_SERVER_URL`), so the client needs the server running: use `pnpm dev`, not `pnpm dev:web` alone. To test multiplayer on one machine, open the room URL in two different browsers (or one normal and one private window). To test on your phone, run the web dev server with `--host`, open `http://<your-LAN-IP>:5173`, and set `VITE_SERVER_URL` to `http://<your-LAN-IP>:3001`.
 
 ## 5. Scripts the scaffold must provide
 

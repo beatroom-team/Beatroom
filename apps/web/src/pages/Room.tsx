@@ -2,16 +2,19 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { JoinScreen } from "../components/room/JoinScreen";
 import { MODE_INFO } from "../components/room/ModePicker";
-import type { JoinIdentity } from "../components/room/join";
+import { joinErrorMessage, type JoinIdentity } from "../components/room/join";
 import { getAudioEngine } from "../audio";
 import { StudioGate } from "../components/studio";
+import { Button } from "../components/ui/Button";
 import { JamView } from "../modes/jam/JamView";
 import { ChaosView } from "../modes/chaos/ChaosView";
 import { MatchView } from "../modes/match/MatchView";
 import { useRoomsApi } from "../net/RoomsApiContext";
 import { isRoomCode } from "../net/roomCode";
 import type { RoomInfo } from "../net/roomsApi";
-import { roomStore } from "../store/roomStore";
+import { getSocketClient, leaveRoom } from "../net/socket";
+import { useRoomStore } from "../store/roomStore";
+import { selectConnection, selectJoinError, selectMeId } from "../store/selectors";
 import { useRollbackToast } from "../store/useRollbackToast";
 
 type RoomLoad =
@@ -33,8 +36,8 @@ function Notice({ title, children }: { title: string; children?: ReactNode }) {
 }
 
 /**
- * A room (plan §6.1): look it up, pick nickname/color/role, Enter studio, then the
- * mode view. Jam and the match lobby (Duel, Team Battle) have views; Chaos comes later.
+ * A room (plan §6.1, §6.2): look it up, pick nickname/color/role, join over the socket,
+ * Enter studio once room-state has filled the store, then the mode view.
  */
 export function Room() {
   const params = useParams();
@@ -43,7 +46,14 @@ export function Room() {
   const api = useRoomsApi();
   const [load, setLoad] = useState<RoomLoad>({ status: "loading" });
   const [me, setMe] = useState<JoinIdentity | null>(null);
+  const meId = useRoomStore(selectMeId);
+  const joinedCode = useRoomStore((s) => s.code);
+  const joinError = useRoomStore(selectJoinError);
+  const connection = useRoomStore(selectConnection);
   useRollbackToast();
+
+  // Leave (disconnect) when the page goes away or the room changes.
+  useEffect(() => () => leaveRoom(), [code]);
 
   useEffect(() => {
     setMe(null);
@@ -93,24 +103,52 @@ export function Room() {
 
   const { room } = load;
   if (!me) {
-    // TODO(#24): join-room's room-state hydrates the store instead.
     const join = (identity: JoinIdentity) => {
-      roomStore.getState().enterRoom({ code: room.code, mode: room.mode, users: [identity] });
+      const { nickname, color, role } = identity;
+      getSocketClient().joinRoom({ roomCode: room.code, nickname, color, role });
       setMe(identity);
     };
     return <JoinScreen room={room} onJoin={join} />;
   }
+  if (joinError) {
+    return (
+      <Notice title="Couldn’t join the room">
+        <p role="alert" className="text-ink-muted">
+          {joinErrorMessage(joinError)}
+        </p>
+        <Button variant="secondary" onClick={() => setMe(null)}>
+          Try again
+        </Button>
+      </Notice>
+    );
+  }
+  // Wait for room-state: the server's id for me (selfId) and the room it sent.
+  if (meId === null || joinedCode !== room.code) {
+    return (
+      <main className="flex min-h-dvh items-center justify-center">
+        <p role="status" className="text-ink-muted">
+          Joining room…
+        </p>
+      </main>
+    );
+  }
 
+  const self = { ...me, id: meId };
   const modeName = MODE_INFO[room.mode].name;
   const audio = getAudioEngine();
   return (
     <StudioGate roomCode={room.code} mode={modeName} unlock={audio.unlock} load={audio.load}>
       {room.mode === "jam" ? (
-        <JamView roomCode={room.code} me={me} readOnly={me.role === "spectator"} />
+        <JamView
+          roomCode={room.code}
+          me={self}
+          connection={connection}
+          readOnly={me.role === "spectator"}
+        />
       ) : room.mode === "duel" || room.mode === "team" ? (
-        <MatchView roomCode={room.code} mode={room.mode} me={me} />
+        <MatchView roomCode={room.code} mode={room.mode} me={self} />
       ) : (
-        <ChaosView roomCode={room.code} me={me} />
+        <ChaosView roomCode={room.code} me={self} />
       )}
     </StudioGate>
   );

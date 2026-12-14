@@ -1,16 +1,14 @@
+import { useState } from "react";
 import { Outlet } from "react-router";
 import { ToastProvider } from "../components/ui/Toast";
+import { getConfig } from "../config";
 import { RoomsApiProvider } from "../net/RoomsApiContext";
-import { createLocalRoomsApi } from "../net/roomsApi";
+import { createHttpRoomsApi } from "../net/roomsApi";
 
-/**
- * LOCAL STAND-IN until the room endpoints exist (#22). TODO(#22): use
- * `createHttpRoomsApi(getConfig().serverUrl)` from ../net/roomsApi instead.
- */
-const roomsApi = createLocalRoomsApi();
-
-/** Root layout: app-wide providers around every page. */
+/** Root layout: app-wide providers around every page. Rooms come from the server (#22). */
 export function AppLayout() {
+  // Created on first render, so importing the layout reads no env.
+  const [roomsApi] = useState(() => createHttpRoomsApi(getConfig().serverUrl));
   return (
     <RoomsApiProvider api={roomsApi}>
       <ToastProvider>

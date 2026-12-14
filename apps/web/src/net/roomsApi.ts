@@ -85,9 +85,8 @@ export function createHttpRoomsApi(baseUrl: string, fetchFn: FetchFn = fetch): R
 }
 
 /**
- * LOCAL STAND-IN until the server endpoints exist (#22). Codes are made in the browser,
- * rooms live only in this tab, and any valid code opens an empty Jam room.
- * TODO(#22): switch AppLayout to `createHttpRoomsApi(getConfig().serverUrl)`.
+ * In-memory rooms API for tests: codes are made locally, rooms live only in this tab, and
+ * any valid code opens an empty Jam room. The app uses `createHttpRoomsApi`.
  */
 export function createLocalRoomsApi(rng: () => number = Math.random): RoomsApi {
   const modes = new Map<string, RoomMode>();
