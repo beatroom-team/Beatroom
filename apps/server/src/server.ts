@@ -3,6 +3,9 @@ import type { ClientToServerEvents, ServerToClientEvents } from "@beatroom/share
 import type { Express } from "express";
 import { Server as SocketIOServer, type Socket } from "socket.io";
 import { createApp } from "./app.js";
+import { registerSocketHandlers } from "./handlers/register.js";
+import type { RoomLifecycleHooks } from "./handlers/room.js";
+import { logger, type Logger } from "./logger.js";
 import { RoomManager } from "./rooms/RoomManager.js";
 
 export type BeatroomIO = SocketIOServer<ClientToServerEvents, ServerToClientEvents>;
@@ -18,6 +21,8 @@ export type BeatroomServerBundle = {
 export type ServerOptions = {
   clientOrigin: string;
   rooms?: RoomManager;
+  hooks?: RoomLifecycleHooks;
+  log?: Logger;
 };
 
 /**
@@ -37,6 +42,8 @@ export function createBeatroomServer(options: ServerOptions): BeatroomServerBund
       },
     },
   );
+
+  registerSocketHandlers({ io, rooms, hooks: options.hooks, log: options.log ?? logger });
 
   return { app, httpServer, io, rooms };
 }
