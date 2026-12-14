@@ -2,6 +2,8 @@ import { z } from "zod";
 import {
   BPM_MAX,
   BPM_MIN,
+  FILTER_MAX_HZ,
+  FILTER_MIN_HZ,
   GRID_IDS,
   MODES,
   ROLES,
@@ -11,10 +13,10 @@ import {
   TRACK_IDS,
   VOLUME_MAX,
   VOLUME_MIN,
+  WET_MAX,
+  WET_MIN,
 } from "./constants.js";
 
-const FILTER_MIN_HZ = 80;
-const FILTER_MAX_HZ = 18_000;
 const ROOM_CODE_REGEX = new RegExp(`^[a-z0-9]{${ROOM_CODE_LENGTH}}$`);
 const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
 
@@ -68,8 +70,8 @@ export type SetBpmPayload = z.infer<typeof SetBpmSchema>;
 export const TrackEffectsPatchSchema = z
   .object({
     filterFreq: z.number().min(FILTER_MIN_HZ).max(FILTER_MAX_HZ).optional(),
-    reverbWet: z.number().min(0).max(1).optional(),
-    delayWet: z.number().min(0).max(1).optional(),
+    reverbWet: z.number().min(WET_MIN).max(WET_MAX).optional(),
+    delayWet: z.number().min(WET_MIN).max(WET_MAX).optional(),
   })
   .strict();
 
