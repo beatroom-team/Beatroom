@@ -9,7 +9,9 @@ import {
 import { io, type Socket } from "socket.io-client";
 import type { StoreApi } from "zustand/vanilla";
 import { getConfig } from "../config";
+import { clockStore, type ClockStore } from "../store/clockStore";
 import { roomStore, type RoomIntent, type RoomStore } from "../store/roomStore";
+import { createClockSync, type Timer } from "./clockSync";
 
 /** The typed Socket.io client socket (guide §4.3). */
 export type BeatroomSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -40,7 +42,12 @@ export interface SocketClient {
 export interface SocketClientDeps {
   url: string;
   store: StoreApi<RoomStore>;
+  /** Where clock sync keeps the offset (#30). */
+  clock: StoreApi<ClockStore>;
   connect?: (url: string) => ClientSocket;
+  /** Network timer for clock sync, injected in tests. */
+  timer?: Timer;
+  now?: () => number;
 }
 
 function ioConnect(url: string): ClientSocket {
@@ -54,14 +61,24 @@ const isTrackId = (id: string): id is TrackId => (TRACK_IDS as readonly string[]
  * One typed socket for the app (guide §6.1): server events go into the room store, and the
  * store's intents go out as events. Every handler is registered once, here, never per join
  * or per render. Components never call `emit`; they call store actions.
- * Not wired yet: clock-ping/pong (#30), cursors (#34), challenge (#41) and chaos events.
+ * Clock sync (#30) runs on every connect. Not wired yet: cursors (#34), challenge (#41)
+ * and chaos events.
  */
 export function createSocketClient({
   url,
   store,
+  clock,
   connect = ioConnect,
+  timer,
+  now,
 }: SocketClientDeps): SocketClient {
   const socket = connect(url);
+  const clockSync = createClockSync({
+    ping: (payload) => socket.emit(EVENTS.CLOCK_PING, payload),
+    store: clock,
+    timer,
+    now,
+  });
   const actions = () => store.getState();
   /** Who to join as; null when not in a room. */
   let identity: JoinRoomPayload | null = null;
@@ -80,9 +97,12 @@ export function createSocketClient({
   socket.on("connect", () => {
     wasConnected = true;
     actions().setConnection("connected");
+    // Sync on every connect, a reconnect included (plan §8), then every 30 s.
+    clockSync.start();
     join();
   });
   socket.on("disconnect", (reason) => {
+    clockSync.stop();
     if (!identity) return;
     actions().setConnection("reconnecting");
     // The server closed the socket: Socket.io does not retry that on its own.
@@ -92,6 +112,8 @@ export function createSocketClient({
     actions().setConnection(wasConnected ? "reconnecting" : "connecting"),
   );
   socket.io.on("reconnect", () => actions().setConnection("connected"));
+
+  socket.on(EVENTS.CLOCK_PONG, (pong) => clockSync.receivePong(pong));
 
   // Server → store (plan §10.2).
   socket.on(EVENTS.ROOM_STATE, (payload) => {
@@ -159,6 +181,7 @@ export function createSocketClient({
       identity = null;
       joining = false;
       wasConnected = false;
+      clockSync.stop();
       socket.disconnect();
       actions().setConnection("connecting");
     },
@@ -169,7 +192,11 @@ let appClient: SocketClient | undefined;
 
 /** The app's socket client, created on first use: importing this module opens nothing. */
 export function getSocketClient(): SocketClient {
-  appClient ??= createSocketClient({ url: getConfig().serverUrl, store: roomStore });
+  appClient ??= createSocketClient({
+    url: getConfig().serverUrl,
+    store: roomStore,
+    clock: clockStore,
+  });
   return appClient;
 }
 

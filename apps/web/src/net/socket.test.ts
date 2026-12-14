@@ -1,7 +1,9 @@
 import { EVENTS, ERROR_CODES, type JoinRoomPayload, type User } from "@beatroom/shared";
 import { describe, expect, it } from "vitest";
+import { createClockStore } from "../store/clockStore";
 import { createRoomStore } from "../store/roomStore";
 import { FakeSocket, roomStateFor } from "../test/fakeSocket";
+import { createFakeTimer } from "../test/fakeTimer";
 import { createSocketClient } from "./socket";
 
 const ARDA: JoinRoomPayload = {
@@ -15,10 +17,15 @@ const BEN: User = { id: "u-ben", nickname: "Ben", color: "#4dd4ac", role: "playe
 function setup() {
   const socket = new FakeSocket();
   const store = createRoomStore();
+  const clock = createClockStore();
+  const timers = createFakeTimer();
   const urls: string[] = [];
   const client = createSocketClient({
     url: "http://server.test",
     store,
+    clock,
+    timer: timers.timer,
+    now: () => 1_000,
     connect: (url) => {
       urls.push(url);
       return socket;
@@ -30,8 +37,12 @@ function setup() {
     socket.serverEmit(EVENTS.ROOM_STATE, roomStateFor(ARDA, "jam", "u-arda"));
     socket.emitted = [];
   };
-  return { socket, store, client, urls, joined };
+  return { socket, store, clock, timers, client, urls, joined };
 }
+
+/** What the client emitted, clock pings left out (they have their own tests). */
+const sent = (socket: FakeSocket) => socket.emitted.filter((e) => e.event !== EVENTS.CLOCK_PING);
+const pings = (socket: FakeSocket) => socket.emitted.filter((e) => e.event === EVENTS.CLOCK_PING);
 
 const joinEmits = (socket: FakeSocket) =>
   socket.emitted.filter((e) => e.event === EVENTS.JOIN_ROOM);
@@ -41,7 +52,7 @@ describe("createSocketClient", () => {
     const { socket, urls } = setup();
     expect(urls).toEqual(["http://server.test"]);
     expect(socket.connectCalls).toBe(0);
-    expect(socket.emitted).toEqual([]);
+    expect(sent(socket)).toEqual([]);
   });
 
   it("registers every all-modes server event exactly once", () => {
@@ -61,6 +72,7 @@ describe("createSocketClient", () => {
       EVENTS.TRANSPORT_STARTED,
       EVENTS.TRANSPORT_STOPPED,
       EVENTS.ERROR,
+      EVENTS.CLOCK_PONG,
       "connect",
       "disconnect",
       "io:reconnect_attempt",
@@ -68,8 +80,8 @@ describe("createSocketClient", () => {
     ]) {
       expect(socket.listenerCount(event), event).toBe(1);
     }
-    // Not wired in #24: clock sync (#30), cursors (#34), challenge (#41) and chaos events.
-    for (const event of [EVENTS.CLOCK_PONG, EVENTS.CURSOR_MOVED, EVENTS.PHASE_CHANGED]) {
+    // Not wired yet: cursors (#34), challenge (#41) and chaos events.
+    for (const event of [EVENTS.CURSOR_MOVED, EVENTS.PHASE_CHANGED]) {
       expect(socket.listenerCount(event), event).toBe(0);
     }
   });
@@ -81,11 +93,11 @@ describe("join flow", () => {
     client.joinRoom(ARDA);
     expect(socket.connectCalls).toBe(1);
     expect(store.getState().connection).toBe("connecting");
-    expect(socket.emitted).toEqual([]);
+    expect(sent(socket)).toEqual([]);
 
     socket.serverConnect();
     expect(store.getState().connection).toBe("connected");
-    expect(socket.emitted).toEqual([{ event: EVENTS.JOIN_ROOM, payload: ARDA }]);
+    expect(sent(socket)).toEqual([{ event: EVENTS.JOIN_ROOM, payload: ARDA }]);
 
     socket.serverEmit(EVENTS.ROOM_STATE, {
       ...roomStateFor(ARDA, "jam", "u-arda"),
@@ -229,7 +241,7 @@ describe("store intents → server", () => {
     store.getState().toggleStep("main", "kick", 3, "u-arda");
     store.getState().toggleStep("main", "kick", 3, "u-arda");
     store.getState().setTrack("main", "bass", { muted: true, effects: { reverbWet: 0.4 } });
-    expect(socket.emitted).toEqual([
+    expect(sent(socket)).toEqual([
       {
         event: EVENTS.TOGGLE_STEP,
         payload: { gridId: "main", trackId: "kick", step: 3, value: true },
@@ -255,7 +267,7 @@ describe("store intents → server", () => {
     store.getState().play();
     store.getState().setBpm(96);
     store.getState().stop();
-    expect(socket.emitted).toEqual([
+    expect(sent(socket)).toEqual([
       { event: EVENTS.PLAY, payload: {} },
       { event: EVENTS.SET_BPM, payload: { bpm: 96 } },
       { event: EVENTS.STOP, payload: {} },
@@ -309,6 +321,48 @@ describe("store intents → server", () => {
     socket.serverEmit(EVENTS.ROOM_STATE, roomStateFor(ARDA, "jam", "u-arda"));
     socket.drop();
     store.getState().toggleStep("main", "kick", 1, "u-arda");
-    expect(socket.emitted).toEqual([]);
+    expect(sent(socket)).toEqual([]);
+  });
+});
+
+describe("clock sync (#30)", () => {
+  /** The server answers every ping with its clock 400 ms ahead (RTT 0 on the fake clock). */
+  const answerPings = (socket: FakeSocket) => {
+    socket.server = (fake, event, payload) => {
+      if (event !== EVENTS.CLOCK_PING) return;
+      const { t0 } = payload as { t0: number };
+      fake.serverEmit(EVENTS.CLOCK_PONG, { t0, serverTime: t0 + 400 });
+    };
+  };
+
+  it("syncs on connect through clock-ping / clock-pong into the clock store", () => {
+    const { socket, clock, client } = setup();
+    answerPings(socket);
+    client.joinRoom(ARDA);
+    expect(pings(socket)).toEqual([]);
+    socket.serverConnect();
+    expect(pings(socket)).toHaveLength(5);
+    expect(pings(socket)[0]).toEqual({ event: EVENTS.CLOCK_PING, payload: { t0: 1_000 } });
+    expect(clock.getState()).toMatchObject({ offset: 400, rtt: 0, synced: true });
+  });
+
+  it("re-syncs every 30 s and on reconnect, and stops on disconnect and leave", () => {
+    const { socket, timers, client } = setup();
+    answerPings(socket);
+    client.joinRoom(ARDA);
+    socket.serverConnect();
+    timers.advance(30_000);
+    expect(pings(socket)).toHaveLength(10);
+
+    socket.drop();
+    timers.advance(60_000);
+    expect(pings(socket)).toHaveLength(10);
+    socket.serverConnect();
+    expect(pings(socket)).toHaveLength(15);
+
+    client.leave();
+    timers.advance(60_000);
+    expect(pings(socket)).toHaveLength(15);
+    expect(timers.pending).toBe(0);
   });
 });

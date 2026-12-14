@@ -1,4 +1,4 @@
-import { DEFAULT_BPM } from "@beatroom/shared";
+import { DEFAULT_BPM, loopPosition } from "@beatroom/shared";
 import {
   Channel,
   FeedbackDelay,
@@ -14,10 +14,11 @@ import {
 } from "tone";
 import type { GridId, RoomState } from "../store/roomState";
 import {
+  LATE_JOIN_LEAD_SEC,
+  MIN_START_LEAD_SEC,
   STEP_INDICES,
   clampTransportBpm,
   sampleUrls,
-  startDelaySec,
   tracksToTrigger,
 } from "./sequencer";
 import {
@@ -32,6 +33,7 @@ import {
   type MixPatch,
   type MixValues,
 } from "./trackMix";
+import { planTransport, type TransportView } from "./transportPlan";
 
 /** The part of the room state the engine reads. */
 export type EngineState = Pick<RoomState, "bpm" | "grids" | "transport">;
@@ -44,8 +46,13 @@ export interface EngineStore {
 
 export interface AudioEngineDeps {
   store: EngineStore;
-  /** Wall-clock ms, as `Date.now`. Shared times are converted with the clock offset (#30). */
+  /** Wall-clock ms, as `Date.now`. Shared times are converted with the clock offset. */
   now: () => number;
+  /**
+   * The clock offset in ms (`serverTime ≈ now() + offset`, plan §8), read when a run starts.
+   * A later re-sync applies to the next start, never restarting playback. Default 0.
+   */
+  getOffset?: () => number;
   /** Sample URL per track id. Defaults to /samples/<id>.wav. */
   urls?: ReadonlyMap<string, string>;
 }
@@ -89,6 +96,7 @@ function disposeChain(chain: TrackChain): void {
 export class AudioEngine {
   private readonly store: EngineStore;
   private readonly now: () => number;
+  private readonly getOffset: () => number;
   private readonly urls: ReadonlyMap<string, string>;
   private readonly chains = new Map<string, TrackChain>();
   private effects: SharedEffects | null = null;
@@ -101,18 +109,20 @@ export class AudioEngine {
   private readonly listeners = new Set<StepListener>();
   private readonly unsubscribeStore: () => void;
 
-  constructor({ store, now, urls = sampleUrls() }: AudioEngineDeps) {
+  constructor({ store, now, getOffset = () => 0, urls = sampleUrls() }: AudioEngineDeps) {
     this.store = store;
     this.now = now;
+    this.getOffset = getOffset;
     this.urls = urls;
     this.bpm = clampTransportBpm(store.getState().bpm) ?? DEFAULT_BPM;
     for (const id of urls.keys()) this.mixes.set(id, DEFAULT_MIX);
     this.applyGridMix();
     this.unsubscribeStore = store.subscribe((state, prev) => {
-      if (state.bpm !== prev.bpm) this.setBpm(state.bpm);
       const grid = state.grids[this.gridId];
       if (grid && grid !== prev.grids[this.gridId]) this.followMix(grid);
-      if (state.transport !== prev.transport) this.followTransport(state.transport);
+      if (state.bpm !== prev.bpm || state.transport !== prev.transport) {
+        this.followTransport(prev, state);
+      }
     });
   }
 
@@ -175,23 +185,34 @@ export class AudioEngine {
       [...STEP_INDICES],
       "16n",
     ).start(0);
-    // Catch up if the room was already playing. TODO(#30): join at the right loop position.
+    // The room may already be playing: join at the loop position everyone is at.
     const { transport } = this.store.getState();
-    if (transport.playing) this.followTransport(transport);
+    if (transport.playing && transport.startAt !== null) this.startAt(transport.startAt);
   };
 
   /**
    * Starts the Transport at the shared moment `startAtMs` (server ms, plan §6.6 and §8):
    * `localStartMs = startAtMs - offsetMs`, then `transport.start(Tone.now() + delay)`.
-   * `offsetMs` stays 0 until clock sync (#30). Does nothing before `load()`.
+   * If that moment is (nearly) past, joins late: starts LATE_JOIN_LEAD_SEC from now at the
+   * loop position the room will be in then (`loopPosition`). Does nothing before `load()`.
    */
-  startAt(startAtMs: number, offsetMs = 0): void {
+  startAt(startAtMs: number, offsetMs = this.getOffset()): void {
     if (!this.sequence) return;
-    const localStartMs = startAtMs - offsetMs;
     const transport = getTransport();
     transport.stop();
     transport.position = 0;
-    transport.start(toneNow() + startDelaySec(localStartMs, this.now()));
+    transport.bpm.value = this.bpm; // also drops a tempo change scheduled for the old run
+    const nowMs = this.now();
+    const delaySec = (startAtMs - offsetMs - nowMs) / 1000;
+    if (!Number.isFinite(delaySec)) {
+      transport.start(toneNow() + MIN_START_LEAD_SEC);
+    } else if (delaySec >= MIN_START_LEAD_SEC) {
+      transport.start(toneNow() + delaySec);
+    } else {
+      const serverThen = nowMs + offsetMs + LATE_JOIN_LEAD_SEC * 1000;
+      const positionSec = loopPosition(serverThen, startAtMs, this.bpm);
+      transport.start(toneNow() + LATE_JOIN_LEAD_SEC, positionSec);
+    }
   }
 
   /** Stops the Transport, rewinds it to the first step and clears the playhead. */
@@ -205,7 +226,7 @@ export class AudioEngine {
     this.emit(null);
   }
 
-  /** Sets the tempo, clamped to BPM_MIN..BPM_MAX. TODO(#30): re-anchor on the next bar. */
+  /** Sets the tempo now, clamped to BPM_MIN..BPM_MAX (stopped, or before the start). */
   setBpm(bpm: number): void {
     const clamped = clampTransportBpm(bpm);
     if (clamped === null) return;
@@ -213,6 +234,21 @@ export class AudioEngine {
     if (!this.sequence) return;
     getTransport().bpm.value = clamped;
     this.effects?.delay.delayTime.rampTo(eighthNoteSec(clamped), MIX_RAMP_SEC);
+  }
+
+  /**
+   * Changes the tempo at `atServerMs`, a bar boundary (plan §8), without stopping: the
+   * Transport keeps the old tempo until then, so the 16-step loop stays on the bar.
+   */
+  scheduleBpm(bpm: number, atServerMs: number): void {
+    const clamped = clampTransportBpm(bpm);
+    if (clamped === null) return;
+    this.bpm = clamped;
+    if (!this.sequence) return;
+    const inSec = (atServerMs - this.getOffset() - this.now()) / 1000;
+    const at = toneNow() + (Number.isFinite(inSec) ? Math.max(0, inSec) : 0);
+    getTransport().bpm.setValueAtTime(clamped, at);
+    this.effects?.delay.delayTime.rampTo(eighthNoteSec(clamped), MIX_RAMP_SEC, at);
   }
 
   /**
@@ -325,9 +361,27 @@ export class AudioEngine {
     for (const track of grid?.tracks ?? []) this.setTrack(track.id, track);
   }
 
-  private followTransport({ playing, startAt }: EngineState["transport"]): void {
-    if (playing && startAt !== null) this.startAt(startAt);
-    else if (!playing) this.stop();
+  /** Store → transport, through the pure `planTransport` decision. */
+  private followTransport(prev: TransportView, next: TransportView): void {
+    const plan = planTransport(prev, next, this.now() + this.getOffset());
+    switch (plan.kind) {
+      case "none":
+        return;
+      case "setBpm":
+        this.setBpm(plan.bpm);
+        return;
+      case "scheduleBpm":
+        this.scheduleBpm(plan.bpm, plan.atServerMs);
+        return;
+      case "stop":
+        this.setBpm(plan.bpm);
+        this.stop();
+        return;
+      case "start":
+        this.setBpm(plan.bpm);
+        this.startAt(plan.startAt);
+        return;
+    }
   }
 
   private emit(step: number | null): void {

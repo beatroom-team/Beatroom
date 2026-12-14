@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../../components/ui/Toast";
+import { clockStore } from "../../store/clockStore";
 import { roomStore, type RoomIntent } from "../../store/roomStore";
 import { fakeAudioEngine } from "../../test/fakeAudioEngine";
 import { JamView } from "./JamView";
@@ -20,6 +21,8 @@ beforeEach(() => {
   roomStore.getState().enterRoom({ code: "k7x2mq", mode: "jam", users: [ME] });
   fakeAudioEngine.emitStep(null);
 });
+
+afterEach(() => clockStore.setState({ offset: 0, rtt: null, synced: false }));
 
 function setup() {
   render(
@@ -78,6 +81,21 @@ describe("JamView", () => {
     expect(sent).toEqual([{ kind: "play" }, { kind: "stop" }]);
     act(() => roomStore.getState().receiveTransportStopped());
     expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
+  });
+
+  it("shows the transport status by the server clock, not this device's (#30)", () => {
+    // This device's clock is 10 s behind the server.
+    clockStore.getState().setSample({ offset: 10_000, rtt: 20 });
+    roomStore.getState().receiveTransportStarted({ startAt: Date.now() + 5_000, bpm: 120 });
+    setup();
+    // In server time the shared start was 5 s ago: playing, not "Starting…".
+    expect(screen.getByText("Playing")).toBeInTheDocument();
+
+    act(() => clockStore.getState().setSample({ offset: 0, rtt: 20 }));
+    act(() =>
+      roomStore.getState().receiveTransportStarted({ startAt: Date.now() + 5_000, bpm: 121 }),
+    );
+    expect(screen.getByText("Starting…")).toBeInTheDocument();
   });
 
   it("changes BPM and track settings", () => {
