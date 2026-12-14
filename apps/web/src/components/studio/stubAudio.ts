@@ -1,8 +1,8 @@
 import type { StudioAudio } from "./StudioGate";
 
 /**
- * Silent stand-in for the AudioEngine until #13 lands. It resolves at once and makes
- * no sound. TODO(#13): replace with the engine's `Tone.start()` unlock and sample `load()`.
+ * Silent stand-in for the AudioEngine (`audio/`), for tests and previews. It resolves at
+ * once and makes no sound. The app passes the real engine's `unlock` and `load`.
  */
 export const stubAudio: StudioAudio = {
   unlock: () => Promise.resolve(),

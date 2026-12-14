@@ -1,14 +1,19 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../../components/ui/Toast";
 import { roomStore } from "../../store/roomStore";
+import { fakeAudioEngine } from "../../test/fakeAudioEngine";
 import { JamView } from "./JamView";
+
+// jsdom has no Web Audio: the playhead reads the fake engine's step signal.
+vi.mock("../../audio", () => import("../../test/fakeAudioEngine").then((m) => m.fakeAudioModule));
 
 const ME = { id: "me", nickname: "Arda", color: "rgb(255, 93, 115)", role: "player" as const };
 
 beforeEach(() => {
   roomStore.getState().enterRoom({ code: "k7x2mq", mode: "jam", users: [ME] });
+  fakeAudioEngine.emitStep(null);
 });
 
 function setup() {
@@ -75,5 +80,26 @@ describe("JamView", () => {
     fireEvent.click(snare.getByRole("button", { name: "Mute" }));
     expect(snare.getByRole("button", { name: "Mute" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("rowheader", { name: "Snare (muted)" })).toBeInTheDocument();
+  });
+
+  it("moves the playhead with the audio engine's step", () => {
+    setup();
+    act(() => fakeAudioEngine.emitStep(4));
+    expect(screen.getByRole("button", { name: "Kick, step 5" })).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+    expect(screen.getByRole("button", { name: "Synth, step 5" })).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+    expect(screen.getByRole("button", { name: "Kick, step 4" })).not.toHaveAttribute(
+      "aria-current",
+    );
+
+    act(() => fakeAudioEngine.emitStep(null));
+    expect(screen.getByRole("button", { name: "Kick, step 5" })).not.toHaveAttribute(
+      "aria-current",
+    );
   });
 });

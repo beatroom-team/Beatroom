@@ -3,7 +3,8 @@ import { Link, useParams } from "react-router";
 import { JoinScreen } from "../components/room/JoinScreen";
 import { MODE_INFO } from "../components/room/ModePicker";
 import type { JoinIdentity } from "../components/room/join";
-import { StudioGate, stubAudio } from "../components/studio";
+import { getAudioEngine } from "../audio";
+import { StudioGate } from "../components/studio";
 import { JamView } from "../modes/jam/JamView";
 import { ChaosView } from "../modes/chaos/ChaosView";
 import { MatchView } from "../modes/match/MatchView";
@@ -101,13 +102,9 @@ export function Room() {
   }
 
   const modeName = MODE_INFO[room.mode].name;
+  const audio = getAudioEngine();
   return (
-    <StudioGate
-      roomCode={room.code}
-      mode={modeName}
-      unlock={stubAudio.unlock}
-      load={stubAudio.load}
-    >
+    <StudioGate roomCode={room.code} mode={modeName} unlock={audio.unlock} load={audio.load}>
       {room.mode === "jam" ? (
         <JamView roomCode={room.code} me={me} readOnly={me.role === "spectator"} />
       ) : room.mode === "duel" || room.mode === "team" ? (
