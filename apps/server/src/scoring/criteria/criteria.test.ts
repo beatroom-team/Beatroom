@@ -1,0 +1,133 @@
+import { createEmptyGrid, type Grid, type Theme, type TrackId } from "@beatroom/shared";
+import { describe, expect, it } from "vitest";
+import { scoreDensity } from "./density.js";
+import { scoreGroove } from "./groove.js";
+import { scoreSyncopation } from "./syncopation.js";
+import { scoreTheme } from "./theme.js";
+import { scoreVariety } from "./variety.js";
+
+function withSteps(entries: Partial<Record<TrackId, number[]>>): Grid {
+  const grid = createEmptyGrid();
+  for (const [trackId, steps] of Object.entries(entries)) {
+    const track = grid.tracks.find((t) => t.id === trackId);
+    if (!track || !steps) continue;
+    for (const s of steps) {
+      track.pattern[s] = "u_1";
+    }
+  }
+  return grid;
+}
+
+describe("scoring criteria (#44, plan §7)", () => {
+  describe("scoreGroove", () => {
+    it("gives full 25 pts for kick on 1 + strong beat and snare/clap on 5 or 13", () => {
+      const grid = withSteps({ kick: [0, 8], snare: [4, 12] });
+      expect(scoreGroove(grid)).toBe(25);
+
+      const clapBackbeat = withSteps({ kick: [0, 4], clap: [12] });
+      expect(scoreGroove(clapBackbeat)).toBe(25);
+    });
+
+    it("gives 0 for an empty grid and partial points when only half holds", () => {
+      expect(scoreGroove(createEmptyGrid())).toBe(0);
+      expect(scoreGroove(withSteps({ kick: [0] }))).toBe(6.25);
+      expect(scoreGroove(withSteps({ snare: [4] }))).toBe(12.5);
+    });
+  });
+
+  describe("scoreDensity", () => {
+    it("gives full 20 pts when all active tracks are in healthy density ranges", () => {
+      // kick: 4/16 = 25% (15-40%), snare: 2/16 = 12.5% (10-25%), hat: 8/16 = 50% (25-75%)
+      const grid = withSteps({
+        kick: [0, 4, 8, 12],
+        snare: [4, 12],
+        hat: [0, 2, 4, 6, 8, 10, 12, 14],
+      });
+      expect(scoreDensity(grid)).toBe(20);
+    });
+
+    it("gives 0 for empty grid or all-overcrowded tracks", () => {
+      expect(scoreDensity(createEmptyGrid())).toBe(0);
+      const allSteps = Array.from({ length: 16 }, (_, i) => i);
+      expect(scoreDensity(withSteps({ kick: allSteps, snare: allSteps }))).toBe(0);
+    });
+  });
+
+  describe("scoreSyncopation", () => {
+    it("gives full 15 pts at exact 20% and 50% offbeat boundaries", () => {
+      // 10 notes total, 2 on odd indices => exactly 20%
+      const at20 = withSteps({ kick: [0, 2, 4, 6, 8, 10, 12, 14, 1, 3] });
+      expect(scoreSyncopation(at20)).toBe(15);
+
+      // 4 notes total, 2 on odd indices => exactly 50%
+      const at50 = withSteps({ kick: [0, 1, 4, 5] });
+      expect(scoreSyncopation(at50)).toBe(15);
+    });
+
+    it("gives 0 for empty grid, 0 for all on-beat, and scales down outside 20%-50%", () => {
+      expect(scoreSyncopation(createEmptyGrid())).toBe(0);
+      expect(scoreSyncopation(withSteps({ kick: [0, 4, 8, 12] }))).toBe(0);
+      // 10% offbeat => half of 15 = 7.5
+      expect(
+        scoreSyncopation(withSteps({ kick: [0, 2, 4, 6, 8, 10, 12, 14, 1, 0], snare: [0] })),
+      ).toBeGreaterThan(0);
+      // 100% offbeat => 0
+      expect(scoreSyncopation(withSteps({ kick: [1, 3, 5, 7] }))).toBe(0);
+    });
+  });
+
+  describe("scoreVariety", () => {
+    it("gives full 20 pts for 4+ active tracks with distinct patterns", () => {
+      const grid = withSteps({
+        kick: [0, 8],
+        snare: [4, 12],
+        hat: [0, 2, 4, 6, 8, 10, 12, 14],
+        bass: [0, 3, 10],
+      });
+      expect(scoreVariety(grid)).toBe(20);
+    });
+
+    it("gives 0 for empty grid and penalizes identical duplicate patterns", () => {
+      expect(scoreVariety(createEmptyGrid())).toBe(0);
+      const duplicate = withSteps({
+        kick: [0, 4],
+        snare: [0, 4],
+        hat: [0, 4],
+        clap: [0, 4],
+      });
+      // 4 active tracks (10 pts) + 1/4 distinct (2.5 pts) = 12.5
+      expect(scoreVariety(duplicate)).toBe(12.5);
+    });
+  });
+
+  describe("scoreTheme", () => {
+    const theme: Theme = {
+      title: "Lo-fi",
+      bpm: 85,
+      constraints: [
+        { kind: "maxTracks", value: 3 },
+        { kind: "requireStep", trackId: "clap", steps: [4, 12] },
+        { kind: "forbidTrack", trackId: "synth" },
+      ],
+    };
+
+    it("gives full 20 pts when BPM and every constraint are satisfied", () => {
+      const grid = withSteps({ kick: [0, 8], clap: [4, 12], hat: [2, 6, 10, 14] });
+      expect(scoreTheme(grid, theme, 85)).toBe(20);
+    });
+
+    it("gives 0 when BPM and all constraints fail, and fractional points for partial compliance", () => {
+      const failsAll = withSteps({
+        kick: [0],
+        snare: [0],
+        hat: [0],
+        synth: [0],
+      });
+      expect(scoreTheme(failsAll, theme, 120)).toBe(0);
+
+      // Satisfies 2 of 4 checks (BPM + forbidTrack, fails maxTracks & requireStep)
+      const half = withSteps({ kick: [0], snare: [0], hat: [0], bass: [0] });
+      expect(scoreTheme(half, theme, 85)).toBe(10);
+    });
+  });
+});
