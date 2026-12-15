@@ -6,6 +6,7 @@ import {
   FILTER_MIN_HZ,
   GRID_IDS,
   KEYS_SCALE,
+  MIX_TRACK_IDS,
   MODES,
   ROLES,
   ROOM_CODE_LENGTH,
@@ -27,6 +28,7 @@ export const GridIdSchema = z.enum(GRID_IDS);
 export const SideSchema = z.enum(SIDES);
 export const RoleSchema = z.enum(ROLES);
 export const TrackIdSchema = z.enum(TRACK_IDS);
+export const MixTrackIdSchema = z.enum(MIX_TRACK_IDS);
 export const RoomCodeSchema = z
   .string()
   .regex(ROOM_CODE_REGEX, `Room code must be ${ROOM_CODE_LENGTH} lowercase alphanumeric chars`);
@@ -112,7 +114,7 @@ export type TrackPatchInput = z.infer<typeof TrackPatchSchema>;
 
 export const SetTrackSchema = z.object({
   gridId: GridIdSchema,
-  trackId: TrackIdSchema,
+  trackId: MixTrackIdSchema,
   patch: TrackPatchSchema,
 });
 export type SetTrackPayload = z.infer<typeof SetTrackSchema>;

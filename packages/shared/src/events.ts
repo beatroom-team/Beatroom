@@ -4,6 +4,7 @@ import type {
   Constraint,
   Grid,
   GridId,
+  MixTrackId,
   Mode,
   Phase,
   Score,
@@ -97,8 +98,8 @@ export type RoomStatePayload = {
     votes?: { A: number; B: number };
   };
   chaos?: {
-    ownership: Record<string, TrackId[]>;
-    frozen: Partial<Record<TrackId, number>>;
+    ownership: Record<string, MixTrackId[]>;
+    frozen: Partial<Record<MixTrackId, number>>;
     roundEndsAt: number;
   };
 };
@@ -133,7 +134,7 @@ export type BpmChangedPayload = {
 
 export type TrackChangedPayload = {
   gridId: GridId;
-  trackId: TrackId;
+  trackId: MixTrackId;
   patch: TrackPatch;
   version: number;
   by: string;
@@ -193,18 +194,18 @@ export type MatchResultsPayload = {
 };
 
 export type ChaosStartedPayload = {
-  ownership: Record<string, TrackId[]>;
+  ownership: Record<string, MixTrackId[]>;
   roundEndsAt: number;
 };
 
 export type ChaosEventPayload = {
   type: ChaosEventType;
-  params: { trackId?: TrackId; bpmDelta?: number };
+  params: { trackId?: MixTrackId; bpmDelta?: number };
   endsAt: number | null;
 };
 
 export type OwnershipChangedPayload = {
-  ownership: Record<string, TrackId[]>;
+  ownership: Record<string, MixTrackId[]>;
 };
 
 export type ChaosEndedPayload = {

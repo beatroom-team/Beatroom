@@ -1,10 +1,30 @@
-import type {
-  SetTrackPayload,
-  StepChangedPayload,
-  ToggleStepPayload,
-  TrackChangedPayload,
+import {
+  KEYS_TRACK_ID,
+  setNote,
+  type Grid,
+  type KeysTrack,
+  type MixTrackId,
+  type NoteChangedPayload,
+  type SetNotePayload,
+  type SetTrackPayload,
+  type StepChangedPayload,
+  type ToggleStepPayload,
+  type Track,
+  type TrackChangedPayload,
 } from "@beatroom/shared";
 import type { LiveRoom } from "./types.js";
+
+/** A drum track or the keys track: both carry volume, mute and effects. */
+export function findMixTrack(grid: Grid, trackId: MixTrackId): Track | KeysTrack | undefined {
+  return trackId === KEYS_TRACK_ID ? grid.keys : grid.tracks.find((t) => t.id === trackId);
+}
+
+function touch(room: LiveRoom, nowMs: number): void {
+  room.version += 1;
+  room.dirty = true;
+  room.lastActivity = nowMs;
+  room.updatedAt = new Date(nowMs);
+}
 
 /**
  * Applies a validated `toggle-step` intent to a LiveRoom, bumping `version` and marking it dirty.
@@ -56,7 +76,7 @@ export function applySetTrack(
     throw new Error(`Grid ${payload.gridId} does not exist in room ${room._id}`);
   }
 
-  const track = grid.tracks.find((t) => t.id === payload.trackId);
+  const track = findMixTrack(grid, payload.trackId);
   if (!track) {
     throw new Error(`Track ${payload.trackId} does not exist in grid ${payload.gridId}`);
   }
@@ -88,6 +108,37 @@ export function applySetTrack(
     gridId: payload.gridId,
     trackId: payload.trackId,
     patch: payload.patch,
+    version: room.version,
+    by: userId,
+  };
+}
+
+/**
+ * Applies a validated `set-note` intent to the grid's keys track (plan §2.4, §10.2). Returns
+ * null when the step already holds the most notes, leaving the room untouched. Re-sending the
+ * current state still bumps `version` and is broadcast, so every client converges.
+ */
+export function applySetNote(
+  room: LiveRoom,
+  userId: string,
+  payload: SetNotePayload,
+  nowMs: number = Date.now(),
+): NoteChangedPayload | null {
+  const grid = room.grids[payload.gridId];
+  if (!grid) {
+    throw new Error(`Grid ${payload.gridId} does not exist in room ${room._id}`);
+  }
+
+  const result = setNote(grid.keys.notes, { ...payload, by: userId });
+  if (result.kind === "full") return null;
+  if (result.kind === "changed") grid.keys.notes = result.notes;
+  touch(room, nowMs);
+
+  return {
+    gridId: payload.gridId,
+    step: payload.step,
+    pitch: payload.pitch,
+    on: payload.on,
     version: room.version,
     by: userId,
   };

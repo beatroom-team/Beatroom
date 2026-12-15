@@ -1,4 +1,4 @@
-import type { TrackId } from "@beatroom/shared";
+import type { MixTrackId } from "@beatroom/shared";
 
 /**
  * Tunable scoring weights and healthy ranges in one file (plan §7, guide §5.6).
@@ -22,7 +22,8 @@ export const SCORING_CONFIG = {
     clap: { min: 0.1, max: 0.5 },
     bass: { min: 0.1, max: 0.5 },
     synth: { min: 0.1, max: 0.5 },
-  } satisfies Record<TrackId, { min: number; max: number }>,
+    keys: { min: 0.1, max: 0.5 }, // "others" (plan §7)
+  } satisfies Record<MixTrackId, { min: number; max: number }>,
   syncopation: {
     min: 0.2,
     max: 0.5,

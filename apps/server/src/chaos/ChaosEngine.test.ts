@@ -4,6 +4,7 @@ import {
   CHAOS_ROUND_MS,
   ERROR_CODES,
   EVENTS,
+  MIX_TRACK_IDS,
   TRACK_IDS,
   type ChaosEventPayload,
   type ChaosStartedPayload,
@@ -51,11 +52,11 @@ describe("Chaos ownership and event scheduling (#57)", () => {
     vi.useRealTimers();
   });
 
-  it("assigns 1–2 tracks per player across all 6 tracks and rotates ownership cleanly", () => {
+  it("assigns 1–2 tracks per player across all 7 tracks (keys included) and rotates ownership cleanly", () => {
     const ownership = assignTrackOwnership(["u1", "u2", "u3", "u4"]);
     const allAssigned = Object.values(ownership).flat();
 
-    expect(allAssigned.sort()).toEqual([...TRACK_IDS].sort());
+    expect(allAssigned.sort()).toEqual([...MIX_TRACK_IDS].sort());
     for (const tracks of Object.values(ownership)) {
       expect(tracks.length).toBeGreaterThanOrEqual(1);
       expect(tracks.length).toBeLessThanOrEqual(2);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applySetTrack, applyToggleStep } from "./mutations.js";
+import { applySetNote, applySetTrack, applyToggleStep } from "./mutations.js";
 import { RoomManager } from "./RoomManager.js";
 
 describe("room mutations", () => {
@@ -58,5 +58,48 @@ describe("room mutations", () => {
     expect(snare?.muted).toBe(true);
     expect(snare?.effects).toEqual({ filterFreq: 18_000, reverbWet: 0.4, delayWet: 0 });
     expect(room.dirty).toBe(true);
+  });
+});
+
+describe("applySetNote (keys, plan §2.4)", () => {
+  it("adds and removes notes with their author, bumping version", () => {
+    const room = new RoomManager().createRoom("jam");
+    room.dirty = false;
+    const on = applySetNote(room, "u_1", { gridId: "main", step: 2, pitch: 60, on: true }, 1_000);
+    expect(on).toEqual({ gridId: "main", step: 2, pitch: 60, on: true, version: 1, by: "u_1" });
+    expect(room.grids.main?.keys.notes).toEqual([{ step: 2, pitch: 60, by: "u_1" }]);
+    expect(room.dirty).toBe(true);
+
+    const off = applySetNote(room, "u_2", { gridId: "main", step: 2, pitch: 60, on: false }, 2_000);
+    expect(off?.version).toBe(2);
+    expect(room.grids.main?.keys.notes).toEqual([]);
+  });
+
+  it("re-sends an unchanged note with a new version so clients converge", () => {
+    const room = new RoomManager().createRoom("jam");
+    const change = applySetNote(room, "u_1", { gridId: "main", step: 2, pitch: 60, on: false });
+    expect(change).toMatchObject({ on: false, version: 1 });
+    expect(room.grids.main?.keys.notes).toEqual([]);
+  });
+
+  it("returns null for a fourth note on a step and leaves the room untouched", () => {
+    const room = new RoomManager().createRoom("jam");
+    for (const pitch of [60, 64, 67]) {
+      applySetNote(room, "u_1", { gridId: "main", step: 0, pitch, on: true });
+    }
+    room.dirty = false;
+    expect(applySetNote(room, "u_1", { gridId: "main", step: 0, pitch: 71, on: true })).toBeNull();
+    expect(room.version).toBe(3);
+    expect(room.dirty).toBe(false);
+  });
+
+  it("applies set-track to the keys track", () => {
+    const room = new RoomManager().createRoom("jam");
+    applySetTrack(room, "u_1", {
+      gridId: "main",
+      trackId: "keys",
+      patch: { effects: { reverbWet: 0.4 } },
+    });
+    expect(room.grids.main?.keys.effects.reverbWet).toBe(0.4);
   });
 });

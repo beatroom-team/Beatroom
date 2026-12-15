@@ -6,13 +6,16 @@ import {
   CHAOS_EVENT_MIN_MS,
   CHAOS_ROUND_MS,
   EVENTS,
-  TRACK_IDS,
+  KEYS_TRACK_ID,
+  MIX_TRACK_IDS,
+  mirrorNotes,
   type ChaosEventPayload,
   type ChaosEventType,
-  type TrackId,
+  type MixTrackId,
 } from "@beatroom/shared";
 import { logger, type Logger } from "../logger.js";
 import { roomChannel } from "../rooms/channels.js";
+import { findMixTrack } from "../rooms/mutations.js";
 import type { LiveRoom } from "../rooms/types.js";
 import type { BeatroomIO } from "../server.js";
 import { assignTrackOwnership, pickNextChaosEventType, rotateOwnership } from "./ownership.js";
@@ -31,9 +34,10 @@ export type ChaosEventDefinition = {
   };
 };
 
-function pickTrack(rng: () => number): TrackId {
-  const index = Math.min(TRACK_IDS.length - 1, Math.floor(rng() * TRACK_IDS.length));
-  return TRACK_IDS[index]!;
+/** Any mixable track can be hit, keys included (plan §2.4). */
+function pickTrack(rng: () => number): MixTrackId {
+  const index = Math.min(MIX_TRACK_IDS.length - 1, Math.floor(rng() * MIX_TRACK_IDS.length));
+  return MIX_TRACK_IDS[index]!;
 }
 
 /** Default registry of the five plan §2.3 chaos events (extensible per guide §8.3). */
@@ -80,9 +84,11 @@ export const DEFAULT_CHAOS_EVENTS: readonly ChaosEventDefinition[] = [
     type: "mirror",
     apply(room, rng) {
       const trackId = pickTrack(rng);
-      const track = room.grids.main?.tracks.find((t) => t.id === trackId);
-      if (track) {
-        track.pattern.reverse();
+      const grid = room.grids.main;
+      if (grid && trackId === KEYS_TRACK_ID) {
+        grid.keys.notes = mirrorNotes(grid.keys.notes);
+      } else {
+        grid?.tracks.find((t) => t.id === trackId)?.pattern.reverse();
       }
       return { params: { trackId }, endsAt: null };
     },
@@ -92,7 +98,8 @@ export const DEFAULT_CHAOS_EVENTS: readonly ChaosEventDefinition[] = [
     apply(room, rng, nowMs) {
       const trackId = pickTrack(rng);
       const endsAt = nowMs + CHAOS_EFFECT_DURATION_MS;
-      const track = room.grids.main?.tracks.find((t) => t.id === trackId);
+      const grid = room.grids.main;
+      const track = grid ? findMixTrack(grid, trackId) : undefined;
       const previousMuted = track?.muted ?? false;
       if (track) {
         track.muted = true;

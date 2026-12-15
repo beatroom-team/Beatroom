@@ -1,14 +1,14 @@
-import { TRACK_IDS, type ChaosEventType, type TrackId } from "@beatroom/shared";
+import { MIX_TRACK_IDS, type ChaosEventType, type MixTrackId } from "@beatroom/shared";
 
 /**
  * Distributes tracks evenly across players so every track has exactly one owner
- * (with 4 players and 6 tracks, each player owns 1–2 tracks; plan §2.3).
+ * (with 4 players and 7 tracks including keys, each player owns 1–2 tracks; plan §2.3, §2.4).
  */
 export function assignTrackOwnership(
   playerIds: readonly string[],
-  trackIds: readonly TrackId[] = TRACK_IDS,
-): Record<string, TrackId[]> {
-  const ownership: Record<string, TrackId[]> = {};
+  trackIds: readonly MixTrackId[] = MIX_TRACK_IDS,
+): Record<string, MixTrackId[]> {
+  const ownership: Record<string, MixTrackId[]> = {};
   if (playerIds.length === 0) return ownership;
 
   for (const id of playerIds) {
@@ -27,11 +27,13 @@ export function assignTrackOwnership(
 }
 
 /** Rotates track ownership cyclically across players (Track Swap chaos event, plan §2.3). */
-export function rotateOwnership(ownership: Record<string, TrackId[]>): Record<string, TrackId[]> {
+export function rotateOwnership(
+  ownership: Record<string, MixTrackId[]>,
+): Record<string, MixTrackId[]> {
   const ids = Object.keys(ownership);
   if (ids.length <= 1) return { ...ownership };
 
-  const rotated: Record<string, TrackId[]> = {};
+  const rotated: Record<string, MixTrackId[]> = {};
   for (let i = 0; i < ids.length; i += 1) {
     const targetId = ids[i]!;
     const sourceId = ids[(i + ids.length - 1) % ids.length]!;
