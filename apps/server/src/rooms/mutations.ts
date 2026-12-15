@@ -11,6 +11,7 @@ import {
   type ToggleStepPayload,
   type Track,
   type TrackChangedPayload,
+  type WorkFinishedPayload,
 } from "@beatroom/shared";
 import type { LiveRoom } from "./types.js";
 
@@ -142,4 +143,16 @@ export function applySetNote(
     version: room.version,
     by: userId,
   };
+}
+
+/** Names the record and locks the room (plan §2.6). Call after canFinishWork. */
+export function applyFinishWork(
+  room: LiveRoom,
+  userId: string,
+  name: string,
+  nowMs: number = Date.now(),
+): WorkFinishedPayload {
+  room.finished = { name, finishedAt: nowMs, by: userId };
+  touch(room, nowMs);
+  return { ...room.finished, version: room.version };
 }

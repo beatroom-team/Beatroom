@@ -64,6 +64,10 @@ export function buildRoomState(room: LiveRoom, user: LiveUser): RoomStatePayload
     };
   }
 
+  if (room.finished) {
+    snapshot.finished = { ...room.finished };
+  }
+
   if (room.chaos) {
     snapshot.chaos = {
       ownership: { ...room.chaos.ownership },

@@ -133,6 +133,7 @@ export function createSocketClient({
   socket.on(EVENTS.BPM_CHANGED, (event) => actions().receiveBpmChanged(event));
   socket.on(EVENTS.TRANSPORT_STARTED, (event) => actions().receiveTransportStarted(event));
   socket.on(EVENTS.TRANSPORT_STOPPED, () => actions().receiveTransportStopped());
+  socket.on(EVENTS.WORK_FINISHED, (event) => actions().receiveWorkFinished(event));
   socket.on(EVENTS.ERROR, (error) => {
     if (!joining) {
       actions().receiveError(error);
@@ -172,6 +173,9 @@ export function createSocketClient({
         socket.emit(EVENTS.SET_NOTE, { gridId, step, pitch, on });
         return;
       }
+      case "finishWork":
+        socket.emit(EVENTS.FINISH_WORK, { name: intent.name });
+        return;
     }
   });
 

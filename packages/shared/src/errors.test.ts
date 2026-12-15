@@ -12,6 +12,7 @@ describe("ERROR_CODES", () => {
       "ROOM_FULL",
       "ALREADY_VOTED",
       "INTERNAL",
+      "ALREADY_FINISHED",
     ] as const;
 
     for (const code of required) {

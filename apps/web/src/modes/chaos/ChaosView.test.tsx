@@ -1,9 +1,9 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../../components/ui/Toast";
 import { chaosStore } from "../../store/chaosStore";
-import { roomStore } from "../../store/roomStore";
+import { roomStore, type RoomIntent } from "../../store/roomStore";
 import { ChaosView } from "./ChaosView";
 
 const ME = { id: "me", nickname: "Arda", color: "#ff5d73", role: "player" as const };
@@ -121,5 +121,28 @@ describe("ChaosView", () => {
     // The keys strip joins your tracks in the mixer.
     const mixer = screen.getByRole("region", { name: "Your tracks" });
     expect(within(mixer).getByRole("group", { name: "Keys" })).toBeInTheDocument();
+  });
+
+  it("lets players name the record once the round is over (#140)", () => {
+    const sent: RoomIntent[] = [];
+    roomStore.getState().setSender((intent) => sent.push(intent));
+    renderChaos();
+    expect(screen.queryByRole("button", { name: "Name this record" })).not.toBeInTheDocument();
+    tick(61);
+    fireEvent.click(screen.getByRole("button", { name: "Name this record" }));
+    const dialog = screen.getByRole("dialog", { name: "Finish work" });
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Record name" }), {
+      target: { value: "Chaos Theory" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Finish work" }));
+    expect(sent).toContainEqual({ kind: "finishWork", name: "Chaos Theory" });
+
+    act(() =>
+      roomStore
+        .getState()
+        .receiveWorkFinished({ name: "Chaos Theory", finishedAt: 1, by: "me", version: 9 }),
+    );
+    expect(screen.getByRole("heading", { name: "Chaos Theory" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Name this record" })).not.toBeInTheDocument();
   });
 });

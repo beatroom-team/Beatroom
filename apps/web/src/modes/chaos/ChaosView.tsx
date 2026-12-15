@@ -18,6 +18,7 @@ import { serverNow } from "../../store/clockStore";
 import { transportStatus } from "../../store/roomState";
 import {
   selectBpm,
+  selectFinished,
   selectKeys,
   selectTracks,
   selectTransport,
@@ -35,6 +36,7 @@ import {
 import { EventBanner } from "./EventBanner";
 import { beatFileName, beatToJson, downloadText } from "./exportBeat";
 import { useChaosStandIn } from "./useChaosStandIn";
+import { FinishWorkDialog } from "../outcome/FinishWorkDialog";
 import { Outcome } from "../outcome/Outcome";
 import { defaultRecordName } from "../outcome/outcomeRules";
 
@@ -156,7 +158,11 @@ export function ChaosView({
   const { play: onPlay, stop: onStop, setBpm: onBpmChange } = roomStore.getState();
   const ended = chaos?.ended ?? false;
   // Named once per visit; players will name it themselves with Finish work (#140).
-  const [recordName] = useState(() => defaultRecordName(MODE_INFO.chaos.name, new Date(now())));
+  const [defaultName] = useState(() => defaultRecordName(MODE_INFO.chaos.name, new Date(now())));
+  // Players can name the record once the round is over (#140, plan §2.6).
+  const finished = useRoomStore(selectFinished);
+  const [naming, setNaming] = useState(false);
+  const recordName = finished?.name ?? defaultName;
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-6xl flex-col gap-4 p-4 md:p-6">
@@ -178,6 +184,15 @@ export function ChaosView({
         </div>
       </header>
       <ShareDialog open={shareOpen} onClose={() => setShareOpen(false)} roomCode={roomCode} />
+      <FinishWorkDialog
+        open={naming && !finished}
+        suggestion={defaultName}
+        onClose={() => setNaming(false)}
+        onFinish={(name) => {
+          roomStore.getState().finishWork(name);
+          setNaming(false);
+        }}
+      />
 
       {ended ? (
         // The round is over: the outcome screen (#139, plan §2.5) takes over the page.
@@ -192,7 +207,15 @@ export function ChaosView({
           onPlay={onPlay}
           onStop={onStop}
           onExport={() => downloadText(beatFileName(roomCode), beatToJson(roomStore.getState()))}
-        />
+        >
+          {me.role === "player" && !finished && (
+            <div className="flex justify-center">
+              <Button variant="secondary" size="sm" onClick={() => setNaming(true)}>
+                Name this record
+              </Button>
+            </div>
+          )}
+        </Outcome>
       ) : (
         <EventBanner event={chaos?.lastEvent ?? null} now={now} />
       )}

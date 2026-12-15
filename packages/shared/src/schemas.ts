@@ -165,3 +165,24 @@ export type CastVotePayload = z.infer<typeof CastVoteSchema>;
 
 export const RematchSchema = z.object({});
 export type RematchPayload = z.infer<typeof RematchSchema>;
+
+/** Longest record name, after trimming and collapsing spaces (plan §2.6). */
+export const RECORD_NAME_MAX = 60;
+
+export const FinishWorkSchema = z.object({
+  name: z
+    .string()
+    .transform((name) => name.replace(/\s+/g, " ").trim())
+    .pipe(
+      z
+        .string()
+        .min(1, "Name the record")
+        .max(RECORD_NAME_MAX, `At most ${RECORD_NAME_MAX} characters`)
+        // Control characters (U+0000–U+001F and DEL) never belong in a name people read.
+        .refine(
+          (name) => [...name].every((c) => (c.codePointAt(0) ?? 0) > 0x1f && c !== "\u007f"),
+          "No control characters",
+        ),
+    ),
+});
+export type FinishWorkPayload = z.infer<typeof FinishWorkSchema>;

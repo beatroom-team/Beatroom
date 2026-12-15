@@ -32,6 +32,7 @@ Beatroom lets people join the same room from different devices and make beats to
 - One shared 16-step grid, shared BPM and effects.
 - Live cursors and color-coded edits (each step remembers who placed it).
 - Save and export at any time.
+- **Finish work** (#140) ends the session on purpose: a player names the record, the grid and keys lock, and everyone moves to the outcome screen (§2.5) with the beat looping.
 
 ### 2.2 Duel and Team Battle (1v1, 2v2)
 A match has fixed phases driven by a server-side timer:
@@ -62,11 +63,18 @@ Four people on one grid would be pure noise, so chaos is *designed*, not acciden
 
 ### 2.5 Outcome screen (how a session ends, #139)
 Every finished session ends on one outcome screen that shows what the room made.
-- **Reached from:** the end of a Wild Card round, and "See the records" on Face-Off and Tag Team Results (one record per side, with a switch between them). Planned: Open Floor through Finish work (#140).
-- **Shows:** the record name (a default of mode and date until #140 lets players name it), a record (the DJ sleeve generated in #140 replaces the plain disc), who played on it with how many steps and notes each placed, the BPM, and the final grid and keys read-only.
+- **Reached from:** Finish work in Open Floor (§2.6), the end of a Wild Card round, and "See the records" on Face-Off and Tag Team Results (one record per side, with a switch between them).
+- **Shows:** the record name (the name given with Finish work, or a default of mode and date), a record (a generated DJ sleeve, #140, replaces the plain disc), who played on it with how many steps and notes each placed, the BPM, and the final grid and keys read-only.
 - **Playback:** the beat loops through the normal `play` intent. Every player's screen sends `play` when the screen opens; the server keeps the existing `startAt` if the room is already playing (§8), so all devices loop from the same downbeat. Spectators cannot control the transport and just listen. Anyone allowed can stop and restart it. In Face-Off and Tag Team, `canControlTransport` allows play/stop in Build (to the player's side) and in Results (to the whole room); `canChangeBpm` stays Build-only, because a finished record keeps its tempo; and the server stops the transport when a match leaves Results. Until the match store lands (#41) matches have no audio, so their outcome loop is drawn only, like the Reveal.
 - **Actions:** export the beat as JSON (step on/off only, no user ids), start a new room, back home. Face-Off and Tag Team keep their scores, winner and judge comment on Results; the outcome screen links back to them.
 - Nothing on the outcome screen changes the pattern, and nothing about it is scored.
+
+### 2.6 Finish work (#140)
+- **Who and when:** any player (not spectators) in Open Floor at any time, and in Wild Card once no round is running, to name the record the round made. Face-Off and Tag Team end through their match flow instead.
+- **Flow:** the player clicks **Finish work**, types a record name (1–60 characters after trimming and collapsing spaces; the dialog suggests "<Mode> Session · <date>") and confirms. The client sends `finish-work { name }`.
+- **Server:** validates the name with Zod and checks the permission (pure `canFinishWork`), then sets `room.finished = { name, finishedAt, by }` once, bumps `version`, broadcasts `work-finished` to the room and marks the room dirty. A second `finish-work` is refused with `ALREADY_FINISHED`.
+- **After finishing:** the grid, the keys and the BPM are locked: `toggle-step`, `set-note`, `set-track` and `set-bpm` are refused with `ALREADY_FINISHED`. Play and stop still work, for the outcome loop. Everyone, including people who join later (the snapshot carries `finished`), sees the outcome screen.
+- Nothing about finishing changes the pattern: the record is exactly what the players made.
 
 ### 2.4 Keys section (melody, every mode)
 Every grid also has a **keys** track: a piano roll for melodies, shown as a Keys section under the drum grid in the Jam studio, the Build phase, Chaos and (read-only) the Reveal. It is not a separate page.
@@ -587,6 +595,8 @@ type Room = {
   bpm: number;              // 60–180
   grids: Record<GridId, Grid>; // jam, chaos: { main }; duel, team: { A, B }
   version: number;
+  /** Set once by finish-work (§2.6); the room is locked afterwards. */
+  finished?: { name: string; finishedAt: number; by: string };
   createdAt: Date;
   updatedAt: Date;
 };
@@ -714,6 +724,8 @@ type Phase = "lobby" | "themeDraw" | "build" | "reveal" | "voting" | "results";
 | `transport-started` / `transport-stopped` | S → room or side (side during a match's Build; room in Results, §2.5) | `{ startAt, bpm }` / `{}` |
 | `clock-ping` / `clock-pong` | C ↔ S | `{ t0 }` / `{ t0, serverTime }` |
 | `cursor-move` / `cursor-moved` | C → S / S → room or side | `{ x, y, area?, pitch? }` / `{ userId, x, y, area?, pitch? }` |
+| `finish-work` | C → S | `{ name }` (1–60 characters after trimming; §2.6) |
+| `work-finished` | S → room | `{ name, finishedAt, version, by }`; `room-state` also carries `finished` |
 | `error` | S → C | `{ code, message }` |
 
 ### 10.3 Challenge modes

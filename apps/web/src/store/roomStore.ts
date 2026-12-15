@@ -7,6 +7,7 @@ import type {
   RoomStatePayload,
   TransportStartedPayload,
   User,
+  WorkFinishedPayload,
 } from "@beatroom/shared";
 import type { ConnectionStatus } from "../components/presence";
 import { clampBpm, type TrackPatch } from "../components/tracks";
@@ -39,7 +40,8 @@ export type RoomIntent =
   | { kind: "setNote"; gridId: GridId; step: number; pitch: number; on: boolean }
   | { kind: "play" }
   | { kind: "stop" }
-  | { kind: "setBpm"; bpm: number };
+  | { kind: "setBpm"; bpm: number }
+  | { kind: "finishWork"; name: string };
 
 /** Server broadcasts the socket client feeds in (plan §10.2). */
 export interface ServerStepChanged {
@@ -68,6 +70,10 @@ export interface RoomActions {
   setBpm: (bpm: number) => void;
   play: () => void;
   stop: () => void;
+  /** Finish work (plan §2.6): not optimistic, the record locks in on work-finished. */
+  finishWork: (name: string) => void;
+  /** work-finished: names the record and locks the room. */
+  receiveWorkFinished: (event: WorkFinishedPayload) => void;
   /** step-changed from the server: its value wins (guide §6.3). */
   receiveStepChanged: (event: ServerStepChanged) => void;
   /** note-changed from the server: its value wins. */
@@ -192,6 +198,9 @@ export function createRoomStore({
       },
       play: () => send({ kind: "play" }),
       stop: () => send({ kind: "stop" }),
+      finishWork: (name) => send({ kind: "finishWork", name }),
+      receiveWorkFinished: ({ name, finishedAt, by, version }) =>
+        set({ finished: { name, finishedAt, by }, version }),
     };
   });
 }

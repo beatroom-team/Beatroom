@@ -2,6 +2,7 @@ import type { ErrorCode } from "./errors.js";
 import type {
   ChaosEventType,
   Constraint,
+  FinishedRecord,
   Grid,
   GridId,
   MixTrackId,
@@ -20,6 +21,7 @@ import type {
   ChooseSidePayload,
   ClockPingPayload,
   CursorArea,
+  FinishWorkPayload,
   CursorMovePayload,
   JoinRoomPayload,
   PlayPayload,
@@ -58,6 +60,8 @@ export const EVENTS = {
   CLOCK_PONG: "clock-pong",
   CURSOR_MOVE: "cursor-move",
   CURSOR_MOVED: "cursor-moved",
+  FINISH_WORK: "finish-work",
+  WORK_FINISHED: "work-finished",
   ERROR: "error",
 
   // Challenge modes (plan §10.3)
@@ -92,6 +96,8 @@ export type RoomStatePayload = {
   users: User[];
   version: number;
   selfId: string;
+  /** Present once the work is finished (plan §2.6), so late joiners land on the outcome screen. */
+  finished?: FinishedRecord;
   match?: {
     phase: Phase;
     phaseEndsAt: number | null;
@@ -152,6 +158,9 @@ export type ClockPongPayload = {
   t0: number;
   serverTime: number;
 };
+
+/** work-finished (plan §2.6): the record is named and the room is locked. */
+export type WorkFinishedPayload = FinishedRecord & { version: number };
 
 export type CursorMovedPayload = {
   userId: string;
@@ -226,6 +235,7 @@ export interface ClientToServerEvents {
   [EVENTS.STOP]: (payload: StopPayload) => void;
   [EVENTS.CLOCK_PING]: (payload: ClockPingPayload) => void;
   [EVENTS.CURSOR_MOVE]: (payload: CursorMovePayload) => void;
+  [EVENTS.FINISH_WORK]: (payload: FinishWorkPayload) => void;
   [EVENTS.CHOOSE_SIDE]: (payload: ChooseSidePayload) => void;
   [EVENTS.SET_READY]: (payload: SetReadyPayload) => void;
   [EVENTS.CAST_VOTE]: (payload: CastVotePayload) => void;
@@ -245,6 +255,7 @@ export interface ServerToClientEvents {
   [EVENTS.TRANSPORT_STOPPED]: (payload: TransportStoppedPayload) => void;
   [EVENTS.CLOCK_PONG]: (payload: ClockPongPayload) => void;
   [EVENTS.CURSOR_MOVED]: (payload: CursorMovedPayload) => void;
+  [EVENTS.WORK_FINISHED]: (payload: WorkFinishedPayload) => void;
   [EVENTS.ERROR]: (payload: ErrorPayload) => void;
   [EVENTS.MATCH_STARTED]: (payload: MatchStartedPayload) => void;
   [EVENTS.PHASE_CHANGED]: (payload: PhaseChangedPayload) => void;

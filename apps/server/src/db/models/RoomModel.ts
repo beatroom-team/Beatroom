@@ -67,6 +67,18 @@ const RoomSchema = new Schema<Room>(
       B: { type: GridSchema, required: false },
     },
     version: { type: Number, required: true, default: 0 },
+    // Set once by finish-work (plan §2.6).
+    finished: {
+      type: new Schema(
+        {
+          name: { type: String, required: true },
+          finishedAt: { type: Number, required: true },
+          by: { type: String, required: true },
+        },
+        { _id: false },
+      ),
+      required: false,
+    },
     createdAt: { type: Date, required: true },
     updatedAt: { type: Date, required: true },
   },

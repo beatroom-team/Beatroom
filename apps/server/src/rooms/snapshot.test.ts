@@ -53,3 +53,21 @@ describe("buildRoomState", () => {
     expect(Object.keys(buildRoomState(room, addedSpec.user).grids).sort()).toEqual(["A", "B"]);
   });
 });
+
+describe("buildRoomState and Finish work (plan §2.6)", () => {
+  it("carries the finished record, so late joiners land on the outcome screen", () => {
+    const rooms = new RoomManager();
+    const room = rooms.createRoom("jam");
+    const added = rooms.addUser({
+      roomCode: room._id,
+      socketId: "s1",
+      nickname: "Late",
+      color: "#00ffaa",
+      role: "spectator",
+    });
+    if (!added.ok) throw new Error("setup failed");
+    expect(buildRoomState(room, added.user).finished).toBeUndefined();
+    room.finished = { name: "Night Drive", finishedAt: 5_000, by: "u1" };
+    expect(buildRoomState(room, added.user).finished).toEqual(room.finished);
+  });
+});

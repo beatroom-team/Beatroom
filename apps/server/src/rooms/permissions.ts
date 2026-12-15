@@ -16,6 +16,11 @@ export function canEditTrack(
     return ERROR_CODES.NOT_ALLOWED;
   }
 
+  // A finished record is locked (plan §2.6).
+  if (room.finished) {
+    return ERROR_CODES.ALREADY_FINISHED;
+  }
+
   if (room.mode === "jam") {
     return gridId === "main" ? null : ERROR_CODES.NOT_ALLOWED;
   }
@@ -71,8 +76,21 @@ export function canControlTransport(room: LiveRoom, user: LiveUser): ErrorCode |
 export function canChangeBpm(room: LiveRoom, user: LiveUser): ErrorCode | null {
   const denied = canControlTransport(room, user);
   if (denied) return denied;
+  if (room.finished) return ERROR_CODES.ALREADY_FINISHED;
   if ((room.mode === "duel" || room.mode === "team") && room.match?.phase !== "build") {
     return ERROR_CODES.WRONG_PHASE;
   }
+  return null;
+}
+
+/**
+ * finish-work (plan §2.6): players only, once. Open Floor at any time; Wild Card once no
+ * round is running, to name what the round made. Matches end through their own flow.
+ */
+export function canFinishWork(room: LiveRoom, user: LiveUser): ErrorCode | null {
+  if (user.role !== "player") return ERROR_CODES.NOT_ALLOWED;
+  if (room.mode !== "jam" && room.mode !== "chaos") return ERROR_CODES.NOT_ALLOWED;
+  if (room.finished) return ERROR_CODES.ALREADY_FINISHED;
+  if (room.chaos) return ERROR_CODES.WRONG_PHASE;
   return null;
 }

@@ -85,6 +85,7 @@ export type Room = {
   /** jam/chaos: { main }; duel/team: { A, B } (filtered per user in snapshots). */
   grids: Partial<Record<GridId, Grid>>;
   version: number;
+  finished?: FinishedRecord;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -100,6 +101,15 @@ export type User = {
 };
 
 /** Synchronized playback transport state (plan §8, §9.3). */
+/** Set once by finish-work (plan §2.6); the room is locked afterwards. */
+export type FinishedRecord = {
+  name: string;
+  /** Server ms. */
+  finishedAt: number;
+  /** userId of the player who finished it. */
+  by: string;
+};
+
 export type TransportState = {
   playing: boolean;
   /** Server timestamp in ms when playback started or is scheduled to start; null when stopped. */

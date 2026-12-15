@@ -91,7 +91,7 @@ flowchart LR
   - Types: `PascalCase`. Constants: `UPPER_SNAKE_CASE`. Everything else: `camelCase`.
 - **Functions over classes**, except for long-lived stateful services (`RoomManager`, `MatchManager`, `ChaosEngine`, `AudioEngine`).
 - **Pure core, thin shell.** Put game rules in pure functions (`applyToggleStep(room, payload) → result`) and keep I/O (sockets, DB, timers, Tone.js) in thin wrappers. Pure code is what we unit-test.
-- **Errors.** Server handlers never throw to the client. They emit `error` with `{ code, message }` using codes from `shared/src/errors.ts` (`INVALID_PAYLOAD`, `NOT_IN_ROOM`, `WRONG_PHASE`, `NOT_OWNER`, `TRACK_FROZEN`, `ROOM_FULL`, `ALREADY_VOTED`, `STEP_FULL`, ...).
+- **Errors.** Server handlers never throw to the client. They emit `error` with `{ code, message }` using codes from `shared/src/errors.ts` (`INVALID_PAYLOAD`, `NOT_IN_ROOM`, `WRONG_PHASE`, `NOT_OWNER`, `TRACK_FROZEN`, `ROOM_FULL`, `ALREADY_VOTED`, `STEP_FULL`, `ALREADY_FINISHED`, ...).
 - **Logging.** Use one small logger on the server (`logger.info/warn/error`) with the room code in every message. No `console.log` left in committed code.
 - **Comments** explain *why*, not *what*. Link the plan section when code implements a rule from it, e.g. `// Scoring: plan §7, syncopation`.
 
