@@ -1,5 +1,6 @@
 import { EVENTS, PHASE_DURATIONS_MS, type MatchResultsPayload, type Phase } from "@beatroom/shared";
 import { logger, type Logger } from "../logger.js";
+import { applyStop } from "../clock/transport.js";
 import { roomChannel } from "../rooms/channels.js";
 import type { LiveRoom } from "../rooms/types.js";
 import type { BeatroomIO } from "../server.js";
@@ -88,6 +89,11 @@ export class MatchManager {
     if (match.revealTimer) {
       clearTimeout(match.revealTimer);
       match.revealTimer = null;
+    }
+
+    // Leaving Results ends the outcome loop (plan §2.5), so a rematch starts silent.
+    if (match.phase === "results" && next !== "results" && room.transport.playing) {
+      this.io.to(roomChannel(room._id)).emit(EVENTS.TRANSPORT_STOPPED, applyStop(room));
     }
 
     match.phase = next;

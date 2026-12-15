@@ -19,6 +19,8 @@ export interface ResultsProps {
   /** Players can ask for a rematch; spectators only leave. */
   canRematch: boolean;
   onRematch: () => void;
+  /** Opens the outcome screen (#139) with both sides' records; hidden when not given. */
+  onSeeRecords?: () => void;
   /** Marks stand-in numbers so nobody mistakes them for real scores. */
   sample?: boolean;
   /** "And the winner is…" pause before the reveal; skipped under reduced motion. */
@@ -57,6 +59,7 @@ export function Results({
   votes,
   canRematch,
   onRematch,
+  onSeeRecords,
   sample = false,
   suspenseMs = 1500,
   mode = "duel",
@@ -186,6 +189,11 @@ export function Results({
           </div>
 
           <div className="flex flex-col items-center gap-3">
+            {onSeeRecords && (
+              <Button variant="secondary" onClick={onSeeRecords}>
+                See the records
+              </Button>
+            )}
             {canRematch ? (
               <div className="flex gap-3">
                 <Button size="lg" onClick={onRematch}>

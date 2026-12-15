@@ -42,7 +42,7 @@ A match has fixed phases driven by a server-side timer:
 4. **Reveal:** each side's loop is played for everyone, in sync, 2 loops each.
 5. **Voting (30 s):** spectators vote for their favorite. Players cannot vote.
 6. **Results:** algorithmic score + vote score, the breakdown and a short judge comment. Rematch button.
-7. **Outcome (planned; a view, not a server phase):** from Results, anyone can open the outcome screen (§2.5) for either side's record.
+7. **Outcome (a view, not a server phase):** from Results, anyone can open the outcome screen (§2.5) and switch between the two sides' records. While the match is in Results, players can play and stop the loop for the whole room; BPM changes stay Build-only, and the loop stops when the match leaves Results (rematch).
 
 ### 2.3 Chaos (4 players)
 Four people on one grid would be pure noise, so chaos is *designed*, not accidental:
@@ -62,9 +62,9 @@ Four people on one grid would be pure noise, so chaos is *designed*, not acciden
 
 ### 2.5 Outcome screen (how a session ends, #139)
 Every finished session ends on one outcome screen that shows what the room made.
-- **Reached from:** the end of a Wild Card round (built). Planned: "See the records" on Face-Off and Tag Team Results (one record per side), and Open Floor through Finish work (#140).
+- **Reached from:** the end of a Wild Card round, and "See the records" on Face-Off and Tag Team Results (one record per side, with a switch between them). Planned: Open Floor through Finish work (#140).
 - **Shows:** the record name (a default of mode and date until #140 lets players name it), a record (the DJ sleeve generated in #140 replaces the plain disc), who played on it with how many steps and notes each placed, the BPM, and the final grid and keys read-only.
-- **Playback:** the beat loops through the normal `play` intent. Every player's screen sends `play` when the screen opens; the server keeps the existing `startAt` if the room is already playing (§8), so all devices loop from the same downbeat. Spectators cannot control the transport and just listen. Anyone allowed can stop and restart it. Face-Off and Tag Team need one rule change first: `canControlTransport` allows play/stop only in the Build phase today, so it must also allow the results phase before their outcome screen can loop.
+- **Playback:** the beat loops through the normal `play` intent. Every player's screen sends `play` when the screen opens; the server keeps the existing `startAt` if the room is already playing (§8), so all devices loop from the same downbeat. Spectators cannot control the transport and just listen. Anyone allowed can stop and restart it. In Face-Off and Tag Team, `canControlTransport` allows play/stop in Build (to the player's side) and in Results (to the whole room); `canChangeBpm` stays Build-only, because a finished record keeps its tempo; and the server stops the transport when a match leaves Results. Until the match store lands (#41) matches have no audio, so their outcome loop is drawn only, like the Reveal.
 - **Actions:** export the beat as JSON (step on/off only, no user ids), start a new room, back home. Face-Off and Tag Team keep their scores, winner and judge comment on Results; the outcome screen links back to them.
 - Nothing on the outcome screen changes the pattern, and nothing about it is scored.
 
@@ -711,7 +711,7 @@ type Phase = "lobby" | "themeDraw" | "build" | "reveal" | "voting" | "results";
 | `set-track` | C → S | `{ gridId, trackId, patch }` (`trackId` may be `"keys"`) |
 | `track-changed` | S → room or side | `{ gridId, trackId, patch, version, by }` |
 | `play` / `stop` | C → S | `{}` |
-| `transport-started` / `transport-stopped` | S → room or side | `{ startAt, bpm }` / `{}` |
+| `transport-started` / `transport-stopped` | S → room or side (side during a match's Build; room in Results, §2.5) | `{ startAt, bpm }` / `{}` |
 | `clock-ping` / `clock-pong` | C ↔ S | `{ t0 }` / `{ t0, serverTime }` |
 | `cursor-move` / `cursor-moved` | C → S / S → room or side | `{ x, y, area?, pitch? }` / `{ userId, x, y, area?, pitch? }` |
 | `error` | S → C | `{ code, message }` |

@@ -169,4 +169,42 @@ describe("transport handlers integration (#29)", () => {
     a.emit(EVENTS.STOP, {});
     await Promise.all([aStopped, bNoStop]);
   });
+
+  it("plays the outcome loop for the whole room in Results, but keeps the record's tempo", async () => {
+    const room = srv.bundle.rooms.createRoom("duel");
+    const a = await join(room, "Alice");
+    const b = await join(room, "Bob");
+    const spec = await join(room, "Jury", "spectator");
+    for (const [client, side] of [
+      [a, "A"],
+      [b, "B"],
+    ] as const) {
+      const state = waitForEvent(client, EVENTS.ROOM_STATE);
+      client.emit(EVENTS.CHOOSE_SIDE, { side });
+      await state;
+    }
+    room.match!.phase = "results";
+
+    // Alice's play reaches both sides and the spectators: everyone hears the same loop.
+    clock = 300_000;
+    const started = [a, b, spec].map((c) => waitForEvent(c, EVENTS.TRANSPORT_STARTED));
+    a.emit(EVENTS.PLAY, {});
+    const payloads = await Promise.all(started);
+    expect(payloads.map((p) => p.startAt)).toEqual([300_300, 300_300, 300_300]);
+
+    // Bob opening his outcome screen joins the running loop instead of restarting it.
+    clock = 301_000;
+    const again = waitForEvent(b, EVENTS.TRANSPORT_STARTED);
+    b.emit(EVENTS.PLAY, {});
+    expect((await again).startAt).toBe(300_300);
+
+    expect(await errorOf(a, () => a.emit(EVENTS.SET_BPM, { bpm: 140 }))).toBe(
+      ERROR_CODES.WRONG_PHASE,
+    );
+    expect(await errorOf(spec, () => spec.emit(EVENTS.STOP, {}))).toBe(ERROR_CODES.NOT_ALLOWED);
+
+    const stopped = [a, b, spec].map((c) => waitForEvent(c, EVENTS.TRANSPORT_STOPPED));
+    b.emit(EVENTS.STOP, {});
+    await Promise.all(stopped);
+  });
 });
