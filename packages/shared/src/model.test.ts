@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EFFECTS, DEFAULT_VOLUME, STEPS, TRACK_IDS } from "./constants.js";
-import { createEmptyGrid, createEmptyTrack, gridIdsForMode } from "./model.js";
+import {
+  createEmptyGrid,
+  createEmptyKeysTrack,
+  createEmptyTrack,
+  gridIdsForMode,
+} from "./model.js";
 
 describe("createEmptyTrack", () => {
   it("builds a track with default sample path, mix and 16 null steps", () => {
@@ -38,6 +43,29 @@ describe("createEmptyGrid", () => {
 
     expect(second.tracks[0]!.pattern[0]).toBeNull();
     expect(second.tracks[0]!.effects.reverbWet).toBe(0);
+  });
+});
+
+describe("createEmptyKeysTrack", () => {
+  it("is an empty keys track with the default mix, part of every new grid", () => {
+    const grid = createEmptyGrid();
+    expect(grid.keys).toEqual(createEmptyKeysTrack());
+    expect(grid.keys).toMatchObject({
+      id: "keys",
+      notes: [],
+      muted: false,
+      volume: DEFAULT_VOLUME,
+    });
+    expect(grid.keys.effects).toEqual(DEFAULT_EFFECTS);
+  });
+
+  it("returns independent notes and effects on each call", () => {
+    const a = createEmptyKeysTrack();
+    const b = createEmptyKeysTrack();
+    a.notes.push({ step: 0, pitch: 60, by: "u1" });
+    a.effects.reverbWet = 0.5;
+    expect(b.notes).toHaveLength(0);
+    expect(b.effects.reverbWet).toBe(0);
   });
 });
 

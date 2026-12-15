@@ -24,6 +24,7 @@ import type {
   RematchPayload,
   SetBpmPayload,
   SetReadyPayload,
+  SetNotePayload,
   SetTrackPayload,
   StopPayload,
   ToggleStepPayload,
@@ -41,6 +42,8 @@ export const EVENTS = {
   USER_LEFT: "user-left",
   TOGGLE_STEP: "toggle-step",
   STEP_CHANGED: "step-changed",
+  SET_NOTE: "set-note",
+  NOTE_CHANGED: "note-changed",
   SET_BPM: "set-bpm",
   BPM_CHANGED: "bpm-changed",
   SET_TRACK: "set-track",
@@ -109,6 +112,15 @@ export type StepChangedPayload = {
   trackId: TrackId;
   step: number;
   value: boolean;
+  version: number;
+  by: string;
+};
+
+export type NoteChangedPayload = {
+  gridId: GridId;
+  step: number;
+  pitch: number;
+  on: boolean;
   version: number;
   by: string;
 };
@@ -203,6 +215,7 @@ export type ChaosEndedPayload = {
 export interface ClientToServerEvents {
   [EVENTS.JOIN_ROOM]: (payload: JoinRoomPayload) => void;
   [EVENTS.TOGGLE_STEP]: (payload: ToggleStepPayload) => void;
+  [EVENTS.SET_NOTE]: (payload: SetNotePayload) => void;
   [EVENTS.SET_BPM]: (payload: SetBpmPayload) => void;
   [EVENTS.SET_TRACK]: (payload: SetTrackPayload) => void;
   [EVENTS.PLAY]: (payload: PlayPayload) => void;
@@ -221,6 +234,7 @@ export interface ServerToClientEvents {
   [EVENTS.USER_JOINED]: (payload: UserPresencePayload) => void;
   [EVENTS.USER_LEFT]: (payload: UserPresencePayload) => void;
   [EVENTS.STEP_CHANGED]: (payload: StepChangedPayload) => void;
+  [EVENTS.NOTE_CHANGED]: (payload: NoteChangedPayload) => void;
   [EVENTS.BPM_CHANGED]: (payload: BpmChangedPayload) => void;
   [EVENTS.TRACK_CHANGED]: (payload: TrackChangedPayload) => void;
   [EVENTS.TRANSPORT_STARTED]: (payload: TransportStartedPayload) => void;

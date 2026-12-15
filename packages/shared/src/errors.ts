@@ -13,6 +13,8 @@ export const ERROR_CODES = {
   ROOM_NOT_FOUND: "ROOM_NOT_FOUND",
   NOT_ALLOWED: "NOT_ALLOWED",
   SIDE_FULL: "SIDE_FULL",
+  /** A keys step already holds KEYS_MAX_NOTES_PER_STEP notes (plan §2.4). */
+  STEP_FULL: "STEP_FULL",
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

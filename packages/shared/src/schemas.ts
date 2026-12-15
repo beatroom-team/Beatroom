@@ -5,6 +5,7 @@ import {
   FILTER_MAX_HZ,
   FILTER_MIN_HZ,
   GRID_IDS,
+  KEYS_SCALE,
   MODES,
   ROLES,
   ROOM_CODE_LENGTH,
@@ -61,6 +62,24 @@ export const ToggleStepSchema = z.object({
   value: z.boolean(),
 });
 export type ToggleStepPayload = z.infer<typeof ToggleStepSchema>;
+
+export const SetNoteSchema = z.object({
+  gridId: GridIdSchema,
+  step: z
+    .number()
+    .int()
+    .min(0)
+    .max(STEPS - 1),
+  pitch: z
+    .number()
+    .int()
+    .refine(
+      (pitch) => (KEYS_SCALE as readonly number[]).includes(pitch),
+      "Pitch must be a C major note from C3 to B4",
+    ),
+  on: z.boolean(),
+});
+export type SetNotePayload = z.infer<typeof SetNoteSchema>;
 
 export const SetBpmSchema = z.object({
   bpm: z.number().int().min(BPM_MIN).max(BPM_MAX),

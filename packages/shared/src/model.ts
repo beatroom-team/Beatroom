@@ -1,8 +1,10 @@
 import {
   DEFAULT_EFFECTS,
   DEFAULT_VOLUME,
+  KEYS_TRACK_ID,
   STEPS,
   TRACK_IDS,
+  type MIX_TRACK_IDS,
   type GRID_IDS,
   type MODES,
   type PHASES,
@@ -16,6 +18,8 @@ export type GridId = (typeof GRID_IDS)[number];
 export type Side = (typeof SIDES)[number];
 export type Role = (typeof ROLES)[number];
 export type TrackId = (typeof TRACK_IDS)[number];
+/** A drum track or the keys track: anything that can be mixed, owned or frozen. */
+export type MixTrackId = (typeof MIX_TRACK_IDS)[number];
 export type Phase = (typeof PHASES)[number];
 
 export type TrackEffects = {
@@ -44,8 +48,31 @@ export type TrackPatch = {
   effects?: Partial<TrackEffects>;
 };
 
+/** One note in the keys piano roll (plan §9.1). */
+export type Note = {
+  /** 0–15. */
+  step: number;
+  /** MIDI note number on KEYS_SCALE. */
+  pitch: number;
+  /** userId who placed the note. */
+  by: string;
+};
+
+/** The melody track: sparse notes plus the same mix as a drum track (plan §2.4, §9.1). */
+export type KeysTrack = {
+  id: typeof KEYS_TRACK_ID;
+  /** At most KEYS_MAX_NOTES_PER_STEP per step, no duplicate (step, pitch). */
+  notes: Note[];
+  volume: number;
+  muted: boolean;
+  effects: TrackEffects;
+};
+
 export type Grid = {
+  /** The six drum and sample tracks. */
   tracks: Track[];
+  /** The melody (plan §2.4). */
+  keys: KeysTrack;
 };
 
 /** Persisted room document (MongoDB `rooms`, plan §9.1). */
@@ -145,9 +172,21 @@ export function createEmptyTrack(id: TrackId): Track {
   };
 }
 
+/** Creates an empty keys track with default mix/effects and no notes (plan §9.1). */
+export function createEmptyKeysTrack(): KeysTrack {
+  return {
+    id: KEYS_TRACK_ID,
+    notes: [],
+    volume: DEFAULT_VOLUME,
+    muted: false,
+    effects: { ...DEFAULT_EFFECTS },
+  };
+}
+
 /** Creates a fresh empty grid containing all built-in tracks with independent arrays. */
 export function createEmptyGrid(): Grid {
   return {
     tracks: TRACK_IDS.map(createEmptyTrack),
+    keys: createEmptyKeysTrack(),
   };
 }

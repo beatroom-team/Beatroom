@@ -11,6 +11,7 @@ import {
   RematchSchema,
   RoomCodeParamSchema,
   SetBpmSchema,
+  SetNoteSchema,
   SetReadySchema,
   SetTrackSchema,
   StopSchema,
@@ -200,5 +201,28 @@ describe("Transport, clock, cursor and challenge schemas", () => {
 
     expect(CastVoteSchema.safeParse({ side: "A" }).success).toBe(true);
     expect(CastVoteSchema.safeParse({ side: "C" }).success).toBe(false);
+  });
+});
+
+describe("SetNoteSchema", () => {
+  const valid = { gridId: "main", step: 3, pitch: 60, on: true };
+
+  it("accepts a scale note on a step", () => {
+    expect(SetNoteSchema.safeParse(valid).success).toBe(true);
+    expect(
+      SetNoteSchema.safeParse({ ...valid, gridId: "B", step: 15, pitch: 71, on: false }).success,
+    ).toBe(true);
+  });
+
+  it("rejects pitches off the scale or out of range", () => {
+    for (const pitch of [61, 47, 72, 60.5]) {
+      expect(SetNoteSchema.safeParse({ ...valid, pitch }).success).toBe(false);
+    }
+  });
+
+  it("rejects steps out of range and missing fields", () => {
+    expect(SetNoteSchema.safeParse({ ...valid, step: 16 }).success).toBe(false);
+    expect(SetNoteSchema.safeParse({ ...valid, step: -1 }).success).toBe(false);
+    expect(SetNoteSchema.safeParse({ gridId: "main", step: 1, pitch: 60 }).success).toBe(false);
   });
 });
