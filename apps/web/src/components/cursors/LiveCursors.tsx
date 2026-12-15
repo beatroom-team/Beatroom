@@ -1,3 +1,4 @@
+import { pitchName, type CursorArea } from "@beatroom/shared";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { CursorChannel, CursorMessage } from "./cursorChannel";
 import {
@@ -18,6 +19,10 @@ export interface LiveCursorsProps {
   /** Spectators watch cursors but don't send their own. */
   readOnly?: boolean;
   now?: () => number;
+  /** Which box this is: cursors from another area of the same channel are not shown here. */
+  area?: CursorArea;
+  /** Over the keys: the pitch row under the pointer, sent so others see "Emir · E4". */
+  pitchAt?: (target: EventTarget | null) => number | undefined;
   children: ReactNode;
 }
 
@@ -35,6 +40,8 @@ export function LiveCursors({
   me,
   readOnly = false,
   now = Date.now,
+  area = "grid",
+  pitchAt,
   children,
 }: LiveCursorsProps) {
   const boxRef = useRef<HTMLDivElement>(null);
@@ -48,10 +55,19 @@ export function LiveCursors({
     if (!channel) return;
     return channel.subscribe((m) => {
       if (m.userId === me.id) return;
+      // One channel carries every area; a cursor shows only over the box it is in.
+      if ((m.area ?? "grid") !== area) {
+        setRemotes((prev) => {
+          if (!(m.userId in prev)) return prev;
+          const { [m.userId]: _gone, ...rest } = prev;
+          return rest;
+        });
+        return;
+      }
       targets.current[m.userId] = { x: m.x, y: m.y };
       setRemotes((prev) => ({ ...prev, [m.userId]: { ...m, at: now() } }));
     });
-  }, [channel, me.id, now]);
+  }, [channel, me.id, now, area]);
 
   // Drop cursors that went quiet.
   useEffect(() => {
@@ -69,19 +85,29 @@ export function LiveCursors({
   useEffect(() => {
     const box = boxRef.current;
     if (!channel || readOnly || !box) return;
-    const throttle = createThrottle<CursorPoint>(
-      (p) => channel.send({ userId: me.id, nickname: me.nickname, color: me.color, ...p }),
+    const throttle = createThrottle<CursorPoint & { pitch?: number }>(
+      (p) =>
+        channel.send({
+          userId: me.id,
+          nickname: me.nickname,
+          color: me.color,
+          ...(area === "grid" ? {} : { area }),
+          ...p,
+        }),
       CURSOR_SEND_MS,
       now,
     );
-    const onMove = (e: PointerEvent) =>
-      throttle.push(normalizePoint(e.clientX, e.clientY, box.getBoundingClientRect()));
+    const onMove = (e: PointerEvent) => {
+      const point = normalizePoint(e.clientX, e.clientY, box.getBoundingClientRect());
+      const pitch = pitchAt?.(e.target);
+      throttle.push(pitch === undefined ? point : { ...point, pitch });
+    };
     box.addEventListener("pointermove", onMove);
     return () => {
       box.removeEventListener("pointermove", onMove);
       throttle.cancel();
     };
-  }, [channel, readOnly, me.id, me.nickname, me.color, now]);
+  }, [channel, readOnly, me.id, me.nickname, me.color, now, area, pitchAt]);
 
   // Glide shown positions toward targets.
   const active = Object.keys(remotes).length > 0;
@@ -129,7 +155,7 @@ export function LiveCursors({
                 className="mt-3 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap text-surface-950"
                 style={{ background: r.color }}
               >
-                {r.nickname}
+                {r.pitch === undefined ? r.nickname : `${r.nickname} · ${pitchName(r.pitch)}`}
               </span>
             </div>
           );

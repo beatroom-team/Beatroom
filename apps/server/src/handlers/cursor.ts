@@ -42,10 +42,13 @@ export function registerCursorHandlers(
         const channel = cursorChannelFor(room, user);
         if (!channel) return;
 
+        // Rebuilt from the parsed payload: unknown fields never reach other clients.
         socket.to(channel).emit(EVENTS.CURSOR_MOVED, {
           userId: user.id,
           x: payload.x,
           y: payload.y,
+          ...(payload.area ? { area: payload.area } : {}),
+          ...(payload.pitch !== undefined ? { pitch: payload.pitch } : {}),
         });
       },
       log,

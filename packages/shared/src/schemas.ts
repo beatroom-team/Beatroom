@@ -130,9 +130,20 @@ export const ClockPingSchema = z.object({
 });
 export type ClockPingPayload = z.infer<typeof ClockPingSchema>;
 
+export const CURSOR_AREAS = ["grid", "keys"] as const;
+export type CursorArea = (typeof CURSOR_AREAS)[number];
+
 export const CursorMoveSchema = z.object({
   x: z.number().min(0).max(1),
   y: z.number().min(0).max(1),
+  /** Which box x and y are fractions of; missing means the drum grid (plan §2.4). */
+  area: z.enum(CURSOR_AREAS).optional(),
+  /** The hovered piano roll row, only over the keys. */
+  pitch: z
+    .number()
+    .int()
+    .refine((p) => (KEYS_SCALE as readonly number[]).includes(p), "Not a keys scale pitch")
+    .optional(),
 });
 export type CursorMovePayload = z.infer<typeof CursorMoveSchema>;
 

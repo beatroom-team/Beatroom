@@ -4,6 +4,7 @@
  * Until then, a BroadcastChannel stand-in links tabs of the same browser, so two tabs in
  * one room really do see each other's cursors. TODO(#24): socket-backed channel.
  */
+import { CURSOR_AREAS, isScalePitch, type CursorArea } from "@beatroom/shared";
 import type { CursorPoint } from "./cursorMath";
 
 /** cursor-moved, plus who it is so a stand-in peer can be labelled without room state. */
@@ -11,6 +12,10 @@ export interface CursorMessage extends CursorPoint {
   userId: string;
   nickname: string;
   color: string;
+  /** Which box the position is in; missing means the drum grid (plan §2.4). */
+  area?: CursorArea;
+  /** The hovered piano roll row, over the keys only. */
+  pitch?: number;
 }
 
 export interface CursorChannel {
@@ -27,7 +32,9 @@ function isCursorMessage(data: unknown): data is CursorMessage {
     typeof m.nickname === "string" &&
     typeof m.color === "string" &&
     typeof m.x === "number" &&
-    typeof m.y === "number"
+    typeof m.y === "number" &&
+    (m.area === undefined || (CURSOR_AREAS as readonly unknown[]).includes(m.area)) &&
+    (m.pitch === undefined || (typeof m.pitch === "number" && isScalePitch(m.pitch)))
   );
 }
 

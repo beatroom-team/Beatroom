@@ -227,6 +227,7 @@ export function ChaosView({
           muted={keys?.muted ?? false}
           accent={keysOwner?.color}
           status={keysStatus}
+          cursors={{ channel: cursorChannel, me, readOnly: ended }}
           className="lg:col-start-1"
         />
 

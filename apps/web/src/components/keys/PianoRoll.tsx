@@ -60,7 +60,11 @@ const RollRow = memo(function RollRow({
   const name = rowName(pitch);
   const octave = isOctaveStart(pitch);
   return (
-    <div role="row" className={cx("flex w-max items-center gap-1", octave && "mb-1")}>
+    <div
+      role="row"
+      data-pitch={pitch}
+      className={cx("flex w-max items-center gap-1", octave && "mb-1")}
+    >
       <div
         role="rowheader"
         className={cx(

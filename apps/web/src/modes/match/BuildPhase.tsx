@@ -142,6 +142,7 @@ export function BuildPhase({
                 onPreview={onPreviewNote}
                 readOnly={locked}
                 muted={keysMuted}
+                {...(me ? { cursors: { channel: cursorChannel, me, readOnly: locked } } : {})}
               />
             )}
           </div>

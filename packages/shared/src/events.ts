@@ -19,6 +19,7 @@ import type {
   CastVotePayload,
   ChooseSidePayload,
   ClockPingPayload,
+  CursorArea,
   CursorMovePayload,
   JoinRoomPayload,
   PlayPayload,
@@ -156,6 +157,8 @@ export type CursorMovedPayload = {
   userId: string;
   x: number;
   y: number;
+  area?: CursorArea;
+  pitch?: number;
 };
 
 export type ErrorPayload = {

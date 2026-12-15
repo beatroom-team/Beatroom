@@ -63,6 +63,7 @@ Every grid also has a **keys** track: a piano roll for melodies, shown as a Keys
 - **Notes:** 16 steps like the drums, two octaves locked to C major (C3–B4, 14 rows: MIDI 48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71), so random clicks still sound musical. Up to 3 notes per step (simple chords). Each note remembers who placed it, like a drum step.
 - **Sound:** a soft synth piano voice (`Tone.PolySynth`), no samples. It goes through the same volume, mute, filter, reverb and delay chain as the drum tracks.
 - **Mix:** `keys` is a track for `set-track` (volume, mute, effects), so it shows up in the track controls.
+- **Cursors:** live cursors also show over the piano roll. A cursor names its `area` (`grid` or `keys`, default `grid`) and, over the roll, the hovered `pitch` (a scale pitch), so others see e.g. “Emir · E4”. Positions are fractions of that area's box.
 - **Duel / Team:** keys notes are part of the side's private grid: hidden from the other side until Reveal, played in the Reveal, scored with the rest of the grid (§7).
 - **Chaos:** `keys` is one of the owned tracks (7 tracks over 4 players, so 1–2 each). Freeze and Mute Roulette can pick it, Track Swap rotates it, and Mirror on keys reverses the melody (a note on step `s` moves to `15 - s`).
 
@@ -701,7 +702,7 @@ type Phase = "lobby" | "themeDraw" | "build" | "reveal" | "voting" | "results";
 | `play` / `stop` | C → S | `{}` |
 | `transport-started` / `transport-stopped` | S → room or side | `{ startAt, bpm }` / `{}` |
 | `clock-ping` / `clock-pong` | C ↔ S | `{ t0 }` / `{ t0, serverTime }` |
-| `cursor-move` / `cursor-moved` | C → S / S → room or side | `{ x, y }` / `{ userId, x, y }` |
+| `cursor-move` / `cursor-moved` | C → S / S → room or side | `{ x, y, area?, pitch? }` / `{ userId, x, y, area?, pitch? }` |
 | `error` | S → C | `{ code, message }` |
 
 ### 10.3 Challenge modes

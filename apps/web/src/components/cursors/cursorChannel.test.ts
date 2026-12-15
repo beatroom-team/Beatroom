@@ -45,4 +45,17 @@ describe("createLocalCursorChannel", () => {
     off();
     expect(fake.listeners.size).toBe(0);
   });
+
+  it("accepts a keys area with a scale pitch and drops bad areas or pitches", () => {
+    const fake = fakeBroadcast();
+    const channel = createLocalCursorChannel("room:k7x2mq", fake.open)!;
+    const seen = vi.fn();
+    channel.subscribe(seen);
+    fake.deliver({ ...move, area: "keys", pitch: 64 });
+    fake.deliver({ ...move, area: "mixer" });
+    fake.deliver({ ...move, area: "keys", pitch: 61 });
+    fake.deliver({ ...move, pitch: "E4" });
+    expect(seen).toHaveBeenCalledTimes(1);
+    expect(seen).toHaveBeenCalledWith({ ...move, area: "keys", pitch: 64 });
+  });
 });
