@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Outcome } from "../modes/outcome/Outcome";
 import type { Note } from "@beatroom/shared";
 import { Grid, type GridTrack } from "../components/grid";
 import { PianoRoll } from "../components/keys";
@@ -154,6 +155,40 @@ function PianoRollDemo({ bpm, running }: { bpm: number; running: boolean }) {
         C major, C3–B4, up to three notes per step. Silent here: no audio on this page.
       </p>
     </div>
+  );
+}
+
+/** The outcome screen (#139) with the demo beat: local play state, no audio. */
+function OutcomeDemo({ bpm }: { bpm: number }) {
+  const [playing, setPlaying] = useState(false);
+  const playheadStep = useVisualPlayhead(playing, bpm);
+  const [tracks] = useState(demoTracks);
+  return (
+    <Outcome
+      modeName="Wild Card"
+      record={{
+        name: "Night Drive Edit",
+        bpm,
+        tracks,
+        notes: [
+          { step: 0, pitch: 60, by: "arda" },
+          { step: 6, pitch: 67, by: "emir" },
+          { step: 10, pitch: 69, by: "emir" },
+        ],
+      }}
+      people={[
+        { id: "arda", nickname: "Arda", color: demoColorFor("arda") },
+        { id: "emir", nickname: "Emir", color: demoColorFor("emir") },
+      ]}
+      colorFor={demoColorFor}
+      playheadStep={playheadStep}
+      playing={playing}
+      canControl
+      onPlay={() => setPlaying(true)}
+      onStop={() => setPlaying(false)}
+      onExport={() => {}}
+      onBack={() => {}}
+    />
   );
 }
 
@@ -369,6 +404,10 @@ function Gallery() {
 
       <Section title="Piano roll">
         <PianoRollDemo bpm={bpm} running={transport === "playing"} />
+      </Section>
+
+      <Section title="Outcome">
+        <OutcomeDemo bpm={bpm} />
       </Section>
 
       <Section title="Track controls">

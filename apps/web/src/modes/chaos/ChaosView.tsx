@@ -35,6 +35,8 @@ import {
 import { EventBanner } from "./EventBanner";
 import { beatFileName, beatToJson, downloadText } from "./exportBeat";
 import { useChaosStandIn } from "./useChaosStandIn";
+import { Outcome } from "../outcome/Outcome";
+import { defaultRecordName } from "../outcome/outcomeRules";
 
 export interface ChaosViewProps {
   roomCode: string;
@@ -153,6 +155,8 @@ export function ChaosView({
   );
   const { play: onPlay, stop: onStop, setBpm: onBpmChange } = roomStore.getState();
   const ended = chaos?.ended ?? false;
+  // Named once per visit; players will name it themselves with Finish work (#140).
+  const [recordName] = useState(() => defaultRecordName(MODE_INFO.chaos.name, new Date(now())));
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-6xl flex-col gap-4 p-4 md:p-6">
@@ -176,75 +180,84 @@ export function ChaosView({
       <ShareDialog open={shareOpen} onClose={() => setShareOpen(false)} roomCode={roomCode} />
 
       {ended ? (
-        <RoundOver
+        // The round is over: the outcome screen (#139, plan §2.5) takes over the page.
+        <Outcome
+          modeName={MODE_INFO.chaos.name}
+          record={{ name: recordName, bpm, tracks, notes: keys?.notes ?? [] }}
+          people={people}
+          colorFor={colorFor}
+          playheadStep={playheadStep}
+          playing={status !== "stopped"}
+          canControl={me.role === "player"}
           onPlay={onPlay}
           onStop={onStop}
-          playing={status !== "stopped"}
           onExport={() => downloadText(beatFileName(roomCode), beatToJson(roomStore.getState()))}
         />
       ) : (
         <EventBanner event={chaos?.lastEvent ?? null} now={now} />
       )}
 
-      <TransportBar
-        status={status}
-        bpm={bpm}
-        onPlay={onPlay}
-        onStop={onStop}
-        onBpmChange={onBpmChange}
-        readOnly={ended}
-      />
+      {!ended && (
+        <>
+          <TransportBar
+            status={status}
+            bpm={bpm}
+            onPlay={onPlay}
+            onStop={onStop}
+            onBpmChange={onBpmChange}
+          />
 
-      <main className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
-        <section
-          aria-labelledby="chaos-grid-title"
-          className="flex min-w-0 flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel"
-        >
-          <h2 id="chaos-grid-title" className="text-sm font-semibold text-ink-muted">
-            {ended ? "Final beat" : "Shared grid · you can edit only your tracks"}
-          </h2>
-          <div className="overflow-x-auto">
-            <LiveCursors channel={cursorChannel} me={me} readOnly={ended}>
-              <Grid
-                label={`${MODE_INFO.chaos.name} grid`}
-                tracks={decorated}
-                colorFor={colorFor}
-                playheadStep={playheadStep}
-                onToggle={onToggle}
-                readOnly={ended}
-              />
-            </LiveCursors>
-          </div>
-        </section>
+          <main className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
+            <section
+              aria-labelledby="chaos-grid-title"
+              className="flex min-w-0 flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel"
+            >
+              <h2 id="chaos-grid-title" className="text-sm font-semibold text-ink-muted">
+                Shared grid · you can edit only your tracks
+              </h2>
+              <div className="overflow-x-auto">
+                <LiveCursors channel={cursorChannel} me={me}>
+                  <Grid
+                    label={`${MODE_INFO.chaos.name} grid`}
+                    tracks={decorated}
+                    colorFor={colorFor}
+                    playheadStep={playheadStep}
+                    onToggle={onToggle}
+                  />
+                </LiveCursors>
+              </div>
+            </section>
 
-        <KeysSection
-          label={`${MODE_INFO.chaos.name} keys`}
-          notes={keys?.notes ?? []}
-          colorFor={colorFor}
-          playheadStep={playheadStep}
-          onToggle={onToggleNote}
-          onPreview={onPreviewNote}
-          readOnly={ended || keysLocked}
-          muted={keys?.muted ?? false}
-          accent={keysOwner?.color}
-          status={keysStatus}
-          cursors={{ channel: cursorChannel, me, readOnly: ended }}
-          className="lg:col-start-1"
-        />
+            <KeysSection
+              label={`${MODE_INFO.chaos.name} keys`}
+              notes={keys?.notes ?? []}
+              colorFor={colorFor}
+              playheadStep={playheadStep}
+              onToggle={onToggleNote}
+              onPreview={onPreviewNote}
+              readOnly={keysLocked}
+              muted={keys?.muted ?? false}
+              accent={keysOwner?.color}
+              status={keysStatus}
+              cursors={{ channel: cursorChannel, me }}
+              className="lg:col-start-1"
+            />
 
-        {chaos && <Ownership chaos={chaos} people={people} meId={me.id} time={time} />}
-      </main>
+            {chaos && <Ownership chaos={chaos} people={people} meId={me.id} time={time} />}
+          </main>
 
-      {!ended && mine.length > 0 && (
-        <section
-          aria-labelledby="chaos-mixer-title"
-          className="flex flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel"
-        >
-          <h2 id="chaos-mixer-title" className="text-sm font-semibold text-ink-muted">
-            Your tracks
-          </h2>
-          <TrackControlsPanel tracks={mine} onChange={onTrackChange} />
-        </section>
+          {mine.length > 0 && (
+            <section
+              aria-labelledby="chaos-mixer-title"
+              className="flex flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel"
+            >
+              <h2 id="chaos-mixer-title" className="text-sm font-semibold text-ink-muted">
+                Your tracks
+              </h2>
+              <TrackControlsPanel tracks={mine} onChange={onTrackChange} />
+            </section>
+          )}
+        </>
       )}
     </div>
   );
@@ -298,39 +311,5 @@ function Ownership({
         </ul>
       )}
     </aside>
-  );
-}
-
-function RoundOver({
-  playing,
-  onPlay,
-  onStop,
-  onExport,
-}: {
-  playing: boolean;
-  onPlay: () => void;
-  onStop: () => void;
-  onExport: () => void;
-}) {
-  return (
-    <section
-      aria-labelledby="chaos-over-title"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-accent/50 bg-accent/10 p-4"
-    >
-      <div>
-        <h2 id="chaos-over-title" className="font-display text-2xl font-semibold">
-          Round over
-        </h2>
-        <p className="text-ink-muted">You survived the chaos. Here is what you made together.</p>
-      </div>
-      <div className="flex gap-2">
-        <Button onClick={playing ? onStop : onPlay}>
-          {playing ? "Stop" : "Play the final beat"}
-        </Button>
-        <Button variant="secondary" onClick={onExport}>
-          Export beat
-        </Button>
-      </div>
-    </section>
   );
 }
