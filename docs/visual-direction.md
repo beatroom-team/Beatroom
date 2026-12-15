@@ -2,9 +2,9 @@
 
 Beatroom's look and feel (#8). The values live in [`apps/web/src/index.css`](../apps/web/src/index.css) (`@theme`) and [`apps/web/src/components/ui/tokens.ts`](../apps/web/src/components/ui/tokens.ts). Change them there, not in components. There is no Figma; this page and the running app are the design reference.
 
-## 1. The idea: a sampler in a dark room
+## 1. The idea: studio hardware in a warm, dark room
 
-Beatroom should feel like a piece of studio hardware at night: a matte black box, small labels, and pads that **light up** when they're on. Neon is the light coming _from_ the music, not paint on the walls.
+Beatroom should feel like a piece of warm studio hardware at night: a cream top plate in a walnut case, small printed labels, and pads that **light up** when they're on. The landing page's 3D groovebox ([`landing/groovebox.ts`](../apps/web/src/landing/groovebox.ts)) is the reference object, and the app uses the same palette. Light comes _from_ the music, not paint on the walls.
 
 That gives one rule that decides most questions:
 
@@ -19,7 +19,7 @@ These are the habits that make an interface look generated. Don't add them:
 - Glow or drop shadows on containers. Panels are separated by a 1 px hairline.
 - Emoji as icons, sparkles, "✨ AI" flourishes. Monochrome text glyphs are fine where a symbol helps (♩ ❄).
 - Everything rounded and pill-shaped. Hardware has small radii.
-- Several neon colors on one element. One element, one light.
+- Several lit colors on one element. One element, one light.
 - Bouncy, springy motion everywhere. Things snap, like buttons on a machine.
 - Filler copy ("Unleash your creativity"). Say what the thing does.
 
@@ -43,43 +43,45 @@ Near-black and neutral, with a hint of cool. Higher numbers are darker.
 
 | Token         | Value                     | Use                                 |
 | ------------- | ------------------------- | ----------------------------------- |
-| `surface-950` | `#08090a`                 | Page background; text on neon fills |
-| `surface-900` | `#0f1013`                 | Panels                              |
-| `surface-800` | `#17181c`                 | Off steps, inputs, rows             |
-| `surface-700` | `#212328`                 | Beat-start steps, secondary buttons |
-| `surface-600` | `#2c2f35`                 | Hover                               |
+| `surface-950` | `#0b0b0c`                 | Page background; text on light fills |
+| `surface-900` | `#151517`                 | Panels                              |
+| `surface-800` | `#0d0e10`                 | Off steps, inputs, rows             |
+| `surface-700` | `#1f1e1c`                 | Beat-start steps, secondary buttons |
+| `surface-600` | `#2b2a27`                 | Hover                               |
 | `line`        | `rgb(255 255 255 / 0.07)` | Hairline borders (`shadow-panel`)   |
-| `ink`         | `#ececef`                 | Text                                |
-| `ink-muted`   | `#a4a7af`                 | Secondary text, labels              |
-| `ink-subtle`  | `#8b8e97`                 | Hints, empty states                 |
+| `ink`         | `#efe8da`                 | Text                                |
+| `ink-muted`   | `#c8c1b4`                 | Secondary text, labels              |
+| `ink-subtle`  | `#a69f92`                 | Hints, empty states                 |
 
-### Neon
+### Accent, studio palette and players
 
-| Token      | Value                   | Use                                                                                        |
-| ---------- | ----------------------- | ------------------------------------------------------------------------------------------ |
-| `accent`   | `#c6ff3a` acid lime     | The one brand light: primary buttons (with dark text), focus ring, playhead, Side / Team A |
-| `player-1` | `#ff3d8b` hot pink      | Seat 1                                                                                     |
-| `player-2` | `#22e1ff` electric cyan | Seat 2, Side / Team B                                                                      |
-| `player-3` | `#ff9e2c` orange        | Seat 3                                                                                     |
-| `player-4` | `#b57bff` violet        | Seat 4                                                                                     |
+| Token           | Value                | Use                                                                                     |
+| --------------- | -------------------- | --------------------------------------------------------------------------------------- |
+| `accent`        | `#efe8da` cream      | Primary buttons (with dark text), focus ring, playhead, Side / Team A                   |
+| `accent-strong` | `#c9a36b` brass      | Emphasis text, section labels on the landing page, active indicators                    |
+| `brass`, `terra`, `sage`, `cream`, `walnut` | `#c9a36b`, `#c8674a`, `#8fb3a0`, `#e9dfc9`, `#5b3a24` | The groovebox and decorative pads; the drum tracks light in terra, sage, brass and cream |
+| `player-1`      | `#e0805f` terracotta | Seat 1                                                                                  |
+| `player-2`      | `#7fb7a4` sage       | Seat 2, Side / Team B                                                                   |
+| `player-3`      | `#e9b872` brass      | Seat 3                                                                                  |
+| `player-4`      | `#a99bd1` lilac      | Seat 4                                                                                  |
 
-The player colors are far apart in hue, so four people on one Chaos grid stay readable. Lime is kept for the interface, so a player's steps are never confused with the playhead.
+The player colors are far apart in hue, so four people on one Wild Card grid stay readable. Cream is kept for the interface, so a player's steps are never confused with the playhead.
 
 ### Status
 
-`success` `#3ee08f`, `warning` `#ffb23e`, `danger` `#ff5a6a` for text. Filled danger buttons use `danger-strong` `#d4213a` with white text.
+`success` `#93c49b`, `warning` `#e9b872`, `danger` `#e7735e` for text. Filled danger buttons use `danger-strong` `#a8402c` with white text.
 
 ### Contrast
 
-Every text/background pair the components use passes WCAG AA (4.5:1). Text on a neon fill is always `surface-950`, never white. [`contrast.test.ts`](../apps/web/src/components/ui/contrast.test.ts) checks this against `index.css`. If you change a color and it fails, pick a different value; don't loosen the test.
+Every text/background pair the components use passes WCAG AA (4.5:1). Text on a light fill is always `surface-950`, never white. [`contrast.test.ts`](../apps/web/src/components/ui/contrast.test.ts) checks this against `index.css`. If you change a color and it fails, pick a different value; don't loosen the test.
 
 ## 3. Type
 
-System fonts only: no web fonts to download, nothing to flash on a phone.
+Two web fonts, linked in `index.html` (to be self-hosted before launch), with system fallbacks:
 
 - **Sans** (`font-sans`, system UI stack): everything by default.
-- **Display** (`font-display`): the same stack, bold with tight tracking, for room titles, phase headings and the winner.
-- **Mono** (`font-mono`): numbers that change (timers, BPM, scores, room codes), so digits don't jump.
+- **Display** (`font-display`, Archivo): bold with tight tracking, for room titles, phase headings and the winner. The landing page also uses its wide (125%) width.
+- **Mono** (`font-mono`, JetBrains Mono): numbers that change (timers, BPM, scores, room codes), so digits don't jump, and small uppercase labels on the landing page.
 
 Scale (Tailwind): `text-xs` labels, `text-sm` controls and body in panels, `text-base` body, `text-lg`/`text-2xl` section and phase titles, `text-4xl`+ only for the countdown, the theme reveal and the winner.
 

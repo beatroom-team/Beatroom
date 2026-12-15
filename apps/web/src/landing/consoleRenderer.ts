@@ -1,6 +1,5 @@
 import * as THREE from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { buildGroovebox } from "./groovebox";
 import { poseAt, type Pose } from "./scrollStory";
 
 /**
@@ -8,14 +7,12 @@ import { poseAt, type Pose } from "./scrollStory";
  * landing page downloads three.js. Visual only: nothing here plays sound or keeps time.
  */
 
-export const CONSOLE_MODEL_URL = "/models/console.glb";
-
 /** Poses through the scroll story: one per chapter, matching the copy beside it. */
 export const CONSOLE_POSES: readonly Pose[] = [
-  { at: 0, tilt: 0.55, turn: -0.55, scale: 1, x: 0.2, y: -0.35 },
-  { at: 0.34, tilt: 0.85, turn: -0.12, scale: 1.05, x: 0.1, y: -0.45 },
-  { at: 0.67, tilt: 0.5, turn: 0.55, scale: 1.2, x: 0.2, y: -0.5 },
-  { at: 1, tilt: 0.7, turn: -0.3, scale: 0.95, x: 0.2, y: -0.35 },
+  { at: 0, tilt: 0.5, turn: -0.45, scale: 1, x: 0, y: -0.25 },
+  { at: 0.34, tilt: 0.95, turn: -0.08, scale: 1.05, x: 0, y: -0.3 },
+  { at: 0.67, tilt: 0.55, turn: 0.42, scale: 1.06, x: 0, y: -0.3 },
+  { at: 1, tilt: 0.7, turn: -0.25, scale: 0.95, x: 0, y: -0.25 },
 ];
 
 export interface ConsoleRendererOptions {
@@ -35,7 +32,7 @@ function contactShadow(): THREE.Mesh {
   const g = c.getContext("2d");
   if (g) {
     const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-    grad.addColorStop(0, "rgba(0,0,0,0.75)");
+    grad.addColorStop(0, "rgba(0,0,0,0.6)");
     grad.addColorStop(1, "rgba(0,0,0,0)");
     g.fillStyle = grad;
     g.fillRect(0, 0, 128, 128);
@@ -60,7 +57,7 @@ export function startConsoleRenderer(opts: ConsoleRendererOptions): () => void {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.25;
+  renderer.toneMappingExposure = 0.95;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
@@ -68,8 +65,8 @@ export function startConsoleRenderer(opts: ConsoleRendererOptions): () => void {
   camera.lookAt(0, 0, 0);
 
   // Warm studio light: a cream key from the front left, a brass rim from behind.
-  scene.add(new THREE.HemisphereLight(0xffe9cc, 0x1a1410, 1.1));
-  const key = new THREE.DirectionalLight(0xffd7a0, 2.6);
+  scene.add(new THREE.HemisphereLight(0xffe9cc, 0x1a1410, 0.8));
+  const key = new THREE.DirectionalLight(0xffd7a0, 2.1);
   key.position.set(-3, 5, 4);
   scene.add(key);
   const rim = new THREE.DirectionalLight(0xc9a36b, 2.2);
@@ -80,34 +77,21 @@ export function startConsoleRenderer(opts: ConsoleRendererOptions): () => void {
   const float = new THREE.Group(); // idle bob
   rig.add(float);
   scene.add(rig);
+  // A soft pool of shade on the "floor", low enough that a tilted device never reaches it.
   const shadow = contactShadow();
   scene.add(shadow);
 
   let disposed = false;
-  const loader = new GLTFLoader();
-  loader.setMeshoptDecoder(MeshoptDecoder);
-  loader.load(
-    CONSOLE_MODEL_URL,
-    (gltf) => {
-      if (disposed) return;
-      const model = gltf.scene;
-      // Centre it and scale it to 4 units wide, whatever units it was exported in.
-      const box = new THREE.Box3().setFromObject(model);
-      const size = box.getSize(new THREE.Vector3());
-      const center = box.getCenter(new THREE.Vector3());
-      const s = 4 / Math.max(size.x, size.z);
-      model.scale.setScalar(s);
-      model.position.set(-center.x * s, -center.y * s, -center.z * s);
-      float.add(model);
-      shadow.scale.set(size.x * s * 1.25, size.z * s * 1.6, 1);
-      shadow.position.y = (-size.y * s) / 2 - 0.35;
-      opts.onReady();
-    },
-    undefined,
-    (error) => {
-      if (!disposed) opts.onError(error);
-    },
-  );
+  const box = buildGroovebox();
+  // Scale it to 3.9 units wide, the size the poses and camera are framed for.
+  const s = 3.9 / box.size.x;
+  box.group.scale.setScalar(s);
+  float.add(box.group);
+  shadow.scale.set(box.size.x * s * 1.5, box.size.z * s * 1.8, 1);
+  shadow.position.y = -1.9;
+  queueMicrotask(() => {
+    if (!disposed) opts.onReady();
+  });
 
   // Ease towards the scroll pose instead of jumping, so wheel steps look smooth.
   const current = { ...poseAt(CONSOLE_POSES, getProgress()) };
@@ -137,9 +121,9 @@ export function startConsoleRenderer(opts: ConsoleRendererOptions): () => void {
     rig.rotation.set(current.tilt, current.turn, 0);
     rig.scale.setScalar(current.scale);
     rig.position.set(narrow ? 0 : current.x, current.y, 0);
-    shadow.position.x = rig.position.x;
+    const t = (now - start) / 1000;
     if (!reducedMotion) {
-      const t = (now - start) / 1000;
+      box.update(t);
       float.position.y = Math.sin(t * 1.1) * 0.05;
       float.rotation.z = Math.sin(t * 0.7) * 0.015;
     }

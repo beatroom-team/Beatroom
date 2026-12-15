@@ -7,39 +7,46 @@
  */
 @theme {
   /* Surfaces, darkest to lightest (docs/visual-direction.md §2) */
-  --color-surface-950: #08090a;
-  --color-surface-900: #0f1013;
-  --color-surface-800: #17181c;
-  --color-surface-700: #212328;
-  --color-surface-600: #2c2f35;
-  --color-line: rgb(255 255 255 / 0.07);
+  --color-surface-950: #0b0b0c;
+  --color-surface-900: #151517;
+  --color-surface-800: #0d0e10;
+  --color-surface-700: #1f1e1c;
+  --color-surface-600: #2b2a27;
+  --color-line: rgb(239 232 218 / 0.08);
 
-  /* Text */
-  --color-ink: #ececef;
-  --color-ink-muted: #a4a7af;
-  --color-ink-subtle: #8b8e97;
+  /* Text: warm cream, like the groovebox's top plate */
+  --color-ink: #efe8da;
+  --color-ink-muted: #c8c1b4;
+  --color-ink-subtle: #a69f92;
 
-  /* The one brand light. Text on it is surface-950, never white. */
-  --color-accent: #c6ff3a;
-  --color-accent-strong: #d6ff6e;
+  /* Brand: cream fills with dark text, brass for emphasis. Text on accent is surface-950. */
+  --color-accent: #efe8da;
+  --color-accent-strong: #c9a36b;
+
+  /* Studio palette, shared with the landing groovebox (landing/groovebox.ts) */
+  --color-brass: #c9a36b;
+  --color-terra: #c8674a;
+  --color-sage: #8fb3a0;
+  --color-cream: #e9dfc9;
+  --color-walnut: #5b3a24;
 
   /* Status */
-  --color-success: #3ee08f;
-  --color-warning: #ffb23e;
-  --color-danger: #ff5a6a;
+  --color-success: #93c49b;
+  --color-warning: #e9b872;
+  --color-danger: #e7735e;
   /* Filled danger buttons: white text needs a darker red. */
-  --color-danger-strong: #d4213a;
+  --color-danger-strong: #a8402c;
 
-  /* Player colors, in seat order; far apart in hue so four stay readable */
-  --color-player-1: #ff3d8b;
-  --color-player-2: #22e1ff;
-  --color-player-3: #ff9e2c;
-  --color-player-4: #b57bff;
+  /* Player colors, in seat order: terracotta, sage, brass, lilac */
+  --color-player-1: #e0805f;
+  --color-player-2: #7fb7a4;
+  --color-player-3: #e9b872;
+  --color-player-4: #a99bd1;
 
-  /* Type: system fonts only, nothing to download */
+  /* Type: Archivo for display, JetBrains Mono for labels and readouts (index.html) */
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-display: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-display: "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   /* Spacing additions (base scale is Tailwind's 0.25rem) */
   --spacing-cell: 2.75rem;
@@ -50,8 +57,8 @@
   --radius-panel: 0.625rem;
 
   /* Depth: a hairline, never a drop shadow. Glow is only for lit things. */
-  --shadow-panel: 0 0 0 1px rgb(255 255 255 / 0.07);
-  --shadow-glow: 0 0 0 1px rgb(198 255 58 / 0.6), 0 0 18px -4px rgb(198 255 58 / 0.55);
+  --shadow-panel: 0 0 0 1px rgb(239 232 218 / 0.08);
+  --shadow-glow: 0 0 0 1px rgb(201 163 107 / 0.6), 0 0 18px -4px rgb(201 163 107 / 0.55);
 
   /* Motion: under 200 ms for feedback, 300 ms max (guide §6.4); no overshoot */
   --ease-snappy: cubic-bezier(0.2, 0.8, 0.2, 1);
