@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { flightAt } from "./scrollStory";
 
 /*
  * The landing page's "BR-16" groovebox, built from primitives: a cream top plate in a
@@ -44,8 +45,36 @@ export interface Groovebox {
   group: THREE.Group;
   /** Outer size, for framing and the contact shadow. */
   size: THREE.Vector3;
-  /** Advance the animation to `t` seconds. */
-  update: (t: number) => void;
+  /**
+   * Advance the animation to `t` seconds. `flight` drives the keys flying out: story
+   * progress, and the camera's position in the groovebox's own coordinates.
+   */
+  update: (t: number, flight?: Flight) => void;
+}
+
+export interface Flight {
+  progress: number;
+  viewer: THREE.Vector3;
+}
+
+/** How far towards the viewer a key travels at the top of its flight. */
+const FLY_REACH = 0.62;
+
+/** Deterministic 0–1 noise per key, so every visit tumbles the same way. */
+const noise = (i: number, salt: number) => {
+  const x = Math.sin(i * 12.9898 + salt * 78.233) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+interface Flyer {
+  mesh: THREE.Mesh;
+  rest: THREE.Vector3;
+  /** Extra sideways and upward drift, so the keys fan out instead of stacking. */
+  drift: THREE.Vector3;
+  /** Full turns about each axis at the top of the flight. */
+  spin: THREE.Vector3;
+  /** Index into the white keys, for the melody; -1 for black keys. */
+  white: number;
 }
 
 const std = (color: number, extra: THREE.MeshStandardMaterialParameters = {}) =>
@@ -268,18 +297,36 @@ export function buildGroovebox(): Groovebox {
     emissiveIntensity: 0.35,
     roughness: 0.65,
   });
+  const flyers: Flyer[] = [];
+  const addKey = (mesh: THREE.Mesh, white: number) => {
+    group.add(mesh);
+    const i = flyers.length;
+    flyers.push({
+      mesh,
+      rest: mesh.position.clone(),
+      drift: new THREE.Vector3(mesh.position.x * 0.35, 0.5 + noise(i, 1) * 0.9, 0),
+      spin: new THREE.Vector3(
+        (noise(i, 2) - 0.5) * 2.4,
+        (noise(i, 3) - 0.5) * 1.6,
+        (noise(i, 4) - 0.5) * 2.4,
+      ).multiplyScalar(Math.PI),
+      white,
+    });
+  };
   const whites = Array.from({ length: WHITE_KEYS }, (_, i) => {
     const key = box(keyW - 0.03, 0.09, 0.84, whiteMat);
     key.position.set(keyX(i), top + 0.06, 1.32);
-    group.add(key);
+    addKey(key, i);
     return key;
   });
   const blackMat = std(PALETTE.blackKey, { roughness: 0.35 });
   for (const i of BLACK_AFTER) {
     const key = box(keyW * 0.58, 0.1, 0.5, blackMat);
     key.position.set(keyX(i) + keyW / 2, top + 0.13, 1.14);
-    group.add(key);
+    addKey(key, -1);
   }
+  // The wave runs left to right across the keyboard.
+  flyers.sort((a, b) => a.rest.x - b.rest.x);
 
   // Status LED on the front face.
   const led = new THREE.Mesh(
@@ -290,8 +337,28 @@ export function buildGroovebox(): Groovebox {
   group.add(led);
 
   let pressed = -1;
-  function update(t: number) {
-    const step = Math.floor(t / STEP_S) % 16;
+  const to = new THREE.Vector3();
+  function fly(flight: Flight | undefined) {
+    flyers.forEach((f, k) => {
+      const a = flight ? flightAt(flight.progress, k, flyers.length) : 0;
+      const press = f.white === pressed && f.white >= 0 ? -0.025 : 0;
+      if (a === 0) {
+        f.mesh.position.set(f.rest.x, f.rest.y + press, f.rest.z);
+        f.mesh.rotation.set(0, 0, 0);
+        return;
+      }
+      // Out along the line to the viewer, fanned out by the drift, tumbling as it goes.
+      to.copy(flight!.viewer)
+        .sub(f.rest)
+        .multiplyScalar(FLY_REACH * a);
+      f.mesh.position.copy(f.rest).add(to).addScaledVector(f.drift, a);
+      f.mesh.rotation.set(f.spin.x * a, f.spin.y * a, f.spin.z * a);
+    });
+  }
+
+  function update(t: number, flight?: Flight) {
+    // Clamp: a first frame can be stamped just before the renderer started.
+    const step = Math.floor(Math.max(0, t) / STEP_S) % 16;
     for (const pad of pads) {
       const mat = pad.mesh.material as THREE.MeshStandardMaterial;
       const onHead = pad.step === step;
@@ -303,14 +370,11 @@ export function buildGroovebox(): Groovebox {
     // Every other step, the next note of the melody goes down.
     const note = MELODY[Math.floor(step / 2) % MELODY.length]!;
     if (note !== pressed) {
-      if (pressed >= 0) {
-        whites[pressed]!.material = whiteMat;
-        whites[pressed]!.position.y = top + 0.06;
-      }
+      if (pressed >= 0) whites[pressed]!.material = whiteMat;
       whites[note]!.material = pressedMat;
-      whites[note]!.position.y = top + 0.035;
       pressed = note;
     }
+    fly(flight);
   }
   update(0);
 

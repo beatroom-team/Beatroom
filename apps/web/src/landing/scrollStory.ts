@@ -79,3 +79,18 @@ export function elementPhase(phase: number, k: number, n: number): number {
   const local = (t: number) => clamp01((t - STAGGER * k) / span);
   return phase < 0 ? -(1 - local(1 + phase)) : local(phase);
 }
+
+/** When the groovebox's keys fly out: around the middle of the third chapter. */
+export const FLIGHT = { center: 0.625, half: 0.11, spread: 0.08 } as const;
+
+/**
+ * How far key `k` of `n` has flown out towards the viewer at story progress `p`: 0 at
+ * rest, 1 at the far point. Each key gets its own window, offset by its index, so the
+ * keys leave in a wave from left to right and come back in the same order.
+ */
+export function flightAt(p: number, k: number, n: number, f = FLIGHT): number {
+  const offset = n > 1 ? (k / (n - 1) - 0.5) * f.spread : 0;
+  const local = (p - (f.center + offset - f.half)) / (2 * f.half);
+  if (local <= 0 || local >= 1) return 0;
+  return ease(1 - Math.abs(2 * local - 1));
+}
