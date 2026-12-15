@@ -57,6 +57,15 @@ Four people on one grid would be pure noise, so chaos is *designed*, not acciden
 
 - A round lasts 5 minutes. At the end the final beat is played back and can be saved or exported.
 
+### 2.4 Keys section (melody, every mode)
+Every grid also has a **keys** track: a piano roll for melodies, shown as a Keys section under the drum grid in the Jam studio, the Build phase, Chaos and (read-only) the Reveal. It is not a separate page.
+
+- **Notes:** 16 steps like the drums, two octaves locked to C major (C3–B4, 14 rows: MIDI 48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71), so random clicks still sound musical. Up to 3 notes per step (simple chords). Each note remembers who placed it, like a drum step.
+- **Sound:** a soft synth piano voice (`Tone.PolySynth`), no samples. It goes through the same volume, mute, filter, reverb and delay chain as the drum tracks.
+- **Mix:** `keys` is a track for `set-track` (volume, mute, effects), so it shows up in the track controls.
+- **Duel / Team:** keys notes are part of the side's private grid: hidden from the other side until Reveal, played in the Reveal, scored with the rest of the grid (§7).
+- **Chaos:** `keys` is one of the owned tracks (7 tracks over 4 players, so 1–2 each). Freeze and Mute Roulette can pick it, Track Swap rotates it, and Mirror on keys reverses the melody (a note on step `s` moves to `15 - s`).
+
 ---
 
 ## 3. Tech Stack
@@ -502,11 +511,13 @@ The score is computed on the server from each side's final pattern. It is determ
 | Criterion | Points | How it is measured |
 |---|---|---|
 | Groove | 25 | Kick on step 1 and at least one other strong beat (5, 9, 13); snare or clap on 5 and/or 13 |
-| Density balance | 20 | Share of tracks whose note density is in a healthy range (kick 15–40%, snare 10–25%, hi-hat 25–75%, others 10–50%) |
+| Density balance | 20 | Share of tracks whose note density is in a healthy range (kick 15–40%, snare 10–25%, hi-hat 25–75%, others 10–50%; keys counts as "others") |
 | Syncopation | 15 | Share of notes on offbeat 16ths (steps 2, 4, 6 ... 16; odd indexes in 0-based code); full points between 20% and 50% |
 | Variety | 20 | Number of active tracks (up to 4 counts fully) and how many tracks have distinct patterns |
 | Theme compliance | 20 | Fraction of the round's constraints satisfied (BPM, track limit, required placement) |
 | **Total** | **100** | |
+
+**Keys in the score.** The keys track is scored like any other track, through its step occupancy: a step counts as played when it has at least one note. So keys adds to density (in the "others" range), syncopation (its notes on offbeat 16ths), variety (an active track with its own pattern) and the `maxTracks` constraint. Groove stays drums only. `requireStep` and `forbidTrack` may name `keys`. Weights do not change.
 
 **Final score**
 
@@ -570,7 +581,10 @@ type Room = {
 
 type GridId = "main" | "A" | "B";
 
-type Grid = { tracks: Track[] };
+type Grid = {
+  tracks: Track[];          // the six drum and sample tracks
+  keys: KeysTrack;          // the melody (§2.4)
+};
 
 type Track = {
   id: string;               // "kick", "snare", "hat", "clap", "bass", "synth"
@@ -583,6 +597,24 @@ type Track = {
 ```
 
 Storing the `userId` per step (instead of a boolean) lets the UI color each step by its author.
+
+```ts
+type KeysTrack = {
+  id: "keys";
+  notes: Note[];            // sparse, at most 3 per step, no duplicate (step, pitch)
+  volume: number;           // same ranges as Track
+  muted: boolean;
+  effects: { filterFreq: number; reverbWet: number; delayWet: number };
+};
+
+type Note = {
+  step: number;             // 0–15
+  pitch: number;            // MIDI note on the C major scale, 48–71 (C3–B4)
+  by: string;               // userId who placed it
+};
+```
+
+The keys track sits next to `tracks` instead of inside it because its shape is different: drum code (the step grid, `toggle-step`, sample players, groove scoring) keeps working on `tracks` unchanged. Anything keyed by track id (`set-track`, Chaos ownership, freezes, mutes, constraints) accepts `"keys"` as well. Rooms saved before the keys track existed get an empty one when they are loaded.
 
 ### 9.2 Match document (MongoDB `matches`)
 
@@ -662,7 +694,9 @@ type Phase = "lobby" | "themeDraw" | "build" | "reveal" | "voting" | "results";
 | `step-changed` | S → room or side | `{ gridId, trackId, step, value, version, by }` |
 | `set-bpm` | C → S | `{ bpm }` |
 | `bpm-changed` | S → room | `{ bpm, startAt, version }` |
-| `set-track` | C → S | `{ gridId, trackId, patch }` |
+| `set-note` | C → S | `{ gridId, step, pitch, on }` (keys track; at most 3 notes per step) |
+| `note-changed` | S → room or side | `{ gridId, step, pitch, on, version, by }` |
+| `set-track` | C → S | `{ gridId, trackId, patch }` (`trackId` may be `"keys"`) |
 | `track-changed` | S → room or side | `{ gridId, trackId, patch, version, by }` |
 | `play` / `stop` | C → S | `{}` |
 | `transport-started` / `transport-stopped` | S → room or side | `{ startAt, bpm }` / `{}` |
@@ -705,10 +739,10 @@ beatroom/
 │   ├── web/                      # React + Vite client
 │   │   ├── public/samples/       # kick.wav, snare.wav, ...
 │   │   └── src/
-│   │       ├── audio/            # Tone.js engine, sequencer, effects, export
+│   │       ├── audio/            # Tone.js engine, sequencer, keys synth, effects, export
 │   │       ├── net/              # socket client, clock sync
 │   │       ├── store/            # Zustand stores (room, match, chaos)
-│   │       ├── components/       # Grid, TrackRow, Transport, Avatars, Cursors
+│   │       ├── components/       # Grid, TrackRow, PianoRoll, Transport, Avatars, Cursors
 │   │       ├── modes/            # JamView, MatchView (lobby, build, reveal, vote, results), ChaosView
 │   │       ├── visualizer/       # Canvas + FFT
 │   │       └── pages/            # Landing, Room
