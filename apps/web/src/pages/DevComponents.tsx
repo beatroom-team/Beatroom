@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { Note } from "@beatroom/shared";
 import { Grid, type GridTrack } from "../components/grid";
+import { PianoRoll } from "../components/keys";
 import { Visualizer, createFakeSpectrum } from "../visualizer";
 import {
   ConnectionBanner,
@@ -108,6 +110,48 @@ function GridDemo({ bpm, running }: { bpm: number; running: boolean }) {
       />
       <p className="text-xs text-ink-subtle">
         Visual-only playhead driven by the transport above, no audio. Your toggles use P1’s color.
+      </p>
+    </div>
+  );
+}
+
+/** The keys piano roll with local notes (#123): stand-in for the room store. */
+function PianoRollDemo({ bpm, running }: { bpm: number; running: boolean }) {
+  const [notes, setNotes] = useState<Note[]>([
+    { step: 0, pitch: 60, by: "arda" },
+    { step: 0, pitch: 64, by: "arda" },
+    { step: 6, pitch: 67, by: "emir" },
+    { step: 10, pitch: 69, by: "emir" },
+  ]);
+  const [readOnly, setReadOnly] = useState(false);
+  const playheadStep = useVisualPlayhead(running, bpm);
+
+  function toggle(step: number, pitch: number) {
+    setNotes((current) => {
+      const exists = current.some((n) => n.step === step && n.pitch === pitch);
+      if (exists) return current.filter((n) => !(n.step === step && n.pitch === pitch));
+      if (current.filter((n) => n.step === step).length >= 3) return current;
+      return [...current, { step, pitch, by: "arda" }];
+    });
+  }
+
+  return (
+    <div className="flex w-full min-w-0 flex-col gap-4">
+      <div className="flex flex-wrap gap-3">
+        <Button variant="secondary" size="sm" onClick={() => setReadOnly((r) => !r)}>
+          {readOnly ? "Make editable" : "Make read-only"}
+        </Button>
+      </div>
+      <PianoRoll
+        label="Demo keys"
+        notes={notes}
+        colorFor={demoColorFor}
+        playheadStep={playheadStep}
+        readOnly={readOnly}
+        onToggle={toggle}
+      />
+      <p className="text-xs text-ink-subtle">
+        C major, C3–B4, up to three notes per step. Silent here: no audio on this page.
       </p>
     </div>
   );
@@ -321,6 +365,10 @@ function Gallery() {
 
       <Section title="Grid">
         <GridDemo bpm={bpm} running={transport === "playing"} />
+      </Section>
+
+      <Section title="Piano roll">
+        <PianoRollDemo bpm={bpm} running={transport === "playing"} />
       </Section>
 
       <Section title="Track controls">
