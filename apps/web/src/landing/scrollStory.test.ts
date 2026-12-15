@@ -91,9 +91,19 @@ describe("elementPhase", () => {
 });
 
 describe("flightAt", () => {
-  it("keeps every key at rest outside the flight window", () => {
-    for (const p of [0, 0.3, 0.45, 0.8, 1]) {
+  it("rests every key at the very start and end of the story", () => {
+    for (const p of [0, 1]) {
       expect([0, 12, 23].map((k) => flightAt(p, k, 24))).toEqual([0, 0, 0]);
+    }
+  });
+
+  it("keeps the keys flying from the first scroll to the end of the story", () => {
+    // The first key leaves as soon as scrolling starts; the last lands as the story ends.
+    expect(flightAt(0.02, 0, 24)).toBeGreaterThan(0);
+    expect(flightAt(0.98, 23, 24)).toBeGreaterThan(0);
+    // In between, every key is in the air.
+    for (const p of [0.15, 0.3, 0.5, 0.7, 0.85]) {
+      for (const k of [0, 12, 23]) expect(flightAt(p, k, 24)).toBeGreaterThan(0);
     }
   });
 
