@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { KeysSection } from "./KeysSection";
+import { KeysSection, pitchUnder } from "./KeysSection";
 import { KEYS_OPEN_KEY } from "./keysOpen";
 
 beforeEach(() => localStorage.clear());
@@ -41,5 +41,13 @@ describe("KeysSection", () => {
     expect(within(section).getByText("· yours, frozen")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "C4, step 1" }));
     expect(onToggle).toHaveBeenCalledWith(0, 60);
+  });
+
+  it("reads the pitch row under the pointer", () => {
+    renderSection();
+    expect(pitchUnder(screen.getByRole("button", { name: "E4, step 3" }))).toBe(64);
+    expect(pitchUnder(screen.getByRole("rowheader", { name: "C3" }))).toBe(48);
+    expect(pitchUnder(document.body)).toBeUndefined();
+    expect(pitchUnder(null)).toBeUndefined();
   });
 });

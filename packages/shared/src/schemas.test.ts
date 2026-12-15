@@ -191,6 +191,18 @@ describe("Transport, clock, cursor and challenge schemas", () => {
     expect(CursorMoveSchema.safeParse({ x: 0.5, y: 1.01 }).success).toBe(false);
   });
 
+  it("accepts a cursor area and, over the keys, a scale pitch", () => {
+    expect(CursorMoveSchema.safeParse({ x: 0.5, y: 0.5, area: "keys", pitch: 64 }).success).toBe(
+      true,
+    );
+    expect(CursorMoveSchema.safeParse({ x: 0.5, y: 0.5, area: "grid" }).success).toBe(true);
+    expect(CursorMoveSchema.safeParse({ x: 0.5, y: 0.5, area: "mixer" }).success).toBe(false);
+    expect(CursorMoveSchema.safeParse({ x: 0.5, y: 0.5, area: "keys", pitch: 61 }).success).toBe(
+      false,
+    );
+    expect(CursorMoveSchema.safeParse({ x: 0.5, y: 0.5, pitch: 64.5 }).success).toBe(false);
+  });
+
   it("validates ChooseSide, SetReady and CastVote payloads", () => {
     expect(ChooseSideSchema.safeParse({ side: "A" }).success).toBe(true);
     expect(ChooseSideSchema.safeParse({ side: "B" }).success).toBe(true);

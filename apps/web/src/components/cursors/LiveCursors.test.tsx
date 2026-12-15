@@ -86,4 +86,40 @@ describe("LiveCursors", () => {
     move(100, 50);
     expect(sent).toHaveLength(0);
   });
+
+  it("shows a cursor only over its own area, with the pitch over the keys", () => {
+    const fake = fakeChannel();
+    const pitchAt = vi.fn(() => 64);
+    const { container } = render(
+      <>
+        <LiveCursors channel={fake.channel} me={me} now={Date.now}>
+          <div>grid</div>
+        </LiveCursors>
+        <LiveCursors channel={fake.channel} me={me} now={Date.now} area="keys" pitchAt={pitchAt}>
+          <div>keys</div>
+        </LiveCursors>
+      </>,
+    );
+    fake.receive({ ...ana, area: "keys", pitch: 64 });
+    const cursors = screen.getAllByTestId("cursor-ana");
+    expect(cursors).toHaveLength(1);
+    expect(cursors[0]).toHaveTextContent("Ana · E4");
+    expect(cursors[0]!.closest("div.relative")).toHaveTextContent("keys");
+
+    // Back over the drum grid: the keys box drops it, the grid box shows it.
+    fake.receive(ana);
+    expect(screen.getAllByTestId("cursor-ana")).toHaveLength(1);
+    expect(screen.getByTestId("cursor-ana")).toHaveTextContent(/^Ana$/);
+
+    const keysBox = container.children[1] as HTMLElement;
+    keysBox.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 }) as DOMRect;
+    act(() => {
+      keysBox.dispatchEvent(
+        new MouseEvent("pointermove", { clientX: 10, clientY: 20, bubbles: true }),
+      );
+    });
+    expect(fake.sent).toEqual([
+      { userId: "me", nickname: "Arda", color: "#fff", area: "keys", x: 0.1, y: 0.2, pitch: 64 },
+    ]);
+  });
 });

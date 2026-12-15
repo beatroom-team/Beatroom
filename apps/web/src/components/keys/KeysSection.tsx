@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { LiveCursors, type CursorChannel } from "../cursors";
 import { cx } from "../ui/cx";
 import { PianoRoll, type PianoRollProps } from "./PianoRoll";
 import { useKeysOpen } from "./keysOpen";
@@ -8,13 +9,27 @@ export interface KeysSectionProps extends PianoRollProps {
   accent?: string;
   /** Short status after the title, e.g. "yours, frozen". */
   status?: string;
+  /** Live cursors over the roll, on the same channel as the drum grid's (plan §2.4). */
+  cursors?: {
+    channel: CursorChannel | null;
+    me: { id: string; nickname: string; color: string };
+    readOnly?: boolean;
+  };
+}
+
+/** The pitch row under a pointer, read from the roll's `data-pitch` rows. */
+export function pitchUnder(target: EventTarget | null): number | undefined {
+  if (!(target instanceof Element)) return undefined;
+  const row = target.closest<HTMLElement>("[data-pitch]");
+  const pitch = row ? Number(row.dataset.pitch) : NaN;
+  return Number.isInteger(pitch) ? pitch : undefined;
 }
 
 /**
  * The Keys section (#124, plan §2.4): a collapsible piano roll under the drum grid. Its
  * open state is remembered per device, so phones can fold it away and keep the grid close.
  */
-export function KeysSection({ accent, status, className, ...roll }: KeysSectionProps) {
+export function KeysSection({ accent, status, cursors, className, ...roll }: KeysSectionProps) {
   const [open, setOpen] = useKeysOpen();
   const bodyId = useId();
 
@@ -44,7 +59,19 @@ export function KeysSection({ accent, status, className, ...roll }: KeysSectionP
       </h2>
       {open && (
         <div id={bodyId}>
-          <PianoRoll {...roll} />
+          {cursors ? (
+            <LiveCursors
+              channel={cursors.channel}
+              me={cursors.me}
+              readOnly={cursors.readOnly}
+              area="keys"
+              pitchAt={pitchUnder}
+            >
+              <PianoRoll {...roll} />
+            </LiveCursors>
+          ) : (
+            <PianoRoll {...roll} />
+          )}
         </div>
       )}
     </section>

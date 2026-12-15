@@ -160,6 +160,7 @@ export function JamView({
           onPreview={onPreviewNote}
           readOnly={readOnly}
           muted={keys?.muted ?? false}
+          cursors={{ channel: cursorChannel, me, readOnly }}
         />
 
         <section
