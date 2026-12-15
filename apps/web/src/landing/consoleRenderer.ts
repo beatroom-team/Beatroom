@@ -95,6 +95,9 @@ export function startConsoleRenderer(opts: ConsoleRendererOptions): () => void {
 
   // Ease towards the scroll pose instead of jumping, so wheel steps look smooth.
   const current = { ...poseAt(CONSOLE_POSES, getProgress()) };
+  // Smoothed story progress for the flying keys, so a wheel step doesn't teleport them.
+  let flightProgress = getProgress();
+  const viewer = new THREE.Vector3();
   let frame = 0;
   const start = performance.now();
 
@@ -120,10 +123,22 @@ export function startConsoleRenderer(opts: ConsoleRendererOptions): () => void {
     const narrow = isPhone();
     rig.rotation.set(current.tilt, current.turn, 0);
     rig.scale.setScalar(current.scale);
-    rig.position.set(narrow ? 0 : current.x, current.y, 0);
-    const t = (now - start) / 1000;
+    // Wider screens: the canvas spans the whole stage, so shift the device into the right
+    // column (its centre sits about 21% of the stage width right of the middle).
+    const halfWidth =
+      Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.position.length() * camera.aspect;
+    const column = narrow ? 0 : halfWidth * 0.42;
+    rig.position.set(narrow ? 0 : column + current.x, current.y, 0);
+    shadow.position.x = rig.position.x;
+    // rAF can stamp the first frame slightly before `start`; never run time backwards.
+    const t = Math.max(0, now - start) / 1000;
     if (!reducedMotion) {
-      box.update(t);
+      flightProgress += (getProgress() - flightProgress) * 0.1;
+      // The camera, seen from inside the groovebox, is where the keys fly towards.
+      box.group.updateWorldMatrix(true, false);
+      viewer.copy(camera.position);
+      box.group.worldToLocal(viewer);
+      box.update(t, { progress: flightProgress, viewer });
       float.position.y = Math.sin(t * 1.1) * 0.05;
       float.rotation.z = Math.sin(t * 0.7) * 0.015;
     }

@@ -271,7 +271,9 @@ export function Landing() {
               ))}
             </ol>
           </div>
-          <div className="relative h-full min-h-[320px]">
+          {/* On wider screens the canvas spans the whole stage, behind the copy, so the
+              flying keys have room to come towards the viewer without being cropped. */}
+          <div className="relative h-full min-h-[320px] md:absolute md:inset-0 md:min-h-0">
             <ConsoleScene getProgress={getProgress} />
           </div>
         </div>
