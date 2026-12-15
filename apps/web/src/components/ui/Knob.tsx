@@ -1,8 +1,8 @@
 import { useId, useRef, type KeyboardEvent, type PointerEvent } from "react";
 import { cx } from "./cx";
-import { snapToRange, valueForKey } from "./range";
+import { valueForDrag, valueForKey } from "./range";
 
-/** Pixels of vertical drag to sweep the full range. */
+/** Pixels of horizontal drag to sweep the full range. */
 const DRAG_PX = 160;
 /** The knob arc spans 270°, from -135° (min) to +135° (max). */
 const SWEEP_DEG = 270;
@@ -20,8 +20,9 @@ export interface KnobProps {
 }
 
 /**
- * Rotary knob for effect parameters (WAI-ARIA slider). Drag up/down, or use
- * arrows, PageUp/PageDown, Home and End.
+ * Rotary knob for effect parameters (WAI-ARIA slider). Drag left/right, or use
+ * arrows, PageUp/PageDown, Home and End. Dragging is horizontal so a vertical swipe
+ * over a knob still scrolls the page on touch screens.
  */
 export function Knob({
   label,
@@ -35,7 +36,7 @@ export function Knob({
   className,
 }: KnobProps) {
   const labelId = useId();
-  const drag = useRef<{ y: number; value: number } | null>(null);
+  const drag = useRef<{ x: number; value: number } | null>(null);
   const range = { min, max, step };
   const fraction = (value - min) / (max - min);
   const angle = -SWEEP_DEG / 2 + fraction * SWEEP_DEG;
@@ -51,13 +52,13 @@ export function Knob({
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
     if (disabled) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { y: event.clientY, value };
+    drag.current = { x: event.clientX, value };
   }
 
   function onPointerMove(event: PointerEvent<HTMLDivElement>) {
     if (!drag.current) return;
-    const delta = ((drag.current.y - event.clientY) / DRAG_PX) * (max - min);
-    const next = snapToRange(drag.current.value + delta, range);
+    const dx = event.clientX - drag.current.x;
+    const next = valueForDrag(drag.current.value, dx, range, DRAG_PX);
     if (next !== value) onChange(next);
   }
 
@@ -82,8 +83,8 @@ export function Knob({
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
         className={cx(
-          "relative size-12 touch-none rounded-full bg-surface-700 shadow-panel select-none",
-          disabled ? "opacity-40" : "cursor-ns-resize",
+          "relative size-12 touch-pan-y rounded-full bg-surface-700 shadow-panel select-none",
+          disabled ? "opacity-40" : "cursor-ew-resize",
         )}
         style={{
           background: `conic-gradient(from ${-SWEEP_DEG / 2}deg, var(--color-accent) ${fraction * SWEEP_DEG}deg, var(--color-surface-600) 0 ${SWEEP_DEG}deg, transparent 0)`,
