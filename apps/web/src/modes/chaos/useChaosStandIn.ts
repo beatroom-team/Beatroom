@@ -1,3 +1,4 @@
+import { MIX_TRACK_IDS } from "@beatroom/shared";
 import { useEffect } from "react";
 import type { PresenceUser } from "../../components/presence";
 import { chaosStore } from "../../store/chaosStore";
@@ -47,7 +48,7 @@ export function useChaosStandIn({
     chaos.receiveStarted(
       assignOwnership(
         players.map((p) => p.id),
-        TRACK_IDS,
+        MIX_TRACK_IDS,
       ),
       roundEndsAt,
     );

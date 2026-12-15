@@ -2,12 +2,14 @@ import { act, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../../components/ui/Toast";
+import { chaosStore } from "../../store/chaosStore";
 import { roomStore } from "../../store/roomStore";
 import { ChaosView } from "./ChaosView";
 
 const ME = { id: "me", nickname: "Arda", color: "#ff5d73", role: "player" as const };
 
 beforeEach(() => {
+  localStorage.clear();
   vi.useFakeTimers();
 });
 afterEach(() => {
@@ -76,5 +78,44 @@ describe("ChaosView", () => {
       "aria-readonly",
       "true",
     );
+  });
+
+  it("gives the keys an owner: someone else's keys are shown but locked", () => {
+    renderChaos();
+    const owners = screen.getByRole("complementary", { name: "Who owns what" });
+    // Seven tracks dealt round-robin: Practice 2 gets Hat and Keys.
+    expect(within(owners).getByText("Hat, Keys")).toBeInTheDocument();
+    const keys = screen.getByRole("region", { name: "Keys" });
+    expect(within(keys).getByText("· Practice 2's")).toBeInTheDocument();
+    expect(screen.getByRole("grid", { name: "Chaos keys" })).toHaveAttribute(
+      "aria-readonly",
+      "true",
+    );
+    act(() => {
+      screen.getByRole("button", { name: "C4, step 1" }).click();
+    });
+    expect(roomStore.getState().grids.main!.keys.notes).toEqual([]);
+  });
+
+  it("lets the keys owner play notes, shown in the owner's color", () => {
+    renderChaos();
+    act(() =>
+      chaosStore.getState().receiveOwnership({
+        me: ["kick", "keys"],
+        "practice-1": ["snare", "synth"],
+        "practice-2": ["hat"],
+        "practice-3": ["clap", "bass"],
+      }),
+    );
+    const keys = screen.getByRole("region", { name: "Keys" });
+    expect(within(keys).getByText("· yours")).toBeInTheDocument();
+    expect(keys.style.boxShadow).toContain("rgb(255, 93, 115)");
+    act(() => {
+      screen.getByRole("button", { name: "C4, step 1" }).click();
+    });
+    expect(roomStore.getState().grids.main!.keys.notes).toEqual([{ step: 0, pitch: 60, by: "me" }]);
+    // The keys strip joins your tracks in the mixer.
+    const mixer = screen.getByRole("region", { name: "Your tracks" });
+    expect(within(mixer).getByRole("group", { name: "Keys" })).toBeInTheDocument();
   });
 });

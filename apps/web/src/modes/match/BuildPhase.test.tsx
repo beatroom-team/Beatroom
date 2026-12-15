@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GridTrack } from "../../components/grid";
 import { BuildPhase } from "./BuildPhase";
 import type { Theme } from "./lobbyRules";
@@ -15,6 +15,7 @@ const theme: Theme = {
 const empty = (id: string): GridTrack => ({ id, pattern: Array<string | null>(16).fill(null) });
 const tracks = [empty("kick"), empty("clap")];
 
+beforeEach(() => localStorage.clear());
 afterEach(() => {
   vi.useRealTimers();
 });
@@ -70,5 +71,41 @@ describe("BuildPhase", () => {
     expect(screen.getByRole("heading", { name: "Both sides are building" })).toBeInTheDocument();
     expect(screen.queryByRole("grid")).not.toBeInTheDocument();
     expect(screen.getByText("Clap on step 5")).toBeInTheDocument();
+  });
+
+  it("puts the side's keys under its grid and locks them at time up", () => {
+    vi.useFakeTimers();
+    const start = Date.now();
+    const onToggleNote = vi.fn();
+    const onPreviewNote = vi.fn();
+    render(
+      <BuildPhase
+        theme={theme}
+        endsAt={start + 1000}
+        now={Date.now}
+        side="A"
+        tracks={tracks}
+        colorFor={() => "#fff"}
+        onToggle={vi.fn()}
+        notes={[{ step: 0, pitch: 60, by: "me" }]}
+        onToggleNote={onToggleNote}
+        onPreviewNote={onPreviewNote}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "C4, step 1" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "G4, step 2" }));
+    expect(onToggleNote).toHaveBeenCalledWith(1, 67);
+    expect(onPreviewNote).toHaveBeenCalledWith(67);
+
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(screen.getByRole("grid", { name: "Side A keys" })).toHaveAttribute(
+      "aria-readonly",
+      "true",
+    );
   });
 });

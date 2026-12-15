@@ -17,6 +17,8 @@ let sent: RoomIntent[] = [];
 
 beforeEach(() => {
   sent = [];
+  localStorage.clear();
+  fakeAudioEngine.previewNote.mockClear();
   roomStore.getState().setSender((intent) => sent.push(intent));
   roomStore.getState().enterRoom({ code: "k7x2mq", mode: "jam", users: [ME] });
   fakeAudioEngine.emitStep(null);
@@ -40,7 +42,9 @@ describe("JamView", () => {
     expect(screen.getByRole("toolbar", { name: "Transport" })).toBeInTheDocument();
     expect(screen.getByRole("grid", { name: "Shared grid" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Track controls" })).toBeInTheDocument();
-    expect(screen.getAllByRole("row")).toHaveLength(6);
+    const grid = screen.getByRole("grid", { name: "Shared grid" });
+    expect(within(grid).getAllByRole("row")).toHaveLength(6);
+    expect(screen.getByRole("grid", { name: "Keys" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Arda (you)" })).toBeInTheDocument();
   });
 
@@ -132,5 +136,36 @@ describe("JamView", () => {
     expect(screen.getByRole("button", { name: "Kick, step 5" })).not.toHaveAttribute(
       "aria-current",
     );
+  });
+
+  it("plays keys under the grid: a note is mine, previews and goes to the server", () => {
+    setup();
+    const cell = screen.getByRole("button", { name: "E4, step 3" });
+    fireEvent.click(cell);
+    expect(cell).toHaveAttribute("aria-pressed", "true");
+    expect(roomStore.getState().grids.main!.keys.notes).toEqual([{ step: 2, pitch: 64, by: "me" }]);
+    expect(fakeAudioEngine.previewNote).toHaveBeenCalledWith(64);
+    expect(sent).toContainEqual(
+      expect.objectContaining({ kind: "setNote", gridId: "main", step: 2, pitch: 64, on: true }),
+    );
+  });
+
+  it("has a Keys strip in the mixer that mutes the roll", () => {
+    setup();
+    const keys = within(screen.getByRole("group", { name: "Keys" }));
+    fireEvent.click(keys.getByRole("button", { name: "Mute" }));
+    expect(roomStore.getState().grids.main!.keys.muted).toBe(true);
+    expect(screen.getByRole("grid", { name: "Keys (muted)" })).toBeInTheDocument();
+  });
+
+  it("lets a spectator see the keys but not edit them", () => {
+    render(
+      <MemoryRouter>
+        <ToastProvider>
+          <JamView roomCode="k7x2mq" me={ME} readOnly />
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("grid", { name: "Keys" })).toHaveAttribute("aria-readonly", "true");
   });
 });
