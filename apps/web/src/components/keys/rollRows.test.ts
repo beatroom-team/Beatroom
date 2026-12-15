@@ -1,0 +1,29 @@
+import { describe, expect, it } from "vitest";
+import { ROLL_PITCHES, isOctaveStart, rowAuthors } from "./rollRows";
+
+describe("piano roll helpers", () => {
+  it("lists the 14 scale pitches high to low", () => {
+    expect(ROLL_PITCHES).toHaveLength(14);
+    expect(ROLL_PITCHES[0]).toBe(71);
+    expect(ROLL_PITCHES.at(-1)).toBe(48);
+  });
+
+  it("marks each C as an octave start", () => {
+    expect(ROLL_PITCHES.filter(isOctaveStart)).toEqual([60, 48]);
+  });
+
+  it("maps one pitch's notes to authors per step", () => {
+    const authors = rowAuthors(
+      [
+        { step: 0, pitch: 60, by: "a" },
+        { step: 5, pitch: 60, by: "b" },
+        { step: 5, pitch: 64, by: "c" },
+      ],
+      60,
+    );
+    expect(authors).toHaveLength(16);
+    expect(authors[0]).toBe("a");
+    expect(authors[5]).toBe("b");
+    expect(authors.filter(Boolean)).toHaveLength(2);
+  });
+});
