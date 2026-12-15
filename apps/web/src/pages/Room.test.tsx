@@ -100,6 +100,19 @@ describe("Room", () => {
     expect(fakeSocket.emitted.filter((e) => e.event === EVENTS.JOIN_ROOM)).toHaveLength(2);
   });
 
+  it("shows 'Tap to resume' in the studio when audio needs a gesture (#32)", async () => {
+    renderApp("/room/k7x2mq", createLocalRoomsApi());
+    await joinAs("Arda");
+    await screen.findByRole("grid", { name: "Shared grid" });
+    expect(screen.queryByRole("button", { name: "Tap to resume" })).not.toBeInTheDocument();
+
+    act(() => fakeAudioEngine.setAudioState("needs-gesture"));
+    fakeAudioEngine.resume.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Tap to resume" }));
+    expect(fakeAudioEngine.resume).toHaveBeenCalledTimes(1);
+    act(() => fakeAudioEngine.setAudioState("running"));
+  });
+
   it("explains a refused join", async () => {
     fakeServer.refuse = { code: ERROR_CODES.ROOM_FULL, message: "Room is full" };
     renderApp("/room/k7x2mq", createLocalRoomsApi());

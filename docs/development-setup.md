@@ -133,7 +133,8 @@ All scripts run from the repository root and act on every workspace.
 | Symptom | Cause | Fix |
 |---|---|---|
 | No sound at all | Browsers block audio until a user gesture | Click **Enter studio**, which calls `Tone.start()` |
-| Silent on iPhone | iOS mute switch, or AudioContext suspended after the tab was hidden | Turn off silent mode; the app resumes the context on `visibilitychange` |
+| Silent on iPhone | iOS ringer/silent switch, or AudioContext suspended after the tab was hidden | Turn the silent switch off: it still mutes Web Audio. The app resumes the context on `visibilitychange` and `pageshow`; if iOS refuses without a gesture, an "Audio paused. Tap to resume." banner appears and one tap fixes it |
+| Silent in Safari after switching tabs or apps | Safari suspended the AudioContext while the page was hidden | The app resumes it when the tab is visible again and re-joins the room's loop position; if the "Tap to resume" banner appears, tap it. `?debug=sync` shows the context state |
 | Socket connects then drops immediately | `CLIENT_ORIGIN` does not match the page origin | Make `CLIENT_ORIGIN` match exactly, including the port |
 | Two devices play out of sync | Clock sync has not finished, or a device is throttling the tab | Check the measured offset in the debug overlay; keep both tabs in the foreground |
 | `pnpm install` uses the wrong pnpm | Corepack not enabled | `corepack enable`, then reinstall |

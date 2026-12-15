@@ -1,6 +1,7 @@
 import { vi } from "vitest";
 
 type StepListener = (step: number | null) => void;
+type AudioState = "running" | "suspended" | "needs-gesture";
 
 /**
  * Stand-in for the app's AudioEngine in component tests: jsdom has no Web Audio. Use with
@@ -9,6 +10,8 @@ type StepListener = (step: number | null) => void;
 function createFakeAudioEngine() {
   let step: number | null = null;
   const listeners = new Set<StepListener>();
+  let audioState: AudioState = "running";
+  const audioListeners = new Set<() => void>();
   return {
     unlock: vi.fn(() => Promise.resolve()),
     load: vi.fn((onProgress: (fraction: number) => void) => {
@@ -26,6 +29,19 @@ function createFakeAudioEngine() {
     emitStep(next: number | null) {
       step = next;
       listeners.forEach((listener) => listener(next));
+    },
+    subscribeAudioState: (listener: () => void) => {
+      audioListeners.add(listener);
+      return () => {
+        audioListeners.delete(listener);
+      };
+    },
+    getAudioState: () => audioState,
+    resume: vi.fn(),
+    /** Test control: what the engine's resume watcher would report (#32). */
+    setAudioState(next: AudioState) {
+      audioState = next;
+      audioListeners.forEach((listener) => listener());
     },
   };
 }

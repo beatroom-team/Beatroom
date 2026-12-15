@@ -161,8 +161,34 @@ const tone = vi.hoisted(() => {
     },
   };
   const clock = { toneNow: 10 };
-  /** The AudioContext behind Tone's context; tests set the latency fields a browser has. */
-  const context: { raw: object } = { raw: {} };
+
+  /**
+   * The AudioContext behind Tone's context: latency fields a browser has, a state, and
+   * statechange listeners. `resume()` moves it to `resumeTo` and fires statechange.
+   */
+  class FakeAudioContext {
+    baseLatency?: number;
+    outputLatency?: number;
+    state = "running";
+    resumeTo = "running";
+    listeners = new Set<() => void>();
+    resume = vi.fn(() => {
+      this.setState(this.resumeTo);
+      return Promise.resolve();
+    });
+    setState(next: string) {
+      if (next === this.state) return;
+      this.state = next;
+      this.listeners.forEach((listener) => listener());
+    }
+    addEventListener(_type: string, listener: () => void) {
+      this.listeners.add(listener);
+    }
+    removeEventListener(_type: string, listener: () => void) {
+      this.listeners.delete(listener);
+    }
+  }
+  const context = { raw: new FakeAudioContext() };
   const start = vi.fn(() => Promise.resolve());
 
   return {
@@ -201,7 +227,7 @@ const tone = vi.hoisted(() => {
       draw.schedule.mockClear();
       draw.cancel.mockClear();
       clock.toneNow = 10;
-      context.raw = {};
+      context.raw = new FakeAudioContext();
       start.mockClear();
     },
   };
@@ -623,7 +649,7 @@ describe("sync diagnostics (#31)", () => {
   });
 
   it("records an on-time start: startAt, offset, planned time, no late join", async () => {
-    tone.context.raw = { baseLatency: 0.005, outputLatency: 0.02 };
+    Object.assign(tone.context.raw, { baseLatency: 0.005, outputLatency: 0.02 });
     const { engine } = await diagLoaded(200);
     const listener = vi.fn();
     engine.subscribeSyncStats(listener);
@@ -702,7 +728,7 @@ describe("sync diagnostics (#31)", () => {
   });
 
   it("reports latencies the browser lacks as unavailable", async () => {
-    tone.context.raw = { baseLatency: 0.01 };
+    Object.assign(tone.context.raw, { baseLatency: 0.01 });
     const { engine } = await diagLoaded(0);
     engine.startAt(NOW_MS + 300);
     expect(engine.getSyncStats()).toMatchObject({ baseLatencySec: 0.01, outputLatencySec: null });
@@ -927,5 +953,144 @@ describe("disposing every node (#14)", () => {
     await expect(engine.load()).rejects.toThrow("Couldn't prepare the reverb.");
     expect(tone.FakeNode.all.every((node) => node.disposed)).toBe(true);
     expect(tone.FakeSequence.all).toHaveLength(0);
+  });
+});
+
+describe("resuming the audio context (#32)", () => {
+  /** A page whose visibility the test flips, and a window that gets pageshow. */
+  function fakePage() {
+    const listeners = new Map<string, Set<() => void>>();
+    const target = {
+      addEventListener: (type: string, fn: () => void) => {
+        listeners.set(type, (listeners.get(type) ?? new Set()).add(fn));
+      },
+      removeEventListener: (type: string, fn: () => void) => {
+        listeners.get(type)?.delete(fn);
+      },
+    };
+    const page = { hidden: false };
+    const dispatch = (type: string) => [...(listeners.get(type) ?? [])].forEach((fn) => fn());
+    return {
+      doc: {
+        ...target,
+        get hidden() {
+          return page.hidden;
+        },
+      },
+      win: target,
+      dispatch,
+      count: () => [...listeners.values()].reduce((sum, set) => sum + set.size, 0),
+      setHidden(hidden: boolean) {
+        page.hidden = hidden;
+        dispatch("visibilitychange");
+      },
+    };
+  }
+
+  async function resumeSetup() {
+    const page = fakePage();
+    const store = createRoomStore();
+    store.getState().enterRoom({ code: "k7x2mq", mode: "jam" });
+    const engine = new AudioEngine({ store, now: () => NOW_MS, doc: page.doc, win: page.win });
+    await engine.load();
+    return { page, store, engine, raw: tone.context.raw };
+  }
+
+  /** Hide the tab, let Safari suspend the context, and come back. */
+  async function hideAndReturn({ page, raw }: Awaited<ReturnType<typeof resumeSetup>>) {
+    page.setHidden(true);
+    raw.setState("suspended");
+    page.setHidden(false);
+    await Promise.resolve();
+  }
+
+  it("watches the context only from load() on, once", async () => {
+    const page = fakePage();
+    const store = createRoomStore();
+    const engine = new AudioEngine({ store, now: () => NOW_MS, doc: page.doc, win: page.win });
+    expect(page.count()).toBe(0);
+    await engine.load();
+    const listeners = page.count();
+    expect(listeners).toBeGreaterThan(0);
+    await engine.load();
+    expect(page.count()).toBe(listeners);
+    expect(tone.context.raw.listeners.size).toBe(1);
+  });
+
+  it("re-aligns a playing room with startAt(transport.startAt) after a resume", async () => {
+    const ctx = await resumeSetup();
+    const startAt = NOW_MS - 3_000;
+    ctx.store.getState().receiveTransportStarted({ startAt, bpm: 120 });
+    tone.transport.start.mockClear();
+    tone.transport.stop.mockClear();
+
+    await hideAndReturn(ctx);
+
+    expect(ctx.raw.resume).toHaveBeenCalledTimes(1);
+    expect(tone.transport.stop).toHaveBeenCalled();
+    expect(tone.transport.start).toHaveBeenCalledTimes(1);
+    const position = loopPosition(NOW_MS + LATE_JOIN_LEAD_SEC * 1_000, startAt, 120);
+    expect(tone.transport.start.mock.lastCall?.[0]).toBeCloseTo(10 + LATE_JOIN_LEAD_SEC);
+    expect(tone.transport.start.mock.lastCall?.[1]).toBeCloseTo(position);
+    expect(ctx.engine.getSyncStats().start?.startAtMs).toBe(startAt);
+    expect(ctx.engine.getAudioState()).toBe("running");
+  });
+
+  it("does not restart a stopped room after a resume", async () => {
+    const ctx = await resumeSetup();
+    await hideAndReturn(ctx);
+    expect(ctx.raw.resume).toHaveBeenCalledTimes(1);
+    expect(tone.transport.start).not.toHaveBeenCalled();
+  });
+
+  it("does nothing when the tab comes back with the context still running", async () => {
+    const ctx = await resumeSetup();
+    ctx.store.getState().receiveTransportStarted({ startAt: NOW_MS + 300, bpm: 120 });
+    tone.transport.start.mockClear();
+    ctx.page.setHidden(true);
+    ctx.page.setHidden(false);
+    await Promise.resolve();
+    expect(ctx.raw.resume).not.toHaveBeenCalled();
+    expect(tone.transport.start).not.toHaveBeenCalled();
+  });
+
+  it("signals needs-gesture, and resume() inside the tap restores running and re-aligns", async () => {
+    const ctx = await resumeSetup();
+    ctx.store.getState().receiveTransportStarted({ startAt: NOW_MS - 3_000, bpm: 120 });
+    tone.transport.start.mockClear();
+    const listener = vi.fn();
+    ctx.engine.subscribeAudioState(listener);
+    ctx.raw.resumeTo = "suspended"; // iOS: no resume without a gesture
+
+    await hideAndReturn(ctx);
+    await Promise.resolve();
+    expect(ctx.engine.getAudioState()).toBe("needs-gesture");
+    expect(listener).toHaveBeenCalled();
+    expect(tone.transport.start).not.toHaveBeenCalled();
+
+    ctx.raw.resumeTo = "running";
+    ctx.engine.resume();
+    expect(ctx.raw.resume).toHaveBeenCalledTimes(2); // synchronously, inside the click
+    expect(ctx.engine.getAudioState()).toBe("running");
+    expect(tone.transport.start).toHaveBeenCalledTimes(1);
+  });
+
+  it("pageshow (back/forward cache) resumes too", async () => {
+    const ctx = await resumeSetup();
+    ctx.raw.setState("interrupted"); // visible, so it resumes at once
+    expect(ctx.raw.resume).toHaveBeenCalledTimes(1);
+    await Promise.resolve();
+    ctx.raw.state = "suspended"; // quietly suspended again, as a restored page can be
+    ctx.page.dispatch("pageshow");
+    expect(ctx.raw.resume).toHaveBeenCalledTimes(2);
+  });
+
+  it("dispose() stops the watcher", async () => {
+    const ctx = await resumeSetup();
+    ctx.engine.dispose();
+    expect(ctx.page.count()).toBe(0);
+    expect(ctx.raw.listeners.size).toBe(0);
+    await hideAndReturn(ctx);
+    expect(ctx.raw.resume).not.toHaveBeenCalled();
   });
 });

@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { getAudioEngine, type SyncStatsSignal } from "../../audio";
+import { getAudioEngine, type AudioStateSignal, type SyncStatsSignal } from "../../audio";
 import { SYNC_TARGET_MS, withinTarget } from "../../audio/syncStats";
 import { useClockStore } from "../../store/clockStore";
 import { useRoomStore } from "../../store/roomStore";
 import { selectBpm } from "../../store/selectors";
+import { useAudioState } from "../studio/useAudioState";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { formatAge, formatLatency, formatMs, formatServerMs, formatSignedMs } from "./syncFormat";
@@ -21,6 +22,8 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 export interface SyncOverlayProps {
   /** The engine's diagnostics; the app's engine by default. */
   signal?: SyncStatsSignal;
+  /** The engine's audio state (#32); the app's engine by default. */
+  audio?: AudioStateSignal;
   /** Wall-clock ms for "last sync"; injectable for tests. */
   now?: () => number;
 }
@@ -31,8 +34,13 @@ export interface SyncOverlayProps {
  * grid. "Actual" is the scheduled audio time converted to server time, not a microphone
  * measurement: the recorded two-device test is the real proof. Mounted by `SyncDebug`.
  */
-export function SyncOverlay({ signal = getAudioEngine(), now = Date.now }: SyncOverlayProps) {
+export function SyncOverlay({
+  signal = getAudioEngine(),
+  audio = getAudioEngine(),
+  now = Date.now,
+}: SyncOverlayProps) {
   const stats = useSyncStats(signal);
+  const audioState = useAudioState(audio);
   const synced = useClockStore((s) => s.synced);
   const offset = useClockStore((s) => s.offset);
   const rtt = useClockStore((s) => s.rtt);
@@ -69,6 +77,7 @@ export function SyncOverlay({ signal = getAudioEngine(), now = Date.now }: SyncO
       </div>
       {open && (
         <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+          <Row label="Audio">{audioState}</Row>
           <Row label="Synced">{synced ? "yes" : "no"}</Row>
           <Row label="Offset">{formatSignedMs(offset)}</Row>
           <Row label="RTT">{formatMs(rtt)}</Row>

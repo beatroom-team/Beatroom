@@ -1,3 +1,5 @@
+export { AudioResumeBanner } from "./AudioResumeBanner";
+export type { AudioResumeBannerProps } from "./AudioResumeBanner";
 export { StudioGate, useStudioGate } from "./StudioGate";
 export type { StudioAudio, StudioGateProps } from "./StudioGate";
 export { stubAudio } from "./stubAudio";

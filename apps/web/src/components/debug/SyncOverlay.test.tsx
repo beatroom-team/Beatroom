@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SyncStats } from "../../audio";
 import { EMPTY_SYNC_STATS } from "../../audio/syncStats";
 import { clockStore } from "../../store/clockStore";
+import { fakeAudioEngine } from "../../test/fakeAudioEngine";
 import { SyncOverlay } from "./SyncOverlay";
 
 // jsdom has no Web Audio: the overlay gets an injected signal, never the real engine.
@@ -42,6 +43,7 @@ describe("SyncOverlay", () => {
     const panel = screen.getByRole("complementary", { name: "Sync debug" });
     expect(panel).toHaveAttribute("aria-live", "off");
     expect(within(panel).getByRole("heading", { name: "Sync debug" })).toBeInTheDocument();
+    expect(value("Audio")).toBe("running");
     expect(value("Synced")).toBe("no");
     expect(value("RTT")).toBe("n/a");
     expect(value("Last sync")).toBe("never");
@@ -88,6 +90,14 @@ describe("SyncOverlay", () => {
     expect(value("Error")).toBe("+4.0 ms< 20 ms");
     expect(value("Base latency")).toBe("5.3 ms");
     expect(value("Output latency")).toBe("n/a");
+  });
+
+  it("shows the audio state the resume watcher reports (#32)", () => {
+    render(<SyncOverlay signal={fakeSignal()} now={() => 0} />);
+    act(() => fakeAudioEngine.setAudioState("needs-gesture"));
+    expect(value("Audio")).toBe("needs-gesture");
+    act(() => fakeAudioEngine.setAudioState("running"));
+    expect(value("Audio")).toBe("running");
   });
 
   it("flags an error at or over 20 ms", () => {
