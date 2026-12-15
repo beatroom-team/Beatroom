@@ -188,3 +188,114 @@ describe("roomStateFromPayload", () => {
     ]);
   });
 });
+
+describe("keys in the room state (#122)", () => {
+  const keys = (s: RoomState) => s.grids.main!.keys;
+
+  it("gives every grid an empty keys track", () => {
+    expect(keys(jam())).toEqual({
+      id: "keys",
+      notes: [],
+      volume: 0,
+      muted: false,
+      effects: { filterFreq: 18_000, reverbWet: 0, delayWet: 0 },
+    });
+    const duel = createRoomState({ code: "k7x2mq", mode: "duel" });
+    expect(duel.grids.A!.keys.notes).toEqual([]);
+    expect(duel.grids.B!.keys).not.toBe(duel.grids.A!.keys);
+  });
+
+  it("sets notes on and off, keeping the drum tracks by reference", () => {
+    const start = jam();
+    const on = roomReducer(start, {
+      type: "setNote",
+      gridId: "main",
+      step: 4,
+      pitch: 67,
+      on: true,
+      userId: "u-arda",
+    });
+    expect(keys(on).notes).toEqual([{ step: 4, pitch: 67, by: "u-arda" }]);
+    expect(on.version).toBe(1);
+    expect(on.grids.main!.tracks).toBe(start.grids.main!.tracks);
+
+    const off = roomReducer(on, {
+      type: "setNote",
+      gridId: "main",
+      step: 4,
+      pitch: 67,
+      on: false,
+      userId: "x",
+    });
+    expect(keys(off).notes).toEqual([]);
+  });
+
+  it("ignores a fourth note on a step, steps out of range and unchanged notes", () => {
+    let s = jam();
+    for (const pitch of [60, 64, 67]) {
+      s = roomReducer(s, {
+        type: "setNote",
+        gridId: "main",
+        step: 0,
+        pitch,
+        on: true,
+        userId: "u",
+      });
+    }
+    for (const action of [
+      { step: 0, pitch: 71, on: true },
+      { step: 16, pitch: 60, on: true },
+      { step: 1, pitch: 60, on: false },
+    ]) {
+      expect(roomReducer(s, { type: "setNote", gridId: "main", userId: "u", ...action })).toBe(s);
+    }
+  });
+
+  it("patches the keys mix with setTrack and keeps the drum tracks", () => {
+    const start = jam();
+    const next = roomReducer(start, {
+      type: "setTrack",
+      gridId: "main",
+      trackId: "keys",
+      patch: { muted: true, effects: { delayWet: 0.3 } },
+    });
+    expect(keys(next)).toMatchObject({ muted: true, effects: { delayWet: 0.3, reverbWet: 0 } });
+    expect(next.grids.main!.tracks).toBe(start.grids.main!.tracks);
+  });
+
+  it("keeps keys when a drum track changes", () => {
+    const start = jam();
+    const next = roomReducer(start, {
+      type: "setTrack",
+      gridId: "main",
+      trackId: "kick",
+      patch: { volume: -3 },
+    });
+    expect(next.grids.main!.keys).toBe(start.grids.main!.keys);
+  });
+
+  it("copies the server's keys track", () => {
+    const grid = createEmptyGrid();
+    grid.keys.notes.push({ step: 1, pitch: 62, by: "u-ben" });
+    grid.keys.volume = -4;
+    const payload: RoomStatePayload = {
+      code: "k7x2mq",
+      mode: "jam",
+      maxPlayers: 2,
+      bpm: 120,
+      grids: { main: grid },
+      transport: { playing: false, startAt: null },
+      users: [],
+      version: 1,
+      selfId: "u-arda",
+    };
+    const mapped = roomStateFromPayload(payload).grids.main!.keys;
+    expect(mapped).toMatchObject({
+      id: "keys",
+      volume: -4,
+      notes: [{ step: 1, pitch: 62, by: "u-ben" }],
+    });
+    expect(mapped.notes).not.toBe(grid.keys.notes);
+    expect(mapped.notes[0]).not.toBe(grid.keys.notes[0]);
+  });
+});

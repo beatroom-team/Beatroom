@@ -1,8 +1,10 @@
 import {
   EVENTS,
+  MIX_TRACK_IDS,
   TRACK_IDS,
   type ClientToServerEvents,
   type JoinRoomPayload,
+  type MixTrackId,
   type ServerToClientEvents,
   type TrackId,
 } from "@beatroom/shared";
@@ -56,6 +58,8 @@ function ioConnect(url: string): ClientSocket {
 }
 
 const isTrackId = (id: string): id is TrackId => (TRACK_IDS as readonly string[]).includes(id);
+const isMixTrackId = (id: string): id is MixTrackId =>
+  (MIX_TRACK_IDS as readonly string[]).includes(id);
 
 /**
  * One typed socket for the app (guide §6.1): server events go into the room store, and the
@@ -123,6 +127,7 @@ export function createSocketClient({
   socket.on(EVENTS.USER_JOINED, ({ user }) => actions().userJoined(user));
   socket.on(EVENTS.USER_LEFT, ({ user }) => actions().userLeft(user));
   socket.on(EVENTS.STEP_CHANGED, (event) => actions().receiveStepChanged(event));
+  socket.on(EVENTS.NOTE_CHANGED, (event) => actions().receiveNoteChanged(event));
   socket.on(EVENTS.TRACK_CHANGED, (event) => actions().receiveTrackChanged(event));
   // Play/stop/BPM are not optimistic: the store changes only here (#29).
   socket.on(EVENTS.BPM_CHANGED, (event) => actions().receiveBpmChanged(event));
@@ -159,7 +164,12 @@ export function createSocketClient({
       }
       case "setTrack": {
         const { gridId, trackId, patch } = intent;
-        if (isTrackId(trackId)) socket.emit(EVENTS.SET_TRACK, { gridId, trackId, patch });
+        if (isMixTrackId(trackId)) socket.emit(EVENTS.SET_TRACK, { gridId, trackId, patch });
+        return;
+      }
+      case "setNote": {
+        const { gridId, step, pitch, on } = intent;
+        socket.emit(EVENTS.SET_NOTE, { gridId, step, pitch, on });
         return;
       }
     }

@@ -219,6 +219,22 @@ describe("server events → store", () => {
     expect(store.getState().version).toBe(2);
   });
 
+  it("hydrates keys notes and applies note-changed (#122)", () => {
+    const { socket, store, joined } = setup();
+    joined();
+    expect(store.getState().grids.main!.keys.notes).toEqual([]);
+    socket.serverEmit(EVENTS.NOTE_CHANGED, {
+      gridId: "main",
+      step: 3,
+      pitch: 62,
+      on: true,
+      version: 4,
+      by: BEN.id,
+    });
+    expect(store.getState().grids.main!.keys.notes).toEqual([{ step: 3, pitch: 62, by: BEN.id }]);
+    expect(store.getState().version).toBe(4);
+  });
+
   it("maps bpm-changed, transport-started and transport-stopped", () => {
     const { socket, store, joined } = setup();
     joined();
@@ -259,6 +275,23 @@ describe("store intents → server", () => {
         },
       },
     ]);
+  });
+
+  it("emits set-note and set-track for keys (#122)", () => {
+    const { socket, store, joined } = setup();
+    joined();
+    store.getState().toggleNote("main", 3, 60, "u-arda");
+    store.getState().toggleNote("main", 3, 60, "u-arda");
+    store.getState().setTrack("main", "keys", { volume: -6 });
+    expect(sent(socket)).toEqual([
+      { event: EVENTS.SET_NOTE, payload: { gridId: "main", step: 3, pitch: 60, on: true } },
+      { event: EVENTS.SET_NOTE, payload: { gridId: "main", step: 3, pitch: 60, on: false } },
+      {
+        event: EVENTS.SET_TRACK,
+        payload: { gridId: "main", trackId: "keys", patch: { volume: -6 } },
+      },
+    ]);
+    expect(store.getState().grids.main!.keys.volume).toBe(-6);
   });
 
   it("emits play, stop and set-bpm and waits for the server's answer (#29)", () => {
