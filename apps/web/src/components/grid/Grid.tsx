@@ -97,7 +97,12 @@ export function Grid({
       aria-colcount={cols + 1}
       onKeyDown={onKeyDown}
       onFocus={onFocus}
-      className={cx("flex max-w-full flex-col gap-1 overflow-x-auto p-1", className)}
+      className={cx(
+        // The channel rack: a dark, slightly raised panel holding one strip per track.
+        "flex max-w-full flex-col gap-1.5 overflow-x-auto rounded-[6px] border border-black/60 bg-[#1d1b19] p-2",
+        "shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_6px_16px_-8px_rgb(0_0_0/0.8)]",
+        className,
+      )}
     >
       {tracks.map((track, row) => (
         <TrackRow

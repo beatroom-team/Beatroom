@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ROLL_PITCHES, isOctaveStart, rowAuthors } from "./rollRows";
+import { ROLL_PITCHES, blackKeyAbove, isOctaveStart, rowAuthors } from "./rollRows";
 
 describe("piano roll helpers", () => {
   it("lists the 14 scale pitches high to low", () => {
@@ -25,5 +25,23 @@ describe("piano roll helpers", () => {
     expect(authors[0]).toBe("a");
     expect(authors[5]).toBe("b");
     expect(authors.filter(Boolean)).toHaveLength(2);
+  });
+});
+
+describe("blackKeyAbove", () => {
+  it("puts a black key above C, D, F, G and A, never above E or B", () => {
+    // C3 D3 E3 F3 G3 A3 B3 = 48 50 52 53 55 57 59
+    expect([48, 50, 52, 53, 55, 57, 59].map(blackKeyAbove)).toEqual([
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      false,
+    ]);
+  });
+  it("draws five black keys per octave on the roll's keyboard", () => {
+    expect(ROLL_PITCHES.filter(blackKeyAbove)).toHaveLength(10);
   });
 });

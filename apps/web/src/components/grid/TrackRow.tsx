@@ -50,12 +50,29 @@ export const TrackRow = memo(function TrackRow({
         role="rowheader"
         aria-label={rowLabel(name, track)}
         className={cx(
-          "w-20 shrink-0 truncate pr-2 text-sm font-medium text-ink-muted",
-          track.accent && "border-l-4 pl-2",
+          "mr-1 flex w-28 shrink-0 items-center gap-2",
+          track.accent && "rounded-l-[2px] border-l-4 pl-1.5",
         )}
         style={track.accent ? { borderLeftColor: track.accent } : undefined}
       >
-        {name}
+        {/* Channel LED: lit while the track plays, dark when muted. */}
+        <span
+          aria-hidden
+          className={cx(
+            "size-2.5 shrink-0 rounded-full border border-black/60",
+            track.muted ? "bg-surface-600" : "bg-sage shadow-[0_0_6px_rgb(143_179_160/0.8)]",
+          )}
+        />
+        {/* Channel button: a raised name plate, like a channel rack's. */}
+        <span
+          className={cx(
+            "flex h-[calc(var(--spacing-cell)*0.8)] min-w-0 flex-1 items-center truncate rounded-[3px] border border-black/60 px-2",
+            "bg-gradient-to-b from-[#4a4641] to-[#2e2b28] text-xs font-semibold tracking-wide text-ink",
+            "shadow-[inset_0_1px_0_rgb(255_255_255/0.12)]",
+          )}
+        >
+          {name}
+        </span>
       </div>
       {track.pattern.map((author, step) => (
         <StepCell

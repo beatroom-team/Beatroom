@@ -12,7 +12,7 @@ import {
 import { StepCell } from "../grid/StepCell";
 import { nextCell, type CellPos } from "../grid/gridNav";
 import { cx } from "../ui/cx";
-import { ROLL_PITCHES, isOctaveStart, rowAuthors, rowName } from "./rollRows";
+import { ROLL_PITCHES, blackKeyAbove, isOctaveStart, rowAuthors, rowName } from "./rollRows";
 
 export interface PianoRollProps {
   /** Accessible name, e.g. "Keys" or "Keys, side A". */
@@ -46,7 +46,7 @@ interface RollRowProps {
   onToggle: (row: number, step: number) => void;
 }
 
-/** One pitch: a white piano key as the header, then 16 step cells. */
+/** One pitch: a 3D white piano key as the header, then 16 cells of the note grid. */
 const RollRow = memo(function RollRow({
   row,
   pitch,
@@ -63,16 +63,31 @@ const RollRow = memo(function RollRow({
     <div
       role="row"
       data-pitch={pitch}
-      className={cx("flex w-max items-center gap-1", octave && "mb-1")}
+      className={cx("flex w-max items-stretch", octave && "border-b-2 border-black/70")}
     >
       <div
         role="rowheader"
         className={cx(
-          // Every row is a white key: the roll is locked to C major (plan §2.4).
-          "flex h-cell w-20 shrink-0 items-center justify-end rounded-r-cell bg-ink/90 pr-2 font-mono text-xs text-surface-900",
-          octave ? "font-bold" : "text-surface-900/75",
+          // Every row is a white key: the roll is locked to C major (plan §2.4). Shaded
+          // like ivory seen from above: lit along the front edge, shadowed at the back.
+          "relative flex h-[calc(var(--spacing-cell)*0.66)] w-24 shrink-0 items-center justify-end rounded-r-[4px] pr-2 font-mono text-[11px]",
+          "border-y border-r border-black/25 bg-gradient-to-r from-[#bdb5a5] via-[#efe8da] to-[#fbf7ee]",
+          "shadow-[inset_-4px_0_0_rgb(255_255_255/0.6),inset_0_-2px_0_rgb(0_0_0/0.12),3px_0_4px_-2px_rgb(0_0_0/0.6)]",
+          octave ? "font-bold text-surface-900" : "text-surface-900/60",
         )}
       >
+        {blackKeyAbove(pitch) && (
+          // The black key between this white key and the next one up: shorter, raised,
+          // and glossy, overlapping both rows like a real keyboard.
+          <span
+            aria-hidden
+            className={cx(
+              "absolute left-0 top-0 z-10 h-[62%] w-[60%] -translate-y-1/2 rounded-r-[3px]",
+              "bg-gradient-to-b from-[#3a3633] via-[#161412] to-[#050404]",
+              "shadow-[inset_-3px_0_0_rgb(255_255_255/0.08),inset_0_-3px_0_rgb(255_255_255/0.06),2px_3px_4px_rgb(0_0_0/0.7)]",
+            )}
+          />
+        )}
         {name}
       </div>
       {authors.map((author, step) => (
@@ -86,6 +101,7 @@ const RollRow = memo(function RollRow({
           tabbable={step === focusStep}
           readOnly={readOnly}
           onToggle={onToggle}
+          variant="roll"
         />
       ))}
     </div>
@@ -156,7 +172,9 @@ export function PianoRoll({
       onKeyDown={onKeyDown}
       onFocus={onFocus}
       className={cx(
-        "flex max-w-full flex-col gap-1 overflow-x-auto p-1",
+        // A piano-roll window: keyboard on the left, a continuous note grid on the right.
+        "flex max-w-full flex-col overflow-x-auto rounded-[6px] border border-black/60 bg-[#1d1b19] p-2",
+        "shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_6px_16px_-8px_rgb(0_0_0/0.8)]",
         muted && "opacity-40",
         className,
       )}
