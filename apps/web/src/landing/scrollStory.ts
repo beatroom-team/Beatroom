@@ -80,8 +80,12 @@ export function elementPhase(phase: number, k: number, n: number): number {
   return phase < 0 ? -(1 - local(1 + phase)) : local(phase);
 }
 
-/** When the groovebox's keys fly out: around the middle of the third chapter. */
-export const FLIGHT = { center: 0.625, half: 0.11, spread: 0.08 } as const;
+/**
+ * When the groovebox's keys fly: across the whole story. The first key leaves at the
+ * first scroll, all are furthest out at the middle, and the last lands at the end
+ * (a hair inside 0 and 1, so floating point never leaves a key airborne at the ends).
+ */
+export const FLIGHT = { center: 0.5, half: 0.445, spread: 0.1 } as const;
 
 /**
  * How far key `k` of `n` has flown out towards the viewer at story progress `p`: 0 at
