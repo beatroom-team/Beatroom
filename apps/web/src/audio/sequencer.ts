@@ -26,12 +26,26 @@ export function sampleUrls(): ReadonlyMap<TrackId, string> {
 /** The grid shape the sequencer reads: track ids and patterns (author userId or null). */
 export interface SequencerGrid {
   tracks: readonly { id: string; pattern: readonly (string | null)[] }[];
+  /** The keys track's notes (plan §2.4), when the grid has one. */
+  keys?: { notes: readonly { step: number; pitch: number }[] };
 }
 
 /** Ids of the tracks that sound on `step`. A missing grid sounds nothing. */
 export function tracksToTrigger(grid: SequencerGrid | undefined, step: number): string[] {
   if (!grid) return [];
   return grid.tracks.filter((t) => (t.pattern[step] ?? null) !== null).map((t) => t.id);
+}
+
+/** Keys pitches (MIDI) that sound on `step`, low to high, each once. */
+export function pitchesToPlay(grid: SequencerGrid | undefined, step: number): number[] {
+  const notes = grid?.keys?.notes ?? [];
+  const pitches = new Set(notes.filter((n) => n.step === step).map((n) => n.pitch));
+  return [...pitches].sort((a, b) => a - b);
+}
+
+/** Frequency in Hz of a MIDI note (A4 = 69 = 440 Hz, equal temperament). */
+export function midiToHz(pitch: number): number {
+  return 440 * 2 ** ((pitch - 69) / 12);
 }
 
 /**

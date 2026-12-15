@@ -3,7 +3,7 @@
  * from room-state and applies the server's broadcasts through the same reducer.
  * TODO(#5): take Mode, GridId, Track, TRACK_IDS and the user type from @beatroom/shared.
  */
-import { STEPS, type Grid, type RoomStatePayload, type User } from "@beatroom/shared";
+import { STEPS, type Grid, type Note, type RoomStatePayload, type User } from "@beatroom/shared";
 import type { GridTrack } from "../components/grid";
 import type { PresenceUser } from "../components/presence";
 import { clampBpm, type TrackMix, type TrackPatch } from "../components/tracks";
@@ -14,8 +14,12 @@ export const TRACK_IDS = ["kick", "snare", "hat", "clap", "bass", "synth"] as co
 
 export type GridId = "main" | "A" | "B";
 export type RoomTrack = GridTrack & TrackMix & { pattern: (string | null)[] };
+/** The keys track (plan §2.4): sparse notes plus the same mix as a drum track. */
+export type RoomKeys = TrackMix & { notes: Note[] };
 export interface RoomGrid {
   tracks: RoomTrack[];
+  /** Filled from room-state and note-changed by the store (#122). */
+  keys?: RoomKeys;
 }
 
 export interface RoomState {

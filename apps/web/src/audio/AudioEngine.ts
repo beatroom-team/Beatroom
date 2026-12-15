@@ -1,12 +1,14 @@
-import { DEFAULT_BPM, loopPosition } from "@beatroom/shared";
+import { DEFAULT_BPM, KEYS_TRACK_ID, loopPosition } from "@beatroom/shared";
 import {
   Channel,
   FeedbackDelay,
   Filter,
   Gain,
   Player,
+  PolySynth,
   Reverb,
   Sequence,
+  Synth,
   getContext,
   getDraw,
   getTransport,
@@ -19,9 +21,18 @@ import {
   MIN_START_LEAD_SEC,
   STEP_INDICES,
   clampTransportBpm,
+  midiToHz,
+  pitchesToPlay,
   sampleUrls,
   tracksToTrigger,
 } from "./sequencer";
+import {
+  KEYS_NOTE_DURATION,
+  KEYS_PREVIEW_SEC,
+  KEYS_SYNTH_OPTIONS,
+  KEYS_VELOCITY,
+  KEYS_VOICE_DB,
+} from "./keysVoice";
 import {
   DEFAULT_MIX,
   DELAY_FEEDBACK,
@@ -95,22 +106,43 @@ export interface SyncStatsSignal {
 }
 
 /**
- * One track's nodes, built once in `load()` (never per note):
- * Player → lowpass Filter → Channel (volume, mute) → destination, and post-fader sends
- * from the Channel to the shared reverb and delay, so mute and volume silence them too.
+ * One track's mix nodes, built once in `load()` (never per note): lowpass Filter →
+ * Channel (volume, mute) → destination, and post-fader sends from the Channel to the
+ * shared reverb and delay, so mute and volume silence them too.
  */
-interface TrackChain {
-  player: Player;
+interface MixNodes {
   filter: Filter;
   channel: Channel;
   reverbSend: Gain;
   delaySend: Gain;
 }
 
+/** A drum track: a sample Player into its mix nodes. */
+interface TrackChain extends MixNodes {
+  player: Player;
+}
+
+/** The keys track (plan §2.4): a PolySynth into the same mix nodes as a drum track. */
+interface KeysChain extends MixNodes {
+  synth: PolySynth;
+}
+
 /** The send effects every track shares: six tracks, one reverb, one delay. */
 interface SharedEffects {
   reverb: Reverb;
   delay: FeedbackDelay;
+}
+
+function disposeMix(chain: MixNodes): void {
+  chain.filter.dispose();
+  chain.channel.dispose();
+  chain.reverbSend.dispose();
+  chain.delaySend.dispose();
+}
+
+function disposeKeys(chain: KeysChain): void {
+  chain.synth.dispose();
+  disposeMix(chain);
 }
 
 function disposeChain(chain: TrackChain): void {
@@ -134,6 +166,7 @@ export class AudioEngine {
   private readonly getOffset: () => number;
   private readonly urls: ReadonlyMap<string, string>;
   private readonly chains = new Map<string, TrackChain>();
+  private keysChain: KeysChain | null = null;
   private effects: SharedEffects | null = null;
   /** Latest clamped mix per track id, kept before load() so load() builds with it. */
   private readonly mixes = new Map<string, MixValues>();
@@ -171,6 +204,7 @@ export class AudioEngine {
     this.win = win;
     this.bpm = clampTransportBpm(store.getState().bpm) ?? DEFAULT_BPM;
     for (const id of urls.keys()) this.mixes.set(id, DEFAULT_MIX);
+    this.mixes.set(KEYS_TRACK_ID, DEFAULT_MIX);
     this.applyGridMix();
     this.unsubscribeStore = store.subscribe((state, prev) => {
       const grid = state.grids[this.gridId];
@@ -206,6 +240,7 @@ export class AudioEngine {
     };
     const created = new Map<string, TrackChain>();
     for (const id of this.urls.keys()) created.set(id, this.buildChain(id, effects));
+    const keys = this.buildKeysChain(effects);
 
     const errors: Error[] = [];
     let loaded = 0;
@@ -227,12 +262,14 @@ export class AudioEngine {
     const [firstError] = errors;
     if (firstError) {
       created.forEach(disposeChain);
+      disposeKeys(keys);
       effects.reverb.dispose();
       effects.delay.dispose();
       throw firstError;
     }
 
     created.forEach((chain, id) => this.chains.set(id, chain));
+    this.keysChain = keys;
     this.effects = effects;
     getTransport().bpm.value = this.bpm;
     this.sequence = new Sequence<number>(
@@ -342,7 +379,8 @@ export class AudioEngine {
     if (!prev) return;
     const next = clampTrackMix(applyMixPatch(prev, patch));
     this.mixes.set(trackId, next);
-    const chain = this.chains.get(trackId);
+    const chain: MixNodes | null | undefined =
+      trackId === KEYS_TRACK_ID ? this.keysChain : this.chains.get(trackId);
     if (!chain) return;
 
     const { channel, filter, reverbSend, delaySend } = chain;
@@ -361,6 +399,21 @@ export class AudioEngine {
     if (patch.effects?.delayWet !== undefined) {
       delaySend.gain.rampTo(next.effects.delayWet, MIX_RAMP_SEC);
     }
+  }
+
+  /**
+   * Plays one keys note right away, for a click in the piano roll (plan §2.4). Not musical
+   * timing: it is feedback for the click, so it plays now. Does nothing before `load()`
+   * or while the keys track is muted.
+   */
+  previewNote(pitch: number): void {
+    if (!this.keysChain || this.mixes.get(KEYS_TRACK_ID)?.muted) return;
+    this.keysChain.synth.triggerAttackRelease(
+      midiToHz(pitch),
+      KEYS_PREVIEW_SEC,
+      toneNow(),
+      KEYS_VELOCITY,
+    );
   }
 
   /** Playhead signal for the UI (`useSyncExternalStore`). Returns the unsubscribe. */
@@ -418,6 +471,10 @@ export class AudioEngine {
     }
     this.chains.forEach(disposeChain);
     this.chains.clear();
+    if (this.keysChain) {
+      disposeKeys(this.keysChain);
+      this.keysChain = null;
+    }
     if (this.effects) {
       this.effects.reverb.dispose();
       this.effects.delay.dispose();
@@ -462,31 +519,54 @@ export class AudioEngine {
   private onStep(time: number, step: number): void {
     const grid = this.store.getState().grids[this.gridId];
     for (const id of tracksToTrigger(grid, step)) this.chains.get(id)?.player.start(time);
+    const pitches = pitchesToPlay(grid, step);
+    if (pitches.length > 0) {
+      this.keysChain?.synth.triggerAttackRelease(
+        pitches.map(midiToHz),
+        KEYS_NOTE_DURATION,
+        time,
+        KEYS_VELOCITY,
+      );
+    }
     if (this.measureNextStep) this.measureFirstStep(time, step);
     // Draw runs the callback on the animation frame closest to `time`, in step with the audio.
     getDraw().schedule(() => this.emit(step), time);
   }
 
-  /** Builds one track's chain with its latest mix (see `TrackChain`). */
-  private buildChain(id: string, effects: SharedEffects): TrackChain {
+  /** Builds one track's mix nodes with its latest mix (see `MixNodes`). */
+  private buildMix(id: string, effects: SharedEffects): MixNodes {
     const mix = this.mixes.get(id) ?? DEFAULT_MIX;
-    const chain: TrackChain = {
-      player: new Player(),
+    const nodes: MixNodes = {
       filter: new Filter({ type: "lowpass", frequency: mix.effects.filterFreq }),
       channel: new Channel({ volume: mix.volume, mute: mix.muted }).toDestination(),
       reverbSend: new Gain(mix.effects.reverbWet).connect(effects.reverb),
       delaySend: new Gain(mix.effects.delayWet).connect(effects.delay),
     };
+    nodes.filter.connect(nodes.channel);
+    nodes.channel.connect(nodes.reverbSend);
+    nodes.channel.connect(nodes.delaySend);
+    return nodes;
+  }
+
+  /** Builds one drum track's chain (see `TrackChain`). */
+  private buildChain(id: string, effects: SharedEffects): TrackChain {
+    const chain: TrackChain = { player: new Player(), ...this.buildMix(id, effects) };
     chain.player.connect(chain.filter);
-    chain.filter.connect(chain.channel);
-    chain.channel.connect(chain.reverbSend);
-    chain.channel.connect(chain.delaySend);
+    return chain;
+  }
+
+  /** Builds the keys chain: a soft PolySynth into the keys mix nodes (see `KeysChain`). */
+  private buildKeysChain(effects: SharedEffects): KeysChain {
+    const synth = new PolySynth(Synth, KEYS_SYNTH_OPTIONS);
+    synth.volume.value = KEYS_VOICE_DB;
+    const chain: KeysChain = { synth, ...this.buildMix(KEYS_TRACK_ID, effects) };
+    chain.synth.connect(chain.filter);
     return chain;
   }
 
   /** Store → engine: apply only the mix fields that changed on the active grid. */
   private followMix(grid: NonNullable<EngineState["grids"][GridId]>): void {
-    for (const track of grid.tracks) {
+    for (const track of grid.keys ? [...grid.tracks, grid.keys] : grid.tracks) {
       const current = this.mixes.get(track.id);
       const patch = current && mixPatch(current, clampTrackMix(track));
       if (patch) this.setTrack(track.id, patch);
@@ -497,6 +577,7 @@ export class AudioEngine {
   private applyGridMix(): void {
     const grid = this.store.getState().grids[this.gridId];
     for (const track of grid?.tracks ?? []) this.setTrack(track.id, track);
+    if (grid?.keys) this.setTrack(KEYS_TRACK_ID, grid.keys);
   }
 
   /** Store → transport, through the pure `planTransport` decision. */
