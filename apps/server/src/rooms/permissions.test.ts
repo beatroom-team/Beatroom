@@ -1,6 +1,6 @@
 import { ERROR_CODES } from "@beatroom/shared";
 import { describe, expect, it } from "vitest";
-import { canChangeBpm, canControlTransport, canEditTrack } from "./permissions.js";
+import { canChangeBpm, canControlTransport, canEditTrack, canFinishWork } from "./permissions.js";
 import { RoomManager } from "./RoomManager.js";
 
 describe("canEditTrack", () => {
@@ -118,5 +118,62 @@ describe("canControlTransport / canChangeBpm", () => {
     expect(canChangeBpm(room, user)).toBeNull();
     match.phase = "results";
     expect(canChangeBpm(room, user)).toBe(ERROR_CODES.WRONG_PHASE);
+  });
+});
+
+describe("canFinishWork and the lock after it (plan §2.6)", () => {
+  function roomWith(mode: "jam" | "chaos" | "duel") {
+    const rooms = new RoomManager();
+    const room = rooms.createRoom(mode);
+    const add = (nickname: string, role: "player" | "spectator") => {
+      const added = rooms.addUser({
+        roomCode: room._id,
+        socketId: nickname,
+        nickname,
+        color: "#00ffaa",
+        role,
+      });
+      if (!added.ok) throw new Error("setup failed");
+      return added.user;
+    };
+    return { room, player: add("Alice", "player"), spectator: add("Viewer", "spectator") };
+  }
+
+  it("lets a player finish an Open Floor session, once", () => {
+    const { room, player, spectator } = roomWith("jam");
+    expect(canFinishWork(room, player)).toBeNull();
+    expect(canFinishWork(room, spectator)).toBe(ERROR_CODES.NOT_ALLOWED);
+    room.finished = { name: "Night Drive", finishedAt: 1, by: player.id };
+    expect(canFinishWork(room, player)).toBe(ERROR_CODES.ALREADY_FINISHED);
+  });
+
+  it("lets Wild Card name its record only while no round is running", () => {
+    const { room, player } = roomWith("chaos");
+    room.chaos = {
+      ownership: {},
+      frozen: {},
+      roundEndsAt: 10,
+      lastEventType: null,
+      eventTimer: null,
+      roundTimer: null,
+      effectTimers: new Set(),
+    };
+    expect(canFinishWork(room, player)).toBe(ERROR_CODES.WRONG_PHASE);
+    room.chaos = undefined;
+    expect(canFinishWork(room, player)).toBeNull();
+  });
+
+  it("leaves Face-Off and Tag Team to their match flow", () => {
+    const { room, player } = roomWith("duel");
+    expect(canFinishWork(room, player)).toBe(ERROR_CODES.NOT_ALLOWED);
+  });
+
+  it("locks the grid, keys and tempo of a finished record, but keeps the loop playable", () => {
+    const { room, player } = roomWith("jam");
+    room.finished = { name: "Night Drive", finishedAt: 1, by: player.id };
+    expect(canEditTrack(room, player, "main", "kick")).toBe(ERROR_CODES.ALREADY_FINISHED);
+    expect(canEditTrack(room, player, "main", "keys")).toBe(ERROR_CODES.ALREADY_FINISHED);
+    expect(canChangeBpm(room, player)).toBe(ERROR_CODES.ALREADY_FINISHED);
+    expect(canControlTransport(room, player)).toBeNull();
   });
 });

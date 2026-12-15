@@ -15,6 +15,7 @@ export const selectVersion = (s: RoomStore) => s.version;
 export const selectConnection = (s: RoomStore) => s.connection;
 export const selectMeId = (s: RoomStore) => s.meId;
 export const selectJoinError = (s: RoomStore) => s.joinError;
+export const selectFinished = (s: RoomStore) => s.finished;
 
 export const selectTracks =
   (gridId: GridId) =>

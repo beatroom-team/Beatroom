@@ -19,6 +19,7 @@ export function toRoomDocument(room: LiveRoom): Room {
     bpm: room.bpm,
     grids: room.grids,
     version: room.version,
+    ...(room.finished ? { finished: { ...room.finished } } : {}),
     createdAt: room.createdAt,
     updatedAt: room.updatedAt,
   };

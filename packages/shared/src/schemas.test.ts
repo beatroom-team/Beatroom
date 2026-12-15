@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { BPM_MAX, BPM_MIN, STEPS, VOLUME_MAX, VOLUME_MIN } from "./constants.js";
 import {
+  FinishWorkSchema,
+  RECORD_NAME_MAX,
   CastVoteSchema,
   ChooseSideSchema,
   ClockPingSchema,
@@ -236,5 +238,24 @@ describe("SetNoteSchema", () => {
     expect(SetNoteSchema.safeParse({ ...valid, step: 16 }).success).toBe(false);
     expect(SetNoteSchema.safeParse({ ...valid, step: -1 }).success).toBe(false);
     expect(SetNoteSchema.safeParse({ gridId: "main", step: 1, pitch: 60 }).success).toBe(false);
+  });
+});
+
+describe("FinishWorkSchema", () => {
+  it("trims the record name and collapses its spaces", () => {
+    expect(FinishWorkSchema.parse({ name: "  Night   Drive\tEdit " })).toEqual({
+      name: "Night Drive Edit",
+    });
+  });
+
+  it("refuses an empty name, a name over the limit, and control characters", () => {
+    for (const name of ["", "   ", "a".repeat(RECORD_NAME_MAX + 1), "Night\u0000Drive", 42]) {
+      expect(FinishWorkSchema.safeParse({ name }).success).toBe(false);
+    }
+    expect(FinishWorkSchema.safeParse({ name: "a".repeat(RECORD_NAME_MAX) }).success).toBe(true);
+  });
+
+  it("keeps names in any language and with emoji", () => {
+    expect(FinishWorkSchema.parse({ name: "Gece Yarısı 🎧" }).name).toBe("Gece Yarısı 🎧");
   });
 });

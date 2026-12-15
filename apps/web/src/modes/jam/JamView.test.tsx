@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../../components/ui/Toast";
@@ -167,5 +167,34 @@ describe("JamView", () => {
       </MemoryRouter>,
     );
     expect(screen.getByRole("grid", { name: "Keys" })).toHaveAttribute("aria-readonly", "true");
+    expect(screen.queryByRole("button", { name: "Finish work" })).not.toBeInTheDocument();
+  });
+
+  it("finishes the work: names the record, then everyone lands on the outcome (#140)", async () => {
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: "Finish work" }));
+    const dialog = screen.getByRole("dialog", { name: "Finish work" });
+    const name = within(dialog).getByRole("textbox", { name: "Record name" });
+    expect((name as HTMLInputElement).value).toMatch(/^Open Floor Session · /);
+    fireEvent.change(name, { target: { value: "Night Drive" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Finish work" }));
+    // Not optimistic: the studio stays until the server answers.
+    expect(sent).toContainEqual({ kind: "finishWork", name: "Night Drive" });
+    expect(screen.getByRole("grid", { name: "Shared grid" })).toBeInTheDocument();
+
+    act(() =>
+      roomStore
+        .getState()
+        .receiveWorkFinished({ name: "Night Drive", finishedAt: 1, by: "me", version: 3 }),
+    );
+    expect(screen.getByRole("heading", { name: "Night Drive" })).toBeInTheDocument();
+    expect(screen.queryByRole("grid", { name: "Shared grid" })).not.toBeInTheDocument();
+    // The header no longer offers it (the dialog fades out on its own).
+    expect(
+      within(screen.getByRole("banner")).queryByRole("button", { name: "Finish work" }),
+    ).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    // The outcome screen starts the loop through the normal play intent.
+    expect(sent).toContainEqual({ kind: "play" });
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applySetNote, applySetTrack, applyToggleStep } from "./mutations.js";
+import { applyFinishWork, applySetNote, applySetTrack, applyToggleStep } from "./mutations.js";
 import { RoomManager } from "./RoomManager.js";
 
 describe("room mutations", () => {
@@ -101,5 +101,24 @@ describe("applySetNote (keys, plan §2.4)", () => {
       patch: { effects: { reverbWet: 0.4 } },
     });
     expect(room.grids.main?.keys.effects.reverbWet).toBe(0.4);
+  });
+});
+
+describe("applyFinishWork (plan §2.6)", () => {
+  it("names the record once, bumps the version and marks the room dirty", () => {
+    const rooms = new RoomManager();
+    const room = rooms.createRoom("jam");
+    room.dirty = false;
+    const before = room.version;
+    const change = applyFinishWork(room, "u1", "Night Drive", 5_000);
+    expect(room.finished).toEqual({ name: "Night Drive", finishedAt: 5_000, by: "u1" });
+    expect(change).toEqual({
+      name: "Night Drive",
+      finishedAt: 5_000,
+      by: "u1",
+      version: before + 1,
+    });
+    expect(room.dirty).toBe(true);
+    expect(room.updatedAt).toEqual(new Date(5_000));
   });
 });

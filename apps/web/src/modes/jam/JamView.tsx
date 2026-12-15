@@ -21,12 +21,17 @@ import { roomStore, useRoomStore } from "../../store/roomStore";
 import { transportStatus } from "../../store/roomState";
 import {
   selectBpm,
+  selectFinished,
   selectKeys,
   selectTracks,
   selectTransport,
   selectUsers,
 } from "../../store/selectors";
 import { Visualizer, createFakeSpectrum } from "../../visualizer";
+import { downloadText } from "../chaos/exportBeat";
+import { FinishWorkDialog } from "../outcome/FinishWorkDialog";
+import { Outcome } from "../outcome/Outcome";
+import { defaultRecordName, recordFileName, recordToJson } from "../outcome/outcomeRules";
 import { useEngineStep } from "./useEngineStep";
 
 export interface JamViewProps {
@@ -66,7 +71,9 @@ export function JamView({
   const bpm = useRoomStore(selectBpm);
   const transport = useRoomStore(selectTransport);
   const people = useRoomStore(selectUsers);
+  const finished = useRoomStore(selectFinished);
   const [shareOpen, setShareOpen] = useState(false);
+  const [finishOpen, setFinishOpen] = useState(false);
   // startAt is server time: compare with the synced clock, not this device's (plan §8).
   const status = transportStatus(transport, serverNow());
   const playheadStep = useEngineStep();
@@ -113,67 +120,102 @@ export function JamView({
           <Button variant="secondary" size="sm" onClick={() => setShareOpen(true)}>
             Share
           </Button>
+          {!readOnly && !finished && (
+            <Button size="sm" onClick={() => setFinishOpen(true)}>
+              Finish work
+            </Button>
+          )}
         </div>
       </header>
       <ShareDialog open={shareOpen} onClose={() => setShareOpen(false)} roomCode={roomCode} />
-
-      <TransportBar
-        status={status}
-        bpm={bpm}
-        onPlay={onPlay}
-        onStop={onStop}
-        onBpmChange={onBpmChange}
-        readOnly={readOnly}
+      <FinishWorkDialog
+        open={finishOpen && !finished}
+        suggestion={defaultRecordName(MODE_INFO.jam.name, new Date(serverNow()))}
+        onClose={() => setFinishOpen(false)}
+        onFinish={(name) => {
+          // Not optimistic: the outcome screen opens when work-finished arrives (plan §2.6).
+          roomStore.getState().finishWork(name);
+          setFinishOpen(false);
+        }}
       />
 
-      <Visualizer
-        source={jamSpectrum}
-        active={status === "playing"}
-        className="rounded-panel bg-surface-900 px-4 py-2 shadow-panel"
-      />
-
-      <main className="flex flex-col gap-4">
-        <section
-          aria-labelledby="jam-grid-title"
-          className="flex flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel"
-        >
-          <h2 id="jam-grid-title" className="text-sm font-semibold text-ink-muted">
-            Pattern
-          </h2>
-          <LiveCursors channel={cursorChannel} me={me} readOnly={readOnly}>
-            <Grid
-              label="Shared grid"
-              tracks={tracks}
-              colorFor={colorFor}
-              playheadStep={playheadStep}
-              onToggle={onToggle}
-              readOnly={readOnly}
-            />
-          </LiveCursors>
-        </section>
-
-        <KeysSection
-          label="Keys"
-          notes={keys?.notes ?? NO_NOTES}
+      {finished ? (
+        <Outcome
+          modeName={MODE_INFO.jam.name}
+          record={{ name: finished.name, bpm, tracks, notes: keys?.notes ?? NO_NOTES }}
+          people={people}
           colorFor={colorFor}
           playheadStep={playheadStep}
-          onToggle={onToggleNote}
-          onPreview={onPreviewNote}
-          readOnly={readOnly}
-          muted={keys?.muted ?? false}
-          cursors={{ channel: cursorChannel, me, readOnly }}
+          playing={status !== "stopped"}
+          canControl={!readOnly}
+          onPlay={onPlay}
+          onStop={onStop}
+          onExport={() => {
+            const record = { name: finished.name, bpm, tracks, notes: keys?.notes ?? NO_NOTES };
+            downloadText(recordFileName(record.name), recordToJson(record));
+          }}
         />
+      ) : (
+        <>
+          <TransportBar
+            status={status}
+            bpm={bpm}
+            onPlay={onPlay}
+            onStop={onStop}
+            onBpmChange={onBpmChange}
+            readOnly={readOnly}
+          />
 
-        <section
-          aria-labelledby="jam-mixer-title"
-          className="flex flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel"
-        >
-          <h2 id="jam-mixer-title" className="text-sm font-semibold text-ink-muted">
-            Mixer
-          </h2>
-          <TrackControlsPanel tracks={mixTracks} onChange={onTrackChange} readOnly={readOnly} />
-        </section>
-      </main>
+          <Visualizer
+            source={jamSpectrum}
+            active={status === "playing"}
+            className="rounded-panel bg-surface-900 px-4 py-2 shadow-panel"
+          />
+
+          <main className="flex flex-col gap-4">
+            <section
+              aria-labelledby="jam-grid-title"
+              className="flex flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel"
+            >
+              <h2 id="jam-grid-title" className="text-sm font-semibold text-ink-muted">
+                Pattern
+              </h2>
+              <LiveCursors channel={cursorChannel} me={me} readOnly={readOnly}>
+                <Grid
+                  label="Shared grid"
+                  tracks={tracks}
+                  colorFor={colorFor}
+                  playheadStep={playheadStep}
+                  onToggle={onToggle}
+                  readOnly={readOnly}
+                />
+              </LiveCursors>
+            </section>
+
+            <KeysSection
+              label="Keys"
+              notes={keys?.notes ?? NO_NOTES}
+              colorFor={colorFor}
+              playheadStep={playheadStep}
+              onToggle={onToggleNote}
+              onPreview={onPreviewNote}
+              readOnly={readOnly}
+              muted={keys?.muted ?? false}
+              cursors={{ channel: cursorChannel, me, readOnly }}
+            />
+
+            <section
+              aria-labelledby="jam-mixer-title"
+              className="flex flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel"
+            >
+              <h2 id="jam-mixer-title" className="text-sm font-semibold text-ink-muted">
+                Mixer
+              </h2>
+              <TrackControlsPanel tracks={mixTracks} onChange={onTrackChange} readOnly={readOnly} />
+            </section>
+          </main>
+        </>
+      )}
     </div>
   );
 }

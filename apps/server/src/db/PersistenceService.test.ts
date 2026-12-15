@@ -51,6 +51,14 @@ describe("PersistenceService", () => {
     expect("match" in doc).toBe(false);
     expect("dirty" in doc).toBe(false);
     expect(doc._id).toBe(room._id);
+    expect("finished" in doc).toBe(false);
+  });
+
+  it("saves the finished record with the room (plan §2.6)", () => {
+    const rooms = new RoomManager();
+    const room = rooms.createRoom("jam");
+    room.finished = { name: "Night Drive", finishedAt: 5_000, by: "u1" };
+    expect(toRoomDocument(room).finished).toEqual(room.finished);
   });
 
   it("coalesces multiple dirty edits into one debounced save after 3 s", async () => {

@@ -7,6 +7,7 @@ import {
   KEYS_TRACK_ID,
   STEPS,
   setNote,
+  type FinishedRecord,
   type Grid,
   type Note,
   type RoomStatePayload,
@@ -41,6 +42,8 @@ export interface RoomState {
   users: PresenceUser[];
   /** Bumped on every applied change; the server's value wins once it exists. */
   version: number;
+  /** The named record once someone used Finish work (plan §2.6); the room is locked. */
+  finished: FinishedRecord | null;
 }
 
 export type RoomAction =
@@ -98,6 +101,7 @@ export function createRoomState({ code, mode, users = [], bpm = 120 }: RoomInit)
     transport: { playing: false, startAt: null },
     users,
     version: 0,
+    finished: null,
   };
 }
 
@@ -135,6 +139,7 @@ export function roomStateFromPayload(payload: RoomStatePayload): RoomState {
     transport: { playing: payload.transport.playing, startAt: payload.transport.startAt },
     users: payload.users.map(presenceUser),
     version: payload.version,
+    finished: payload.finished ? { ...payload.finished } : null,
   };
 }
 

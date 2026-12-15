@@ -71,6 +71,7 @@ describe("createSocketClient", () => {
       EVENTS.BPM_CHANGED,
       EVENTS.TRANSPORT_STARTED,
       EVENTS.TRANSPORT_STOPPED,
+      EVENTS.WORK_FINISHED,
       EVENTS.ERROR,
       EVENTS.CLOCK_PONG,
       "connect",
@@ -292,6 +293,41 @@ describe("store intents → server", () => {
       },
     ]);
     expect(store.getState().grids.main!.keys.volume).toBe(-6);
+  });
+
+  it("emits finish-work and locks in the record only when the server says so (#140)", () => {
+    const { socket, store, joined } = setup();
+    joined();
+    expect(store.getState().finished).toBeNull();
+    store.getState().finishWork("Night Drive");
+    expect(sent(socket)).toEqual([{ event: EVENTS.FINISH_WORK, payload: { name: "Night Drive" } }]);
+    expect(store.getState().finished).toBeNull();
+
+    socket.serverEmit(EVENTS.WORK_FINISHED, {
+      name: "Night Drive",
+      finishedAt: 9_000,
+      by: "u-arda",
+      version: 7,
+    });
+    expect(store.getState()).toMatchObject({
+      finished: { name: "Night Drive", finishedAt: 9_000, by: "u-arda" },
+      version: 7,
+    });
+  });
+
+  it("lands a late joiner on the finished record from room-state (#140)", () => {
+    const { socket, store, client } = setup();
+    client.joinRoom(ARDA);
+    socket.serverConnect();
+    socket.serverEmit(EVENTS.ROOM_STATE, {
+      ...roomStateFor(ARDA, "jam", "u-arda"),
+      finished: { name: "Night Drive", finishedAt: 9_000, by: "u-ben" },
+    });
+    expect(store.getState().finished).toEqual({
+      name: "Night Drive",
+      finishedAt: 9_000,
+      by: "u-ben",
+    });
   });
 
   it("emits play, stop and set-bpm and waits for the server's answer (#29)", () => {

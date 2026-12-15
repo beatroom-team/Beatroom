@@ -5,6 +5,7 @@ import type { RoomManager } from "../rooms/RoomManager.js";
 import type { LiveRoom } from "../rooms/types.js";
 import type { BeatroomIO } from "../server.js";
 import { createCursorRateLimiter, registerCursorHandlers } from "./cursor.js";
+import { registerFinishHandlers } from "./finish.js";
 import { registerGridHandlers } from "./grid.js";
 import { registerMatchHandlers } from "./match.js";
 import { registerRoomHandlers, type RoomLifecycleHooks } from "./room.js";
@@ -40,6 +41,11 @@ export function registerSocketHandlers({
       log,
     });
     registerTransportHandlers(io, socket, rooms, {
+      onRoomDirty: hooks?.onRoomDirty,
+      now,
+      log,
+    });
+    registerFinishHandlers(io, socket, rooms, {
       onRoomDirty: hooks?.onRoomDirty,
       now,
       log,
