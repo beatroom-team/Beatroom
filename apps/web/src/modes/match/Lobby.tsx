@@ -1,4 +1,5 @@
 import { watchingLabel } from "../../components/presence";
+import { MODE_INFO } from "../../components/room/ModePicker";
 import { Avatar } from "../../components/ui/Avatar";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -62,7 +63,7 @@ export function Lobby({ mode, users, meId, onChooseSide, onSetReady }: LobbyProp
     <section aria-labelledby="lobby-title" className="mx-auto flex w-full max-w-3xl flex-col gap-6">
       <header className="text-center">
         <h2 id="lobby-title" className="font-display text-2xl font-semibold">
-          {mode === "team" ? "Team Battle" : "Duel"} lobby
+          {MODE_INFO[mode].name} lobby
         </h2>
         <p role="status" className="mt-1 text-ink-muted">
           {status}

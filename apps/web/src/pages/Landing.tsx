@@ -1,23 +1,152 @@
-import { motion } from "framer-motion";
-import { PadStrip } from "../components/ui/PadStrip";
-import { useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { useNavigate } from "react-router";
-import { ModePicker } from "../components/room/ModePicker";
+import { ModePicker, MODE_INFO } from "../components/room/ModePicker";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import { useToast } from "../components/ui/Toast";
-import { MOTION_MAX_S } from "../components/ui/tokens";
+import { cx } from "../components/ui/cx";
+import { ConsoleScene } from "../landing/ConsoleScene";
+import { ModePreview } from "../landing/ModePreviews";
+import "../landing/landing.css";
+import { chapterAt, chapterPhase, elementPhase, scrollProgress } from "../landing/scrollStory";
 import { useRoomsApi } from "../net/RoomsApiContext";
 import { parseRoomCode } from "../net/roomCode";
-import type { RoomMode } from "../net/roomsApi";
+import { MAX_PLAYERS, ROOM_MODES, type RoomMode } from "../net/roomsApi";
 
-const card = "flex flex-col gap-5 rounded-panel bg-surface-900 p-6 shadow-panel";
+const CHAPTERS = [
+  {
+    label: "01 · The room",
+    title: ["Make the beat.", "Together."],
+    body: "A drum machine and a piano roll you play with friends, live, from any browser.",
+    cta: true,
+  },
+  {
+    label: "02 · The grid",
+    title: ["Sixteen steps.", "Four hands on them."],
+    body: "Every step someone lights shows up for the whole room in their color, on the next beat.",
+    cta: false,
+  },
+  {
+    label: "03 · The sync",
+    title: ["Every device.", "One tempo."],
+    body: "The bar starts at the same moment on every laptop and phone in the room, so nobody drifts.",
+    cta: false,
+  },
+  {
+    label: "04 · The modes",
+    title: ["Jam it, or", "battle it out."],
+    body: "Open Floor, Face-Off, Tag Team and Wild Card. Same instrument, different rules.",
+    cta: true,
+  },
+] as const;
 
-/** Landing (plan §6.1): create a room with a mode, or join one by code or link. */
+/*
+ * Chapter element motion. Each takes a phase: -1 waiting, 0 shown, 1 gone.
+ * Labels wipe in from the left and out to the right, title lines rise out of a mask,
+ * and body copy sharpens out of a blur.
+ */
+function labelWipe(v: number): CSSProperties {
+  const cut = Math.abs(v) * 100;
+  return {
+    clipPath: v <= 0 ? `inset(0 ${cut}% 0 0)` : `inset(0 0 0 ${cut}%)`,
+    transform: `translateX(${v * 16}px)`,
+  };
+}
+
+function bodyBlur(v: number): CSSProperties {
+  const a = Math.abs(v);
+  return {
+    opacity: 1 - a,
+    filter: a > 0.01 ? `blur(${a * 10}px)` : undefined,
+    transform: `translateY(${-v * 14}px)`,
+  };
+}
+
+function MaskedLine({ phase, children }: { phase: number; children: ReactNode }) {
+  return (
+    <span className="block overflow-hidden pb-[0.08em]">
+      <span className="block" style={{ transform: `translateY(${-phase * 110}%)` }}>
+        {children}
+      </span>
+    </span>
+  );
+}
+
+/** Tag lines for the modes list; names come from MODE_INFO. */
+const MODE_ROWS: Record<RoomMode, { tag: string }> = {
+  jam: { tag: "Open session · no timer, no score" },
+  duel: { tag: "1 v 1 · on a theme" },
+  team: { tag: "2 v 2 · shared side grid" },
+  chaos: { tag: "Four players · random events" },
+};
+
+const HOW_STEPS = [
+  ["Open a room", "Pick a mode and get a six-letter code. No account needed."],
+  ["Share the link", "Friends join from a link or a QR code, on a laptop or a phone."],
+  [
+    "Play in sync",
+    "Every step you light shows up for everyone, and the bar plays on every device at once.",
+  ],
+] as const;
+
+const ctaPrimary =
+  "landing-label inline-flex min-h-11 items-center justify-center rounded-[4px] bg-ink px-5 text-surface-950";
+const ctaSecondary =
+  "landing-label inline-flex min-h-11 items-center justify-center rounded-[4px] border border-ink/35 px-5";
+const panel =
+  "landing-reveal flex flex-col gap-5 rounded-[6px] bg-surface-900 p-8 shadow-[inset_0_0_0_1px_rgb(239_232_218/0.1)] md:p-10";
+
+/** Tracks progress through the pinned story section; re-renders only when it moves. */
+function useStoryProgress() {
+  const sectionRef = useRef<HTMLElement>(null);
+  const progress = useRef(0);
+  const [shown, setShown] = useState(0);
+
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const el = sectionRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const p = scrollProgress(rect.top, rect.height, window.innerHeight);
+      progress.current = p;
+      setShown((prev) => (Math.abs(prev - p) > 0.004 ? p : prev));
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, []);
+
+  const getProgress = useCallback(() => progress.current, []);
+  return { sectionRef, progress: shown, getProgress };
+}
+
+/**
+ * Landing (plan §6.1): a pinned scroll story around a 3D console, the modes, then
+ * create a room with a mode or join one by code or link.
+ */
 export function Landing() {
   const api = useRoomsApi();
   const navigate = useNavigate();
   const toast = useToast();
+  const { sectionRef, progress, getProgress } = useStoryProgress();
 
   const [mode, setMode] = useState<RoomMode>("jam");
   const [creating, setCreating] = useState(false);
@@ -45,57 +174,233 @@ export function Landing() {
     void navigate(`/room/${code}`);
   }
 
+  const active = chapterAt(progress, CHAPTERS.length);
+
   return (
-    <main className="mx-auto flex min-h-dvh max-w-4xl flex-col justify-center gap-10 p-6">
-      <motion.header
-        className="flex flex-col items-center gap-3 text-center"
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: MOTION_MAX_S }}
+    <div className="landing-theme min-h-dvh font-sans">
+      <nav aria-label="Main" className="sticky top-0 z-20 border-b border-ink/5 bg-surface-800/90">
+        <div className="mx-auto flex max-w-[1320px] items-center gap-6 px-6 py-3.5 md:px-8">
+          <a
+            href="#top"
+            className="font-display border-[1.5px] border-ink px-2 py-1 text-base leading-none font-extrabold"
+          >
+            BEAT
+            <br />
+            ROOM
+          </a>
+          <div className="landing-label hidden flex-1 justify-center gap-7 md:flex">
+            <a href="#modes" className="hover:text-[var(--brass)]">
+              Modes
+            </a>
+            <a href="#how" className="hover:text-[var(--brass)]">
+              How it works
+            </a>
+            <a href="#start" className="hover:text-[var(--brass)]">
+              Join a room
+            </a>
+          </div>
+          <a href="#start" className={cx(ctaPrimary, "ml-auto min-h-10")}>
+            Start a room
+          </a>
+        </div>
+      </nav>
+
+      <section
+        id="top"
+        ref={sectionRef}
+        aria-label="What Beatroom is"
+        className="relative h-[420vh]"
       >
-        <h1 className="font-display text-5xl font-bold tracking-tight">Beatroom</h1>
-        <PadStrip />
-        <p className="text-ink-muted">Make beats together, in sync, in the browser.</p>
-      </motion.header>
+        <div className="sticky top-0 mx-auto grid h-dvh max-w-[1320px] grid-rows-[auto_1fr] overflow-hidden px-6 pt-24 md:grid-cols-[5fr_7fr] md:grid-rows-1 md:items-center md:gap-10 md:px-8 md:pt-0">
+          <div className="relative z-10 h-[300px] md:h-[340px]">
+            {CHAPTERS.map((chapter, i) => {
+              const phase = chapterPhase(progress, i, CHAPTERS.length);
+              const hidden = Math.abs(phase) >= 0.5;
+              const Heading = i === 0 ? "h1" : "h2";
+              const parts = chapter.cta ? 5 : 4;
+              const el = (k: number) => elementPhase(phase, k, parts);
+              return (
+                <div
+                  key={chapter.label}
+                  aria-hidden={hidden || undefined}
+                  className="absolute inset-0 flex flex-col justify-center gap-5"
+                  style={{ visibility: Math.abs(phase) < 1 ? "visible" : "hidden" }}
+                >
+                  <p className="landing-label text-[var(--brass)]" style={labelWipe(el(0))}>
+                    {chapter.label}
+                  </p>
+                  <Heading className="font-display text-[clamp(36px,4.3vw,66px)] leading-none font-semibold">
+                    <MaskedLine phase={el(1)}>{chapter.title[0]}</MaskedLine>
+                    <MaskedLine phase={el(2)}>{chapter.title[1]}</MaskedLine>
+                  </Heading>
+                  <p
+                    className="max-w-[27em] text-lg leading-relaxed text-ink-muted"
+                    style={bodyBlur(el(3))}
+                  >
+                    {chapter.body}
+                  </p>
+                  {chapter.cta && (
+                    <div className="flex flex-wrap gap-3" style={bodyBlur(el(4))}>
+                      <a href="#start" className={ctaPrimary} tabIndex={hidden ? -1 : undefined}>
+                        Create a room
+                      </a>
+                      <a href="#start" className={ctaSecondary} tabIndex={hidden ? -1 : undefined}>
+                        Join with a code
+                      </a>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            <ol
+              aria-hidden
+              className="landing-label absolute -bottom-14 left-0 flex gap-4 text-[11px]"
+            >
+              {CHAPTERS.map((chapter, i) => (
+                <li
+                  key={chapter.label}
+                  className={cx(
+                    "border-b pb-1.5",
+                    i === active
+                      ? "border-[var(--brass)] text-ink"
+                      : "border-ink/15 text-ink-subtle",
+                  )}
+                >
+                  0{i + 1}
+                </li>
+              ))}
+            </ol>
+          </div>
+          <div className="relative h-full min-h-[320px]">
+            <ConsoleScene getProgress={getProgress} />
+          </div>
+        </div>
+      </section>
 
-      <div className="grid gap-6 md:grid-cols-[3fr_2fr]">
-        <section aria-labelledby="create-title" className={card}>
-          <h2 id="create-title" className="font-display text-xl font-semibold">
-            Create a room
-          </h2>
-          <ModePicker value={mode} onChange={setMode} />
-          <Button size="lg" disabled={creating} onClick={() => void create()}>
-            {creating ? "Creating…" : "Create room"}
-          </Button>
-        </section>
+      <section
+        id="modes"
+        aria-labelledby="modes-title"
+        className="mx-auto max-w-[1320px] px-6 py-24 md:px-8"
+      >
+        <div className="landing-reveal flex flex-wrap items-end justify-between gap-4 border-b border-ink/12 pb-5">
+          <div className="flex flex-col gap-3.5">
+            <p className="landing-label text-ink-subtle">The modes</p>
+            <h2
+              id="modes-title"
+              className="font-display text-[clamp(34px,4vw,56px)] leading-none font-semibold"
+            >
+              Four ways into the room.
+            </h2>
+          </div>
+          <p className="landing-label text-ink-subtle">Same instrument · different rules</p>
+        </div>
+        <ul>
+          {ROOM_MODES.map((m) => (
+            <li
+              key={m}
+              className="landing-reveal group flex flex-wrap items-center gap-8 border-b border-ink/12 py-8"
+            >
+              <div className="flex min-w-0 flex-[1_1_340px] flex-col gap-2.5">
+                <h3 className="font-display text-[clamp(36px,4.4vw,60px)] leading-none font-semibold transition-[color,translate] duration-500 group-hover:translate-x-3 group-hover:text-[var(--brass)]">
+                  {MODE_INFO[m].name}
+                </h3>
+                <p className="landing-label text-[var(--brass)]">{MODE_ROWS[m].tag}</p>
+                <p className="text-[15px] text-ink-muted">{MODE_INFO[m].blurb}</p>
+              </div>
+              <div className="min-w-0 flex-[1_1_360px] rounded-[4px] bg-[var(--well)] p-3.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)]">
+                <ModePreview mode={m} />
+              </div>
+              <p className="landing-label flex-[1_0_140px] md:text-right">
+                {MAX_PLAYERS[m]} players
+              </p>
+            </li>
+          ))}
+        </ul>
+      </section>
 
-        <section aria-labelledby="join-room-title" className={card}>
-          <h2 id="join-room-title" className="font-display text-xl font-semibold">
-            Join a room
-          </h2>
-          <form noValidate onSubmit={join} className="flex flex-col gap-4">
-            <Input
-              label="Room code or link"
-              placeholder="k7x2mq"
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              value={joinInput}
-              onChange={(event) => {
-                setJoinInput(event.target.value);
-                setJoinError(null);
-              }}
-              error={joinError ?? undefined}
-            />
-            <Button type="submit" variant="secondary" size="lg">
-              Join
+      <section
+        id="how"
+        aria-labelledby="how-title"
+        className="mx-auto flex max-w-[1320px] flex-col gap-7 px-6 pb-24 md:px-8"
+      >
+        <h2 id="how-title" className="landing-label landing-reveal text-ink-subtle">
+          How it works
+        </h2>
+        <ol className="grid border-t border-ink/12 md:grid-cols-3">
+          {HOW_STEPS.map(([title, body], i) => (
+            <li
+              key={title}
+              className={cx(
+                "landing-reveal flex flex-col gap-3 py-7 md:px-7",
+                i === 0 ? "md:pl-0" : "md:border-l md:border-ink/12",
+              )}
+            >
+              <span
+                aria-hidden
+                className="font-display text-[44px] font-semibold text-[var(--brass)]"
+              >
+                0{i + 1}
+              </span>
+              <h3 className="font-display text-[22px] font-semibold">{title}</h3>
+              <p className="leading-relaxed text-ink-muted">{body}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <div id="start" className="mx-auto max-w-[1320px] px-6 pb-28 md:px-8">
+        <div className="grid gap-4 md:grid-cols-[3fr_2fr]">
+          <section aria-labelledby="create-title" className={panel}>
+            <p className="landing-label text-ink-subtle">Start</p>
+            <h2 id="create-title" className="font-display text-[34px] font-semibold">
+              Create a room
+            </h2>
+            <ModePicker value={mode} onChange={setMode} />
+            <Button size="lg" disabled={creating} onClick={() => void create()}>
+              {creating ? "Creating…" : "Create room"}
             </Button>
-          </form>
-          <p className="text-xs text-ink-subtle">
-            Got a QR code? Scan it with your camera to open the room.
-          </p>
-        </section>
+          </section>
+
+          <section aria-labelledby="join-room-title" className={panel}>
+            <p className="landing-label text-ink-subtle">Got a code?</p>
+            <h2 id="join-room-title" className="font-display text-[34px] font-semibold">
+              Join a room
+            </h2>
+            <form noValidate onSubmit={join} className="flex flex-col gap-4">
+              <Input
+                label="Room code or link"
+                placeholder="k7x2mq"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={joinInput}
+                onChange={(event) => {
+                  setJoinInput(event.target.value);
+                  setJoinError(null);
+                }}
+                error={joinError ?? undefined}
+              />
+              <Button type="submit" variant="secondary" size="lg">
+                Join
+              </Button>
+            </form>
+            <p className="text-sm text-ink-subtle">
+              Got a QR code? Scan it with your camera to open the room.
+            </p>
+          </section>
+        </div>
       </div>
-    </main>
+
+      <footer className="border-t border-ink/10">
+        <div className="landing-label mx-auto flex max-w-[1320px] flex-wrap justify-between gap-4 px-6 py-7 text-[11px] text-ink-subtle md:px-8">
+          <span>© 2026 Beatroom</span>
+          <span className="flex gap-6">
+            <a href="#modes">Modes</a>
+            <a href="#how">How it works</a>
+            <a href="#start">Join</a>
+          </span>
+        </div>
+      </footer>
+    </div>
   );
 }

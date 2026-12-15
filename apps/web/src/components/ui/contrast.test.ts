@@ -55,7 +55,7 @@ describe("design token contrast (WCAG AA)", () => {
   });
 
   it("filled buttons keep white text readable", () => {
-    // Neon fills take dark text, never white (docs/visual-direction.md §2).
+    // Cream fills take dark text, never white (docs/visual-direction.md §2).
     expect(contrast(token("surface-950"), token("accent"))).toBeGreaterThanOrEqual(4.5);
     expect(contrast("#ffffff", token("danger-strong"))).toBeGreaterThanOrEqual(4.5);
   });

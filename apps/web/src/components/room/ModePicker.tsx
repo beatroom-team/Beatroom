@@ -2,10 +2,10 @@ import { MAX_PLAYERS, ROOM_MODES, type RoomMode } from "../../net/roomsApi";
 import { cx } from "../ui/cx";
 
 export const MODE_INFO: Record<RoomMode, { name: string; blurb: string }> = {
-  jam: { name: "Jam", blurb: "One shared grid, no timer." },
-  duel: { name: "Duel", blurb: "1v1 on a theme. Spectators vote." },
-  team: { name: "Team Battle", blurb: "2v2, teammates share a grid." },
-  chaos: { name: "Chaos", blurb: "Four players, random chaos events." },
+  jam: { name: "Open Floor", blurb: "One shared grid, no timer." },
+  duel: { name: "Face-Off", blurb: "1v1 on a theme. Spectators vote." },
+  team: { name: "Tag Team", blurb: "2v2, teammates share a grid." },
+  chaos: { name: "Wild Card", blurb: "Four players, random chaos events." },
 };
 
 export interface ModePickerProps {

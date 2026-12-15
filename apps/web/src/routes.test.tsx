@@ -26,7 +26,9 @@ function renderAt(path: string) {
 describe("routes", () => {
   it("renders the Landing page at /", () => {
     renderAt("/");
-    expect(screen.getByRole("heading", { name: "Beatroom" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Make the beat.Together." }),
+    ).toBeInTheDocument();
   });
 
   it("renders the join screen for the room at /room/:code", async () => {

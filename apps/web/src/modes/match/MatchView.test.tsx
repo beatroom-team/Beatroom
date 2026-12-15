@@ -118,7 +118,7 @@ describe("MatchView (local stand-in)", () => {
   it("runs a Team Battle with team names and a teammate on the shared grid", () => {
     vi.useFakeTimers();
     renderMatch("player", "team");
-    expect(screen.getByRole("heading", { name: "Team Battle lobby" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Tag Team lobby" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Join team A" }));
     expect(screen.getAllByText(/^Practice \d$/)).toHaveLength(3);
     expect(screen.getByText("Waiting for Arda to get ready")).toBeInTheDocument();
@@ -137,7 +137,7 @@ describe("MatchView (local stand-in)", () => {
   it("lets spectators watch the lobby and build, then vote once", () => {
     vi.useFakeTimers();
     renderMatch("spectator");
-    expect(screen.getByRole("heading", { name: "Duel lobby" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Face-Off lobby" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Ready" })).not.toBeInTheDocument();
     expect(screen.getByText("Spectator")).toBeInTheDocument();
 
