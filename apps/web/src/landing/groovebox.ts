@@ -69,12 +69,12 @@ const noise = (i: number, salt: number) => {
 interface Flyer {
   mesh: THREE.Mesh;
   rest: THREE.Vector3;
-  /** Extra sideways and upward drift, so the keys fan out instead of stacking. */
+  /** Extra sideways and upward drift, so the parts fan out instead of stacking. */
   drift: THREE.Vector3;
   /** Full turns about each axis at the top of the flight. */
   spin: THREE.Vector3;
-  /** Index into the white keys, for the melody; -1 for black keys. */
-  white: number;
+  /** Vertical offset from rest this frame while landed: a pressed key, a pad on the beat. */
+  dip: number;
 }
 
 const std = (color: number, extra: THREE.MeshStandardMaterialParameters = {}) =>
@@ -297,11 +297,12 @@ export function buildGroovebox(): Groovebox {
     emissiveIntensity: 0.35,
     roughness: 0.65,
   });
+  // Everything that flies out on scroll: the keys and the pads.
   const flyers: Flyer[] = [];
-  const addKey = (mesh: THREE.Mesh, white: number) => {
-    group.add(mesh);
+  const flyerOf = new Map<THREE.Object3D, Flyer>();
+  const addFlyer = (mesh: THREE.Mesh) => {
     const i = flyers.length;
-    flyers.push({
+    const f: Flyer = {
       mesh,
       rest: mesh.position.clone(),
       drift: new THREE.Vector3(mesh.position.x * 0.35, 0.5 + noise(i, 1) * 0.9, 0),
@@ -310,22 +311,27 @@ export function buildGroovebox(): Groovebox {
         (noise(i, 3) - 0.5) * 1.6,
         (noise(i, 4) - 0.5) * 2.4,
       ).multiplyScalar(Math.PI),
-      white,
-    });
+      dip: 0,
+    };
+    flyers.push(f);
+    flyerOf.set(mesh, f);
   };
   const whites = Array.from({ length: WHITE_KEYS }, (_, i) => {
     const key = box(keyW - 0.03, 0.09, 0.84, whiteMat);
     key.position.set(keyX(i), top + 0.06, 1.32);
-    addKey(key, i);
+    group.add(key);
+    addFlyer(key);
     return key;
   });
   const blackMat = std(PALETTE.blackKey, { roughness: 0.35 });
   for (const i of BLACK_AFTER) {
     const key = box(keyW * 0.58, 0.1, 0.5, blackMat);
     key.position.set(keyX(i) + keyW / 2, top + 0.13, 1.14);
-    addKey(key, -1);
+    group.add(key);
+    addFlyer(key);
   }
-  // The wave runs left to right across the keyboard.
+  for (const pad of pads) addFlyer(pad.mesh);
+  // One wave, left to right across the whole device, pads and keys together.
   flyers.sort((a, b) => a.rest.x - b.rest.x);
 
   // Status LED on the front face.
@@ -341,9 +347,8 @@ export function buildGroovebox(): Groovebox {
   function fly(flight: Flight | undefined) {
     flyers.forEach((f, k) => {
       const a = flight ? flightAt(flight.progress, k, flyers.length) : 0;
-      const press = f.white === pressed && f.white >= 0 ? -0.025 : 0;
       if (a === 0) {
-        f.mesh.position.set(f.rest.x, f.rest.y + press, f.rest.z);
+        f.mesh.position.set(f.rest.x, f.rest.y + f.dip, f.rest.z);
         f.mesh.rotation.set(0, 0, 0);
         return;
       }
@@ -363,15 +368,19 @@ export function buildGroovebox(): Groovebox {
       const mat = pad.mesh.material as THREE.MeshStandardMaterial;
       const onHead = pad.step === step;
       mat.emissiveIntensity = pad.lit ? (onHead ? 1.2 : 0.5) : onHead ? 0.14 : 0;
-      pad.mesh.position.y = top + (pad.lit && onHead ? 0.035 : 0.045);
+      flyerOf.get(pad.mesh)!.dip = pad.lit && onHead ? -0.01 : 0;
     }
     for (const [i, j] of jogs.entries()) j.platter.rotation.y = (i === 0 ? -1 : 1) * t * 1.4;
     knobs[2]!.cap.rotation.y = -0.1 + Math.sin(t * 0.6) * 0.5;
     // Every other step, the next note of the melody goes down.
     const note = MELODY[Math.floor(step / 2) % MELODY.length]!;
     if (note !== pressed) {
-      if (pressed >= 0) whites[pressed]!.material = whiteMat;
+      if (pressed >= 0) {
+        whites[pressed]!.material = whiteMat;
+        flyerOf.get(whites[pressed]!)!.dip = 0;
+      }
       whites[note]!.material = pressedMat;
+      flyerOf.get(whites[note]!)!.dip = -0.025;
       pressed = note;
     }
     fly(flight);
