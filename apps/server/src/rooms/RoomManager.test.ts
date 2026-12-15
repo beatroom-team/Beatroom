@@ -1,4 +1,4 @@
-import { ERROR_CODES, MAX_PLAYERS } from "@beatroom/shared";
+import { createEmptyKeysTrack, ERROR_CODES, MAX_PLAYERS, type Grid } from "@beatroom/shared";
 import { describe, expect, it } from "vitest";
 import { RoomManager } from "./RoomManager.js";
 
@@ -146,5 +146,30 @@ describe("RoomManager", () => {
     expect(loaded?.dirty).toBe(false);
 
     expect(await manager.getOrLoad("no0000")).toBeUndefined();
+  });
+});
+
+describe("hydrating rooms saved before the keys track (plan §9.1)", () => {
+  it("adds an empty keys track to grids that lack one and keeps existing ones", () => {
+    const fresh = new RoomManager().createRoom("duel");
+    const { keys: _dropped, ...oldA } = fresh.grids.A!;
+    const keptB = fresh.grids.B!;
+    keptB.keys.notes = [{ step: 1, pitch: 62, by: "u_1" }];
+
+    const loaded = new RoomManager().hydrateRoom({
+      _id: fresh._id,
+      mode: "duel",
+      maxPlayers: 2,
+      bpm: fresh.bpm,
+      // An old document: grid A has no keys field at all.
+      grids: { A: oldA as Grid, B: keptB },
+      version: 7,
+      createdAt: fresh.createdAt,
+      updatedAt: fresh.updatedAt,
+    });
+
+    expect(loaded.grids.A?.keys).toEqual(createEmptyKeysTrack());
+    expect(loaded.grids.B?.keys.notes).toEqual([{ step: 1, pitch: 62, by: "u_1" }]);
+    expect(loaded.dirty).toBe(false);
   });
 });

@@ -1,11 +1,13 @@
 import {
   createEmptyGrid,
+  createEmptyKeysTrack,
   DEFAULT_BPM,
   ERROR_CODES,
   gridIdsForMode,
   MAX_PLAYERS,
   ROOM_CODE_LENGTH,
   type ErrorCode,
+  type Grid,
   type Mode,
   type Role,
   type Room,
@@ -127,6 +129,7 @@ export class RoomManager {
 
     const room: LiveRoom = {
       ...doc,
+      grids: withKeysTracks(doc.grids),
       users: new Map(),
       transport: { playing: false, startAt: null },
       dirty: false,
@@ -271,4 +274,16 @@ export class RoomManager {
   allRooms(): IterableIterator<LiveRoom> {
     return this.rooms.values();
   }
+}
+
+/**
+ * Gives every grid a keys track: rooms saved before the Keys section have none (plan §9.1).
+ * Grids that already have one are kept as they are.
+ */
+export function withKeysTracks(grids: LiveRoom["grids"]): LiveRoom["grids"] {
+  const out: LiveRoom["grids"] = {};
+  for (const [id, grid] of Object.entries(grids) as [keyof LiveRoom["grids"], Grid | undefined][]) {
+    if (grid) out[id] = grid.keys ? grid : { ...grid, keys: createEmptyKeysTrack() };
+  }
+  return out;
 }

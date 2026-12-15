@@ -1,4 +1,4 @@
-import { ERROR_CODES, type ErrorCode, type GridId, type TrackId } from "@beatroom/shared";
+import { ERROR_CODES, type ErrorCode, type GridId, type MixTrackId } from "@beatroom/shared";
 import type { LiveRoom, LiveUser } from "./types.js";
 
 /**
@@ -9,7 +9,7 @@ export function canEditTrack(
   room: LiveRoom,
   user: LiveUser,
   gridId: GridId,
-  trackId: TrackId,
+  trackId: MixTrackId,
   nowMs: number = Date.now(),
 ): ErrorCode | null {
   if (user.role !== "player") {

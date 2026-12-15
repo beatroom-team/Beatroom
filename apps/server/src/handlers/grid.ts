@@ -1,7 +1,14 @@
-import { EVENTS, SetTrackSchema, ToggleStepSchema } from "@beatroom/shared";
+import {
+  ERROR_CODES,
+  EVENTS,
+  KEYS_TRACK_ID,
+  SetNoteSchema,
+  SetTrackSchema,
+  ToggleStepSchema,
+} from "@beatroom/shared";
 import { logger, type Logger } from "../logger.js";
 import { channelForGrid } from "../rooms/channels.js";
-import { applySetTrack, applyToggleStep } from "../rooms/mutations.js";
+import { applySetNote, applySetTrack, applyToggleStep } from "../rooms/mutations.js";
 import { canEditTrack } from "../rooms/permissions.js";
 import type { RoomManager } from "../rooms/RoomManager.js";
 import type { LiveRoom } from "../rooms/types.js";
@@ -15,7 +22,8 @@ export type GridHandlerOptions = {
 };
 
 /**
- * Registers authoritative `toggle-step` and `set-track` handlers (plan §5.3, §6.3, guide §5.2).
+ * Registers authoritative `toggle-step`, `set-note` and `set-track` handlers (plan §5.3, §6.3,
+ * guide §5.2).
  */
 export function registerGridHandlers(
   io: BeatroomIO,
@@ -41,6 +49,31 @@ export function registerGridHandlers(
 
         const change = applyToggleStep(room, user.id, payload, now());
         io.to(channelForGrid(room, payload.gridId)).emit(EVENTS.STEP_CHANGED, change);
+        options.onRoomDirty?.(room);
+      },
+      log,
+    ),
+  );
+
+  socket.on(
+    EVENTS.SET_NOTE,
+    withRoom(
+      socket,
+      rooms,
+      SetNoteSchema,
+      ({ room, user, payload }) => {
+        const denied = canEditTrack(room, user, payload.gridId, KEYS_TRACK_ID, now());
+        if (denied) {
+          emitError(socket, denied, "You cannot edit the keys right now");
+          return;
+        }
+
+        const change = applySetNote(room, user.id, payload, now());
+        if (!change) {
+          emitError(socket, ERROR_CODES.STEP_FULL, "That step already has three notes");
+          return;
+        }
+        io.to(channelForGrid(room, payload.gridId)).emit(EVENTS.NOTE_CHANGED, change);
         options.onRoomDirty?.(room);
       },
       log,

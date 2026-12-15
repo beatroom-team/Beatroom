@@ -1,6 +1,6 @@
 import type { Constraint, Grid, Theme } from "@beatroom/shared";
 import { SCORING_CONFIG } from "../config.js";
-import { activeTracksOf, isStepOn, roundScore } from "./helpers.js";
+import { activeTracksOf, isStepOn, roundScore, scoredTracksOf } from "./helpers.js";
 
 function satisfiesConstraint(grid: Grid, constraint: Constraint): boolean {
   if (constraint.kind === "maxTracks") {
@@ -8,13 +8,13 @@ function satisfiesConstraint(grid: Grid, constraint: Constraint): boolean {
   }
 
   if (constraint.kind === "forbidTrack") {
-    const track = grid.tracks.find((t) => t.id === constraint.trackId);
+    const track = scoredTracksOf(grid).find((t) => t.id === constraint.trackId);
     if (!track || track.muted) return true;
     return track.pattern.every((step) => step === null);
   }
 
   // requireStep: target track must be unmuted and have all required steps active.
-  const track = grid.tracks.find((t) => t.id === constraint.trackId);
+  const track = scoredTracksOf(grid).find((t) => t.id === constraint.trackId);
   return constraint.steps.every((step) => isStepOn(track, step));
 }
 

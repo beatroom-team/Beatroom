@@ -131,3 +131,73 @@ describe("scoring criteria (#44, plan §7)", () => {
     });
   });
 });
+
+describe("keys in the score (plan §7)", () => {
+  const withKeys = (grid: Grid, steps: number[], pitch = 60): Grid => {
+    grid.keys.notes = steps.map((step) => ({ step, pitch, by: "u_1" }));
+    return grid;
+  };
+
+  it("counts keys as an active track for density (others range) and variety", () => {
+    const drums = withSteps({ kick: [0, 4, 8, 12] });
+    // kick 25% healthy, one active track, one distinct pattern.
+    expect(scoreDensity(drums)).toBe(20);
+    expect(scoreVariety(drums)).toBe(12.5);
+
+    // Keys on 4 of 16 steps (25%, healthy) with a pattern of its own.
+    const withMelody = withKeys(withSteps({ kick: [0, 4, 8, 12] }), [1, 3, 6, 10]);
+    expect(scoreDensity(withMelody)).toBe(20);
+    expect(scoreVariety(withMelody)).toBe(15);
+
+    // Keys on every step (100%) is outside "others" 10–50%.
+    const busy = withKeys(withSteps({ kick: [0, 4, 8, 12] }), [...Array(16).keys()]);
+    expect(scoreDensity(busy)).toBe(10);
+  });
+
+  it("counts a chord step once and ignores muted keys", () => {
+    const chord = withSteps({});
+    chord.keys.notes = [
+      { step: 1, pitch: 60, by: "u_1" },
+      { step: 1, pitch: 64, by: "u_1" },
+      { step: 1, pitch: 67, by: "u_1" },
+    ];
+    // One played step, on an offbeat: 100% offbeat ratio.
+    expect(scoreSyncopation(chord)).toBe(0);
+    chord.keys.notes.push({ step: 0, pitch: 60, by: "u_1" }, { step: 2, pitch: 60, by: "u_1" });
+    // Steps 0, 1, 2: one offbeat of three (33%), inside 20–50%.
+    expect(scoreSyncopation(chord)).toBe(15);
+
+    chord.keys.muted = true;
+    expect(scoreSyncopation(chord)).toBe(0);
+    expect(scoreVariety(chord)).toBe(0);
+  });
+
+  it("leaves groove to the drums", () => {
+    const grid = withKeys(withSteps({}), [0, 4, 8, 12]);
+    expect(scoreGroove(grid)).toBe(0);
+  });
+
+  it("lets theme constraints name keys and counts it toward maxTracks", () => {
+    const theme: Theme = {
+      title: "Melodic",
+      bpm: 100,
+      constraints: [
+        { kind: "requireStep", trackId: "keys", steps: [0, 8] },
+        { kind: "maxTracks", value: 1 },
+      ],
+    };
+    const ok = withKeys(withSteps({}), [0, 8]);
+    expect(scoreTheme(ok, theme, 100)).toBe(20);
+
+    const tooMany = withKeys(withSteps({ kick: [0] }), [0, 8]);
+    expect(scoreTheme(tooMany, theme, 100)).toBeCloseTo(13.33);
+
+    const forbid: Theme = {
+      title: "Drums only",
+      bpm: 100,
+      constraints: [{ kind: "forbidTrack", trackId: "keys" }],
+    };
+    expect(scoreTheme(withKeys(withSteps({}), [3]), forbid, 100)).toBe(10);
+    expect(scoreTheme(withSteps({}), forbid, 100)).toBe(20);
+  });
+});

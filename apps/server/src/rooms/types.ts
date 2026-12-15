@@ -1,10 +1,10 @@
 import type {
   ChaosEventType,
+  MixTrackId,
   Phase,
   Room,
   Side,
   Theme,
-  TrackId,
   TransportState,
   User,
 } from "@beatroom/shared";
@@ -30,8 +30,8 @@ export type LiveMatchState = {
 
 /** In-memory chaos state (never persisted to MongoDB, plan §9.3). */
 export type LiveChaosState = {
-  ownership: Record<string, TrackId[]>;
-  frozen: Partial<Record<TrackId, number>>;
+  ownership: Record<string, MixTrackId[]>;
+  frozen: Partial<Record<MixTrackId, number>>;
   roundEndsAt: number;
   lastEventType: ChaosEventType | null;
   eventTimer: NodeJS.Timeout | null;

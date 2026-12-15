@@ -109,8 +109,8 @@ export type TransportState = {
 /** Round constraint drawn with a challenge theme (plan §9.2). */
 export type Constraint =
   | { kind: "maxTracks"; value: number }
-  | { kind: "requireStep"; trackId: TrackId; steps: number[] }
-  | { kind: "forbidTrack"; trackId: TrackId };
+  | { kind: "requireStep"; trackId: MixTrackId; steps: number[] }
+  | { kind: "forbidTrack"; trackId: MixTrackId };
 
 export type Theme = {
   title: string;
