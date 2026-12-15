@@ -276,6 +276,12 @@ export function Landing() {
           <div className="relative h-full min-h-[320px] md:absolute md:inset-0 md:min-h-0">
             <ConsoleScene getProgress={getProgress} />
           </div>
+          {/* A soft shade between the 3D device and the copy, so flying parts pass
+              behind the text without fighting it. */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 left-0 z-[5] hidden w-[58%] bg-gradient-to-r from-surface-800 via-surface-800/80 to-transparent md:block"
+          />
         </div>
       </section>
 

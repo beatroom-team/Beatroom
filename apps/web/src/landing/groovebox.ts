@@ -214,12 +214,22 @@ export function buildGroovebox(): Groovebox {
   const group = new THREE.Group();
   const W = 6.2;
   const D = 4;
-  const H = 0.36;
+  const H = 0.62;
 
-  // Case and top plate.
-  const caseMesh = box(W, H, D, std(PALETTE.walnut, { roughness: 0.7 }), 0.08);
+  // Case and top plate. Depth comes from a tall walnut case, wooden cheeks that rise
+  // above the plate, a dark plinth underneath and a raised rear panel.
+  const walnut = std(PALETTE.walnut, { roughness: 0.7 });
+  const caseMesh = box(W, H, D, walnut, 0.08);
   caseMesh.position.y = -H / 2;
   group.add(caseMesh);
+  const plinth = box(W - 0.3, 0.14, D - 0.3, std(0x161311, { roughness: 0.9 }), 0.05);
+  plinth.position.y = -H - 0.07;
+  group.add(plinth);
+  for (const side of [-1, 1]) {
+    const cheek = box(0.2, H + 0.16, D + 0.04, std(PALETTE.walnutDark, { roughness: 0.65 }), 0.06);
+    cheek.position.set(side * (W / 2 - 0.08), -H / 2 + 0.08, 0);
+    group.add(cheek);
+  }
   const plate = box(
     W - 0.36,
     0.04,
@@ -230,17 +240,24 @@ export function buildGroovebox(): Groovebox {
   group.add(plate);
   const top = 0.02;
 
+  // Raised rear panel carrying the printing and the knobs.
+  const riserH = 0.14;
+  const riser = box(W - 0.4, riserH, 0.52, new THREE.MeshLambertMaterial({ color: PALETTE.rack }));
+  riser.position.set(0, top + riserH / 2, -1.55);
+  group.add(riser);
+  const riserTop = top + riserH;
+
   // Top strip: printing, plus five knobs on the right.
   const strip = new THREE.Mesh(
     new THREE.PlaneGeometry(4.3, 4.3 * (160 / 2048)),
     new THREE.MeshStandardMaterial({ map: stripTexture(), roughness: 0.8 }),
   );
   strip.rotation.x = -Math.PI / 2;
-  strip.position.set(-0.55, top + 0.002, -1.55);
+  strip.position.set(-0.55, riserTop + 0.002, -1.55);
   group.add(strip);
   const knobs = [0, 1, 2, 3, 4].map((i) => {
     const k = knob();
-    k.group.position.set(1.95 + i * 0.3, top, -1.55);
+    k.group.position.set(1.95 + i * 0.3, riserTop, -1.55);
     k.cap.rotation.y = -1.2 + i * 0.55;
     group.add(k.group);
     return k;
