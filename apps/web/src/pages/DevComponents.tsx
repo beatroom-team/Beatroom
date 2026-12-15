@@ -161,13 +161,15 @@ function PianoRollDemo({ bpm, running }: { bpm: number; running: boolean }) {
 /** The outcome screen (#139) with the demo beat: local play state, no audio. */
 function OutcomeDemo({ bpm }: { bpm: number }) {
   const [playing, setPlaying] = useState(false);
+  // As in Face-Off: one record per side, with a switch between them.
+  const [side, setSide] = useState<"A" | "B">("A");
   const playheadStep = useVisualPlayhead(playing, bpm);
   const [tracks] = useState(demoTracks);
   return (
     <Outcome
       modeName="Wild Card"
       record={{
-        name: "Night Drive Edit",
+        name: `Night Drive Edit · Side ${side}`,
         bpm,
         tracks,
         notes: [
@@ -188,7 +190,21 @@ function OutcomeDemo({ bpm }: { bpm: number }) {
       onStop={() => setPlaying(false)}
       onExport={() => {}}
       onBack={() => {}}
-    />
+    >
+      <div role="group" aria-label="Records" className="flex justify-center gap-2">
+        {(["A", "B"] as const).map((s) => (
+          <Button
+            key={s}
+            size="sm"
+            variant={side === s ? "primary" : "secondary"}
+            aria-pressed={side === s}
+            onClick={() => setSide(s)}
+          >
+            Side {s}
+          </Button>
+        ))}
+      </div>
+    </Outcome>
   );
 }
 

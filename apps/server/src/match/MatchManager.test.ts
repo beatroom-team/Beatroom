@@ -96,4 +96,21 @@ describe("MatchManager", () => {
     expect(room.match?.phase).toBe("lobby");
     expect(emitted).toHaveLength(0);
   });
+
+  it("stops the outcome loop when a match leaves Results, so a rematch starts silent", () => {
+    const rooms = new RoomManager();
+    const room = rooms.createRoom("duel");
+    const { io, emitted } = createMockIO();
+    const manager = new MatchManager(io, { log: silentLog });
+    room.match!.phase = "results";
+    room.transport = { playing: true, startAt: 1_000 };
+
+    expect(manager.transition(room, "REMATCH")).toBe("lobby");
+    expect(room.transport).toEqual({ playing: false, startAt: null });
+    expect(emitted).toContainEqual({
+      channel: `room:${room._id}`,
+      event: EVENTS.TRANSPORT_STOPPED,
+      payload: {},
+    });
+  });
 });

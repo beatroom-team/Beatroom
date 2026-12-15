@@ -9,7 +9,7 @@ import {
 import { applyPlay, applySetBpm, applyStop } from "../clock/transport.js";
 import { logger, type Logger } from "../logger.js";
 import { roomChannel, sideChannel } from "../rooms/channels.js";
-import { canControlTransport } from "../rooms/permissions.js";
+import { canChangeBpm, canControlTransport } from "../rooms/permissions.js";
 import type { RoomManager } from "../rooms/RoomManager.js";
 import type { LiveRoom, LiveUser } from "../rooms/types.js";
 import type { BeatroomIO, BeatroomSocket } from "../server.js";
@@ -23,11 +23,13 @@ export type TransportHandlerOptions = {
 
 /**
  * Where transport-started / transport-stopped go (plan §10.2 "room or side"): in Duel and
- * Team Battle the transport is the player's side's during Build; otherwise the room.
- * Null if a match player has no side, so nothing is broadcast to the whole room.
+ * Team Battle the transport is the player's side's during Build; otherwise, including the
+ * outcome loop in Results (plan §2.5), the room. Null if a match player has no side during
+ * Build, so nothing is broadcast to the whole room.
  */
 function transportChannel(room: LiveRoom, user: LiveUser): string | null {
   if (room.mode !== "duel" && room.mode !== "team") return roomChannel(room._id);
+  if (room.match?.phase === "results") return roomChannel(room._id);
   return user.side ? sideChannel(room._id, user.side) : null;
 }
 
@@ -55,8 +57,12 @@ export function registerTransportHandlers(
   });
 
   /** Permission check and channel lookup shared by play/stop/set-bpm. */
-  const allowed = (room: LiveRoom, user: LiveUser): string | null => {
-    const denied = canControlTransport(room, user);
+  const allowed = (
+    room: LiveRoom,
+    user: LiveUser,
+    check: typeof canControlTransport = canControlTransport,
+  ): string | null => {
+    const denied = check(room, user);
     if (denied) {
       emitError(socket, denied, "You cannot control playback right now");
       return null;
@@ -103,7 +109,7 @@ export function registerTransportHandlers(
       rooms,
       SetBpmSchema,
       ({ room, user, payload }) => {
-        if (!allowed(room, user)) return;
+        if (!allowed(room, user, canChangeBpm)) return;
         const change = applySetBpm(room, payload.bpm, now());
         if (!change) return;
         // bpm-changed goes to the whole room (plan §10.2).

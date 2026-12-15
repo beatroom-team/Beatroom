@@ -86,4 +86,16 @@ describe("Results", () => {
     expect(screen.getByText("Ben & Dan")).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /Team A/ })).toBeInTheDocument();
   });
+
+  it("opens the records from the results, for players and spectators alike", () => {
+    const onSeeRecords = vi.fn();
+    renderResults({ canRematch: false, onSeeRecords });
+    fireEvent.click(screen.getByRole("button", { name: "See the records" }));
+    expect(onSeeRecords).toHaveBeenCalledOnce();
+  });
+
+  it("hides the records button when there is nothing to open", () => {
+    renderResults();
+    expect(screen.queryByRole("button", { name: "See the records" })).not.toBeInTheDocument();
+  });
 });

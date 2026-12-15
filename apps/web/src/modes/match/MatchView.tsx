@@ -10,6 +10,10 @@ import type { RoomTrack } from "../../store/roomState";
 import { roomStore, useRoomStore } from "../../store/roomStore";
 import { selectKeys, selectTracks } from "../../store/selectors";
 import { useCursorChannel } from "../../components/cursors";
+import { downloadText } from "../chaos/exportBeat";
+import { useVisualPlayhead } from "../jam/useVisualPlayhead";
+import { Outcome } from "../outcome/Outcome";
+import { defaultRecordName, recordFileName, recordToJson } from "../outcome/outcomeRules";
 import { BuildPhase } from "./BuildPhase";
 import { Lobby } from "./Lobby";
 import { Reveal, type RevealSideInfo } from "./Reveal";
@@ -18,8 +22,10 @@ import { ThemeDraw } from "./ThemeDraw";
 import { Vote } from "./Vote";
 import { votingClosed, type VoteCounts } from "./voting";
 import {
+  SIDES,
   allReady,
   lobbySides,
+  sideName,
   type LobbyUser,
   type MatchMode,
   type Side,
@@ -73,11 +79,21 @@ type Stage =
       phase: "voting";
       theme: Theme;
       players: Record<Side, string[]>;
+      /** Both sides' beats, kept for the outcome screen (#139). */
+      sides: Record<Side, RevealSideInfo>;
       endsAt: number;
       votes: VoteCounts;
       myVote: Side | null;
     }
-  | { phase: "results"; players: Record<Side, string[]>; votes: VoteCounts };
+  | {
+      phase: "results";
+      players: Record<Side, string[]>;
+      votes: VoteCounts;
+      sides: Record<Side, RevealSideInfo>;
+      bpm: number;
+      /** The scores, or one side's record on the outcome screen (plan §2.5). */
+      view: "scores" | Side;
+    };
 
 const DECOYS = STAND_IN_THEMES.map((t) => t.title);
 const REVEAL_LEAD_MS = 2000;
@@ -205,7 +221,14 @@ export function MatchView({
     } else if (stage.phase === "voting") {
       const closed = votingClosed(stage.votes, voters, false);
       at = closed ? now() + closedMs : stage.endsAt;
-      next = () => ({ phase: "results", players: stage.players, votes: stage.votes });
+      next = () => ({
+        phase: "results",
+        players: stage.players,
+        votes: stage.votes,
+        sides: stage.sides,
+        bpm: stage.theme.bpm,
+        view: "scores",
+      });
     } else return;
     const timer = setTimeout(() => setStage(next()), Math.max(0, at - now()));
     return () => clearTimeout(timer);
@@ -255,6 +278,7 @@ export function MatchView({
               phase: "voting",
               theme: s.theme,
               players: { A: [...s.sides.A.players], B: [...s.sides.B.players] },
+              sides: s.sides,
               endsAt: now() + votingMs,
               votes: { A: 0, B: 0 },
               myVote: null,
@@ -288,7 +312,40 @@ export function MatchView({
     [mySide, me.id],
   );
   const onPreviewNote = useCallback((pitch: number) => getAudioEngine().previewNote(pitch), []);
+  // The outcome loop (#139). TODO(#41): send the play/stop intents (the server allows them
+  // in Results and plays them to the whole room) and point the engine at the side with
+  // setActiveGrid; until matches have audio, the loop is drawn only, like the Reveal.
+  const [recordPlaying, setRecordPlaying] = useState(false);
+  const recordStep = useVisualPlayhead(
+    recordPlaying && stage.phase === "results",
+    stage.phase === "results" ? stage.bpm : 120,
+  );
+  const [recordDay] = useState(() => new Date(now()));
+  const recordName = (side: Side) =>
+    `${defaultRecordName(MODE_INFO[mode].name, recordDay)} · ${sideName(mode, side)}`;
+  // Coming back from the records shows the scores at once, without the drumroll again.
+  const [resultsSeen, setResultsSeen] = useState(false);
+  const showView = (view: "scores" | Side) => {
+    setResultsSeen(true);
+    setStage((s) => (s.phase === "results" ? { ...s, view } : s));
+  };
+  // The side whose record the outcome screen shows, and that record.
+  const outcome =
+    stage.phase === "results" && stage.view !== "scores"
+      ? {
+          side: stage.view,
+          record: {
+            name: recordName(stage.view),
+            bpm: stage.bpm,
+            tracks: stage.sides[stage.view].tracks,
+            notes: stage.sides[stage.view].notes ?? [],
+          },
+        }
+      : null;
+
   const backToLobby = () => {
+    setRecordPlaying(false);
+    setResultsSeen(false);
     setUsers((list) =>
       spectator ? list.map((u) => ({ ...u, ready: false })) : setReady(list, me.id, false),
     );
@@ -397,7 +454,7 @@ export function MatchView({
             onVote={onVote}
           />
         )}
-        {stage.phase === "results" && (
+        {stage.phase === "results" && stage.view === "scores" && (
           // TODO(#41): match-results from the server instead of the sample payload.
           <Results
             mode={mode}
@@ -406,8 +463,41 @@ export function MatchView({
             votes={stage.votes}
             canRematch={!spectator}
             onRematch={backToLobby}
+            onSeeRecords={() => showView("A")}
+            suspenseMs={resultsSeen ? 0 : undefined}
             sample
           />
+        )}
+        {outcome && (
+          <Outcome
+            modeName={MODE_INFO[mode].name}
+            record={outcome.record}
+            people={users}
+            colorFor={colorFor}
+            playheadStep={recordStep}
+            playing={recordPlaying}
+            canControl={!spectator}
+            onPlay={() => setRecordPlaying(true)}
+            onStop={() => setRecordPlaying(false)}
+            onExport={() =>
+              downloadText(recordFileName(outcome.record.name), recordToJson(outcome.record))
+            }
+            onBack={() => showView("scores")}
+          >
+            <div role="group" aria-label="Records" className="flex justify-center gap-2">
+              {SIDES.map((side) => (
+                <Button
+                  key={side}
+                  size="sm"
+                  variant={outcome.side === side ? "primary" : "secondary"}
+                  aria-pressed={outcome.side === side}
+                  onClick={() => showView(side)}
+                >
+                  {sideName(mode, side)}
+                </Button>
+              ))}
+            </div>
+          </Outcome>
         )}
       </main>
     </div>

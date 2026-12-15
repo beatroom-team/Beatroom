@@ -111,6 +111,19 @@ describe("MatchView (local stand-in)", () => {
     expect(screen.getByText(/Sample scores/)).toBeInTheDocument();
     // My side's real vote count sits next to the sample vote score.
     expect(screen.getByRole("row", { name: /Votes/ })).toHaveTextContent("5 votes");
+
+    // The outcome screen (#139): one record per side, the loop starts as it opens.
+    fireEvent.click(screen.getByRole("button", { name: "See the records" }));
+    expect(
+      screen.getByRole("heading", { name: /^Face-Off Session · .* · Side A$/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Side B" }));
+    expect(screen.getByRole("button", { name: "Side B" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("heading", { name: /· Side B$/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back to the scores" }));
+    expect(screen.getByRole("heading", { name: "Side B wins!" })).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole("button", { name: "Rematch" }));
     expect(screen.getByRole("button", { name: "Ready" })).toHaveAttribute("aria-pressed", "false");
   });

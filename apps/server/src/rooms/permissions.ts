@@ -50,15 +50,29 @@ export function canEditTrack(
   return null;
 }
 
+/**
+ * Play and stop. In Duel and Team Battle: during Build (each side hears its own grid) and
+ * in Results, where the outcome screen loops the finished records (plan §2.5).
+ */
 export function canControlTransport(room: LiveRoom, user: LiveUser): ErrorCode | null {
   if (user.role !== "player") {
     return ERROR_CODES.NOT_ALLOWED;
   }
   if (room.mode === "duel" || room.mode === "team") {
     const phase = room.match?.phase ?? "lobby";
-    if (phase !== "build") {
+    if (phase !== "build" && phase !== "results") {
       return ERROR_CODES.WRONG_PHASE;
     }
+  }
+  return null;
+}
+
+/** set-bpm: as play and stop, but a finished record keeps its tempo, so matches allow it in Build only. */
+export function canChangeBpm(room: LiveRoom, user: LiveUser): ErrorCode | null {
+  const denied = canControlTransport(room, user);
+  if (denied) return denied;
+  if ((room.mode === "duel" || room.mode === "team") && room.match?.phase !== "build") {
+    return ERROR_CODES.WRONG_PHASE;
   }
   return null;
 }
