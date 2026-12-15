@@ -43,6 +43,12 @@ import {
   type SyncStats,
 } from "./syncStats";
 import { planTransport, type TransportView } from "./transportPlan";
+import {
+  startAudioResume,
+  type ListenerTarget,
+  type ResumableContext,
+  type VisibilityDoc,
+} from "./audioResume";
 
 /** The part of the room state the engine reads. */
 export type EngineState = Pick<RoomState, "bpm" | "grids" | "transport">;
@@ -64,9 +70,23 @@ export interface AudioEngineDeps {
   getOffset?: () => number;
   /** Sample URL per track id. Defaults to /samples/<id>.wav. */
   urls?: ReadonlyMap<string, string>;
+  /** The page and window the resume watcher listens to (#32). Default: the real ones. */
+  doc?: VisibilityDoc;
+  win?: ListenerTarget;
 }
 
 export type StepListener = (step: number | null) => void;
+
+/** Whether audio plays: "needs-gesture" while iOS waits for a tap to resume (#32). */
+export type AudioState = "running" | "suspended" | "needs-gesture";
+
+/** Audio state for the "Tap to resume" banner (`useSyncExternalStore`). */
+export interface AudioStateSignal {
+  subscribeAudioState: (listener: () => void) => () => void;
+  getAudioState: () => AudioState;
+  /** Resumes the AudioContext. Call it synchronously inside the click, like `unlock`. */
+  resume: () => void;
+}
 
 /** Dev-only sync diagnostics for the debug overlay (`useSyncExternalStore`, #31). */
 export interface SyncStatsSignal {
@@ -127,13 +147,28 @@ export class AudioEngine {
   /** True from a start until its first Sequence callback, the only step measured. */
   private measureNextStep = false;
   private readonly syncListeners = new Set<() => void>();
+  private audioState: AudioState = "running";
+  private readonly audioStateListeners = new Set<() => void>();
+  /** Stops the resume watcher; set once by load(). */
+  private stopResume: (() => void) | null = null;
+  private readonly doc: VisibilityDoc | undefined;
+  private readonly win: ListenerTarget | undefined;
   private readonly unsubscribeStore: () => void;
 
-  constructor({ store, now, getOffset = () => 0, urls = sampleUrls() }: AudioEngineDeps) {
+  constructor({
+    store,
+    now,
+    getOffset = () => 0,
+    urls = sampleUrls(),
+    doc = globalThis.document,
+    win = globalThis.window,
+  }: AudioEngineDeps) {
     this.store = store;
     this.now = now;
     this.getOffset = getOffset;
     this.urls = urls;
+    this.doc = doc;
+    this.win = win;
     this.bpm = clampTransportBpm(store.getState().bpm) ?? DEFAULT_BPM;
     for (const id of urls.keys()) this.mixes.set(id, DEFAULT_MIX);
     this.applyGridMix();
@@ -205,6 +240,7 @@ export class AudioEngine {
       [...STEP_INDICES],
       "16n",
     ).start(0);
+    this.watchContext();
     // The room may already be playing: join at the loop position everyone is at.
     const { transport } = this.store.getState();
     if (transport.playing && transport.startAt !== null) this.startAt(transport.startAt);
@@ -349,9 +385,32 @@ export class AudioEngine {
   /** The latest start and its first measured step (same object until they change). */
   readonly getSyncStats = (): SyncStats => this.syncStats;
 
+  /** Audio state signal for the resume banner. Returns the unsubscribe. */
+  readonly subscribeAudioState = (listener: () => void): (() => void) => {
+    this.audioStateListeners.add(listener);
+    return () => {
+      this.audioStateListeners.delete(listener);
+    };
+  };
+
+  readonly getAudioState = (): AudioState => this.audioState;
+
+  /**
+   * Resumes the AudioContext (the banner's "Tap to resume"). Must run synchronously inside
+   * the click: iOS only resumes during a gesture. The watcher sees the state change and
+   * re-aligns playback.
+   */
+  readonly resume = (): void => {
+    getContext()
+      .rawContext.resume()
+      .catch(() => {}); // still suspended: the banner stays
+  };
+
   /** Stops following the store and releases every Tone node. */
   dispose(): void {
     this.unsubscribeStore();
+    this.stopResume?.();
+    this.stopResume = null;
     if (this.sequence) {
       this.stop();
       this.sequence.dispose();
@@ -367,6 +426,36 @@ export class AudioEngine {
     this.emit(null);
     this.listeners.clear();
     this.syncListeners.clear();
+    this.audioStateListeners.clear();
+  }
+
+  /**
+   * Resumes Tone's AudioContext when the page comes back (#32, guide §7), once per engine.
+   * A suspended context's clock stops, so after a resume a playing room restarts at the
+   * loop position the room is in now, through the late-join path of `startAt`.
+   */
+  private watchContext(): void {
+    if (this.stopResume || !this.doc || !this.win) return;
+    const context: ResumableContext = getContext().rawContext;
+    this.stopResume = startAudioResume({
+      doc: this.doc,
+      win: this.win,
+      context,
+      isLoaded: () => this.sequence !== null,
+      onResumed: () => {
+        const { transport } = this.store.getState();
+        if (transport.playing && transport.startAt !== null) this.startAt(transport.startAt);
+      },
+      onRunning: () => this.setAudioState("running"),
+      onSuspended: () => this.setAudioState("suspended"),
+      onNeedsGesture: () => this.setAudioState("needs-gesture"),
+    });
+  }
+
+  private setAudioState(state: AudioState): void {
+    if (state === this.audioState) return;
+    this.audioState = state;
+    this.audioStateListeners.forEach((listener) => listener());
   }
 
   /** Sequence callback: read the CURRENT pattern and trigger at the callback's `time`. */
