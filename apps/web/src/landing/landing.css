@@ -1,0 +1,74 @@
+/*
+ * Landing page only (sample of the warm "studio hardware" direction). The overrides are
+ * scoped to .landing-theme, so the rest of the app keeps today's tokens until the new
+ * direction is approved and moved into index.css.
+ */
+.landing-theme {
+  --color-surface-950: #0b0b0c;
+  --color-surface-900: #151517;
+  --color-surface-800: #0d0e10;
+  --color-surface-700: #1f1e1c;
+  --color-surface-600: #2b2a27;
+  --color-ink: #efe8da;
+  --color-ink-muted: #c8c1b4;
+  --color-ink-subtle: #a69f92;
+  --color-accent: #efe8da;
+  --color-accent-strong: #c9a36b;
+  /* One palette for the page and the 3D console (its textures are recoloured to match). */
+  --brass: #c9a36b;
+  --terra: #c8674a;
+  --sage: #8fb3a0;
+  --cream-lit: #e9dfc9;
+  --pad-off: #1e1d1a;
+  --pad-beat: #26241f;
+  --well: #1b1a18;
+  --font-display: "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: #0d0e10;
+  color: var(--color-ink);
+}
+.landing-theme .font-display {
+  font-stretch: 125%;
+  letter-spacing: -0.02em;
+}
+.landing-label {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.landing-pad-ph {
+  animation: landing-ph 1.936s steps(1) infinite;
+}
+@keyframes landing-ph {
+  0% {
+    background: rgb(255 236 204 / 0.4);
+  }
+  6.25%,
+  100% {
+    background: transparent;
+  }
+}
+@keyframes landing-rise {
+  from {
+    opacity: 0;
+    transform: translateY(48px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@supports (animation-timeline: view()) {
+  .landing-reveal {
+    animation: landing-rise linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 45%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing-pad-ph,
+  .landing-reveal {
+    animation: none;
+  }
+}
