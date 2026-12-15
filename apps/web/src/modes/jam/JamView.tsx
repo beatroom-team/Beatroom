@@ -1,7 +1,9 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Link } from "react-router";
+import { getAudioEngine } from "../../audio";
 import { LiveCursors, useCursorChannel } from "../../components/cursors";
 import { Grid } from "../../components/grid";
+import { KeysSection } from "../../components/keys";
 import {
   ConnectionBanner,
   PresenceBar,
@@ -16,7 +18,13 @@ import { Button } from "../../components/ui/Button";
 import { serverNow } from "../../store/clockStore";
 import { roomStore, useRoomStore } from "../../store/roomStore";
 import { transportStatus } from "../../store/roomState";
-import { selectBpm, selectTracks, selectTransport, selectUsers } from "../../store/selectors";
+import {
+  selectBpm,
+  selectKeys,
+  selectTracks,
+  selectTransport,
+  selectUsers,
+} from "../../store/selectors";
 import { Visualizer, createFakeSpectrum } from "../../visualizer";
 import { useEngineStep } from "./useEngineStep";
 
@@ -30,6 +38,8 @@ export interface JamViewProps {
 }
 
 const selectMainTracks = selectTracks("main");
+const selectMainKeys = selectKeys("main");
+const NO_NOTES = [] as const;
 
 /** Read straight from the store each frame, never through React state. TODO(#54): engine analyser. */
 const jamSpectrum = createFakeSpectrum({
@@ -51,6 +61,7 @@ export function JamView({
   readOnly = false,
 }: JamViewProps) {
   const tracks = useRoomStore(selectMainTracks);
+  const keys = useRoomStore(selectMainKeys);
   const bpm = useRoomStore(selectBpm);
   const transport = useRoomStore(selectTransport);
   const people = useRoomStore(selectUsers);
@@ -70,6 +81,13 @@ export function JamView({
       roomStore.getState().toggleStep("main", trackId, step, me.id),
     [me.id],
   );
+  const onToggleNote = useCallback(
+    (step: number, pitch: number) => roomStore.getState().toggleNote("main", step, pitch, me.id),
+    [me.id],
+  );
+  const onPreviewNote = useCallback((pitch: number) => getAudioEngine().previewNote(pitch), []);
+  // The keys strip sits under the drum strips in the mixer (plan §2.4).
+  const mixTracks = useMemo(() => (keys ? [...tracks, keys] : tracks), [tracks, keys]);
   const onTrackChange = useCallback(
     (trackId: string, patch: TrackPatch) => roomStore.getState().setTrack("main", trackId, patch),
     [],
@@ -133,6 +151,17 @@ export function JamView({
           </LiveCursors>
         </section>
 
+        <KeysSection
+          label="Keys"
+          notes={keys?.notes ?? NO_NOTES}
+          colorFor={colorFor}
+          playheadStep={playheadStep}
+          onToggle={onToggleNote}
+          onPreview={onPreviewNote}
+          readOnly={readOnly}
+          muted={keys?.muted ?? false}
+        />
+
         <section
           aria-labelledby="jam-mixer-title"
           className="flex flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel"
@@ -140,7 +169,7 @@ export function JamView({
           <h2 id="jam-mixer-title" className="text-sm font-semibold text-ink-muted">
             Mixer
           </h2>
-          <TrackControlsPanel tracks={tracks} onChange={onTrackChange} readOnly={readOnly} />
+          <TrackControlsPanel tracks={mixTracks} onChange={onTrackChange} readOnly={readOnly} />
         </section>
       </main>
     </div>

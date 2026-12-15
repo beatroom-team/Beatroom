@@ -1,5 +1,4 @@
-import type { RoomTrack } from "./roomState";
-import type { GridId } from "./roomState";
+import type { GridId, RoomKeys, RoomTrack } from "./roomState";
 import type { RoomStore } from "./roomStore";
 
 /**
@@ -21,6 +20,12 @@ export const selectTracks =
   (gridId: GridId) =>
   (s: RoomStore): readonly RoomTrack[] =>
     s.grids[gridId]?.tracks ?? NO_TRACKS;
+
+/** A grid's keys track (plan §2.4), or null before the room arrives. */
+export const selectKeys =
+  (gridId: GridId) =>
+  (s: RoomStore): RoomKeys | null =>
+    s.grids[gridId]?.keys ?? null;
 
 /** The author of one step, or null: re-renders only when that step changes. */
 export const selectStep =

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
+import { getAudioEngine } from "../../audio";
 import { LiveCursors, useCursorChannel } from "../../components/cursors";
 import { Grid, type GridTrack } from "../../components/grid";
+import { KeysSection } from "../../components/keys";
 import { PresenceBar, type PresenceUser } from "../../components/presence";
 import { ShareDialog } from "../../components/room/ShareDialog";
 import { TrackControlsPanel, type TrackPatch } from "../../components/tracks";
@@ -13,7 +15,13 @@ import { chaosStore, useChaosStore } from "../../store/chaosStore";
 import { roomStore, useRoomStore } from "../../store/roomStore";
 import { serverNow } from "../../store/clockStore";
 import { transportStatus } from "../../store/roomState";
-import { selectBpm, selectTracks, selectTransport, selectUsers } from "../../store/selectors";
+import {
+  selectBpm,
+  selectKeys,
+  selectTracks,
+  selectTransport,
+  selectUsers,
+} from "../../store/selectors";
 import { useVisualPlayhead } from "../jam/useVisualPlayhead";
 import {
   CHAOS_ROUND_MS,
@@ -38,6 +46,8 @@ export interface ChaosViewProps {
 }
 
 const selectMainTracks = selectTracks("main");
+const selectMainKeys = selectKeys("main");
+const KEYS = "keys";
 const trackName = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
 
 /** Re-renders every second, for freezes running out. A UI clock, not musical timing. */
@@ -68,6 +78,7 @@ export function ChaosView({
   useChaosStandIn({ roomCode, me, now, rng, roundMs, practiceStepMs });
   const chaos = useChaosStore((s) => s.chaos);
   const tracks = useRoomStore(selectMainTracks);
+  const keys = useRoomStore(selectMainKeys);
   const bpm = useRoomStore(selectBpm);
   const transport = useRoomStore(selectTransport);
   const people = useRoomStore(selectUsers);
@@ -99,7 +110,16 @@ export function ChaosView({
       }),
     [tracks, chaos, person, me.id, time],
   );
-  const mine = tracks.filter((t) => chaos && ownerOf(chaos.ownership, t.id) === me.id);
+  // The keys track has an owner like any drum track (plan §2.3, §2.4).
+  const keysOwner = chaos ? person(ownerOf(chaos.ownership, KEYS)) : undefined;
+  const keysFrozen = chaos ? isFrozen(chaos, KEYS, time) : false;
+  const keysLocked = !chaos || !canEditTrack(chaos, me.id, KEYS, time);
+  const keysWhose =
+    keysOwner?.id === me.id ? "yours" : keysOwner ? `${keysOwner.nickname}'s` : undefined;
+  const keysStatus = [keysWhose, keysFrozen && "frozen"].filter(Boolean).join(", ") || undefined;
+  const mine = [...tracks, ...(keys ? [keys] : [])].filter(
+    (t) => chaos && ownerOf(chaos.ownership, t.id) === me.id,
+  );
 
   const onToggle = useCallback(
     (trackId: string, step: number) => {
@@ -111,6 +131,16 @@ export function ChaosView({
     },
     [me.id, now],
   );
+  const onToggleNote = useCallback(
+    (step: number, pitch: number) => {
+      const state = chaosStore.getState().chaos;
+      if (state && canEditTrack(state, me.id, KEYS, now())) {
+        roomStore.getState().toggleNote("main", step, pitch, me.id);
+      }
+    },
+    [me.id, now],
+  );
+  const onPreviewNote = useCallback((pitch: number) => getAudioEngine().previewNote(pitch), []);
   const onTrackChange = useCallback(
     (trackId: string, patch: TrackPatch) => {
       const state = chaosStore.getState().chaos;
@@ -186,6 +216,20 @@ export function ChaosView({
           </div>
         </section>
 
+        <KeysSection
+          label="Chaos keys"
+          notes={keys?.notes ?? []}
+          colorFor={colorFor}
+          playheadStep={playheadStep}
+          onToggle={onToggleNote}
+          onPreview={onPreviewNote}
+          readOnly={ended || keysLocked}
+          muted={keys?.muted ?? false}
+          accent={keysOwner?.color}
+          status={keysStatus}
+          className="lg:col-start-1"
+        />
+
         {chaos && <Ownership chaos={chaos} people={people} meId={me.id} time={time} />}
       </main>
 
@@ -219,7 +263,7 @@ function Ownership({
   return (
     <aside
       aria-labelledby="chaos-owners-title"
-      className="flex flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel"
+      className="flex flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel lg:col-start-2 lg:row-span-2 lg:row-start-1"
     >
       <h2 id="chaos-owners-title" className="text-sm font-semibold text-ink-muted">
         Who owns what

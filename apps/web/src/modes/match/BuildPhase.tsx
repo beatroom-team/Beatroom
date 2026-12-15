@@ -1,6 +1,8 @@
+import type { Note } from "@beatroom/shared";
 import { useEffect, useState } from "react";
 import { LiveCursors, type CursorChannel } from "../../components/cursors";
 import { Grid, type GridTrack } from "../../components/grid";
+import { KeysSection } from "../../components/keys";
 import { Countdown } from "../../components/ui/Countdown";
 import { cx } from "../../components/ui/cx";
 import { constraintChecklist } from "./buildReveal";
@@ -33,6 +35,11 @@ export interface BuildPhaseProps {
   tracks?: readonly GridTrack[];
   colorFor?: (userId: string) => string;
   onToggle?: (trackId: string, step: number) => void;
+  /** The viewer's own side keys notes (plan §2.4); the Keys section shows only with these. */
+  notes?: readonly Note[];
+  keysMuted?: boolean;
+  onToggleNote?: (step: number, pitch: number) => void;
+  onPreviewNote?: (pitch: number) => void;
   /** Teammates sharing this grid in Team Battle (plan §2.2). */
   teammates?: readonly string[];
   /** Team Battle: teammates' live cursors on the side channel (#34). */
@@ -52,6 +59,10 @@ export function BuildPhase({
   tracks,
   colorFor,
   onToggle,
+  notes,
+  keysMuted = false,
+  onToggleNote,
+  onPreviewNote,
   mode = "duel",
   teammates = [],
   cursorChannel = null,
@@ -85,21 +96,32 @@ export function BuildPhase({
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_16rem]">
         {side && tracks && colorFor && onToggle ? (
-          <section
-            aria-labelledby="build-grid-title"
-            className="flex min-w-0 flex-col gap-3 overflow-x-auto rounded-panel bg-surface-900 p-4 shadow-panel"
-          >
-            <h2 id="build-grid-title" className="text-sm font-semibold text-ink-muted">
-              <SideTag mode={mode} side={side} /> · only your {mode === "team" ? "team" : "side"}{" "}
-              can see and hear this
-            </h2>
-            {teammates.length > 0 && (
-              <p className="text-sm text-ink-muted">
-                Sharing this grid with {teammates.join(" & ")}
-              </p>
-            )}
-            {me ? (
-              <LiveCursors channel={cursorChannel} me={me} readOnly={locked}>
+          <div className="flex min-w-0 flex-col gap-4">
+            <section
+              aria-labelledby="build-grid-title"
+              className="flex min-w-0 flex-col gap-3 overflow-x-auto rounded-panel bg-surface-900 p-4 shadow-panel"
+            >
+              <h2 id="build-grid-title" className="text-sm font-semibold text-ink-muted">
+                <SideTag mode={mode} side={side} /> · only your {mode === "team" ? "team" : "side"}{" "}
+                can see and hear this
+              </h2>
+              {teammates.length > 0 && (
+                <p className="text-sm text-ink-muted">
+                  Sharing this grid with {teammates.join(" & ")}
+                </p>
+              )}
+              {me ? (
+                <LiveCursors channel={cursorChannel} me={me} readOnly={locked}>
+                  <Grid
+                    label={`${sideName(mode, side)} grid`}
+                    tracks={tracks}
+                    colorFor={colorFor}
+                    playheadStep={null}
+                    onToggle={onToggle}
+                    readOnly={locked}
+                  />
+                </LiveCursors>
+              ) : (
                 <Grid
                   label={`${sideName(mode, side)} grid`}
                   tracks={tracks}
@@ -108,18 +130,21 @@ export function BuildPhase({
                   onToggle={onToggle}
                   readOnly={locked}
                 />
-              </LiveCursors>
-            ) : (
-              <Grid
-                label={`${sideName(mode, side)} grid`}
-                tracks={tracks}
+              )}
+            </section>
+            {notes && onToggleNote && (
+              <KeysSection
+                label={`${sideName(mode, side)} keys`}
+                notes={notes}
                 colorFor={colorFor}
                 playheadStep={null}
-                onToggle={onToggle}
+                onToggle={onToggleNote}
+                onPreview={onPreviewNote}
                 readOnly={locked}
+                muted={keysMuted}
               />
             )}
-          </section>
+          </div>
         ) : (
           <section className="flex flex-col items-center justify-center gap-2 rounded-panel bg-surface-900 p-8 text-center shadow-panel">
             <h2 className="font-display text-xl font-semibold">Both sides are building</h2>

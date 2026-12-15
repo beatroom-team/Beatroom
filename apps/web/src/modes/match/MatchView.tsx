@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
+import { getAudioEngine } from "../../audio";
 import type { PresenceUser } from "../../components/presence";
 import { ShareDialog } from "../../components/room/ShareDialog";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import type { RoomTrack } from "../../store/roomState";
 import { roomStore, useRoomStore } from "../../store/roomStore";
-import { selectTracks } from "../../store/selectors";
+import { selectKeys, selectTracks } from "../../store/selectors";
 import { useCursorChannel } from "../../components/cursors";
 import { BuildPhase } from "./BuildPhase";
 import { Lobby } from "./Lobby";
@@ -120,6 +121,7 @@ export function MatchView({
   const [shareOpen, setShareOpen] = useState(false);
   const mySide = users.find((u) => u.id === me.id)?.side;
   const myTracks = useRoomStore(selectTracks(mySide ?? "A"));
+  const myKeys = useRoomStore(selectKeys(mySide ?? "A"));
   const teammates = users.filter((u) => u.side === mySide && u.id !== me.id);
   // Teammates share a grid and see each other's cursors (plan §2.2); opponents never do.
   const teamCursors = useCursorChannel(
@@ -163,11 +165,14 @@ export function MatchView({
     const theme = stage.phase === "build" ? stage.theme : STAND_IN_THEMES[0]!;
     const entry = (side: Side, variant: number): RevealSideInfo => {
       const author = sides[side][0]?.id ?? `practice-${side}`;
-      const tracks: readonly RoomTrack[] =
-        side === mySide && !spectator
-          ? (roomStore.getState().grids[side]?.tracks ?? [])
-          : practiceBeat(theme, author, variant);
-      return { tracks, players: sides[side].map((u) => u.nickname) };
+      const own = side === mySide && !spectator;
+      const grid = roomStore.getState().grids[side];
+      const tracks: readonly RoomTrack[] = own
+        ? (grid?.tracks ?? [])
+        : practiceBeat(theme, author, variant);
+      // Practice sides play drums only; your own side reveals its keys too.
+      const notes = own ? (grid?.keys.notes ?? []) : [];
+      return { tracks, notes, players: sides[side].map((u) => u.nickname) };
     };
     return { A: entry("A", 0), B: entry("B", 1) };
   };
@@ -275,6 +280,13 @@ export function MatchView({
     },
     [mySide, me.id],
   );
+  const onToggleNote = useCallback(
+    (step: number, pitch: number) => {
+      if (mySide) roomStore.getState().toggleNote(mySide, step, pitch, me.id);
+    },
+    [mySide, me.id],
+  );
+  const onPreviewNote = useCallback((pitch: number) => getAudioEngine().previewNote(pitch), []);
   const backToLobby = () => {
     setUsers((list) =>
       spectator ? list.map((u) => ({ ...u, ready: false })) : setReady(list, me.id, false),
@@ -339,6 +351,10 @@ export function MatchView({
                     tracks: myTracks,
                     colorFor,
                     onToggle,
+                    notes: myKeys?.notes ?? [],
+                    keysMuted: myKeys?.muted ?? false,
+                    onToggleNote,
+                    onPreviewNote,
                     teammates: teammates.map((u) => u.nickname),
                     cursorChannel: teamCursors,
                     me,

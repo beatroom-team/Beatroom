@@ -69,4 +69,31 @@ describe("Reveal", () => {
     advance(1000);
     expect(onDone).toHaveBeenCalledTimes(1);
   });
+
+  it("shows a side's keys read-only next to its beat once it plays", () => {
+    const start = Date.now() + 1000;
+    render(
+      <Reveal
+        sides={{
+          A: { tracks: beat("ana"), notes: [{ step: 0, pitch: 64, by: "ana" }], players: ["Ana"] },
+          B: { tracks: beat("ben"), players: ["Ben"] },
+        }}
+        bpm={120}
+        startAt={start}
+        now={Date.now}
+        colorFor={() => "#fff"}
+      />,
+    );
+    expect(screen.queryByRole("grid", { name: "Side A keys" })).not.toBeInTheDocument();
+    advance(1000 + 10);
+    const keys = screen.getByRole("grid", { name: "Side A keys" });
+    expect(keys).toHaveAttribute("aria-readonly", "true");
+    expect(screen.getByRole("button", { name: "E4, step 1" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    // Side B has no notes: no empty roll.
+    advance(4000);
+    expect(screen.queryByRole("grid", { name: "Side B keys" })).not.toBeInTheDocument();
+  });
 });

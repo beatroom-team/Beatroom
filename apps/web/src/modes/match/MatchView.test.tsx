@@ -164,4 +164,26 @@ describe("MatchView (local stand-in)", () => {
     expect(screen.getByRole("button", { name: /^Vote for side B/ })).toBeDisabled();
     expect(screen.getByText("You voted for side A. Thanks!")).toBeInTheDocument();
   });
+
+  it("builds keys on your own side and reveals them with your beat", () => {
+    vi.useFakeTimers();
+    localStorage.clear();
+    renderMatch();
+    fireEvent.click(screen.getByRole("button", { name: "Join side B" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ready" }));
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "D4, step 1" }));
+    expect(roomStore.getState().grids.B!.keys.notes).toEqual([{ step: 0, pitch: 62, by: "me" }]);
+    // The opponent's grid stays private: no side A keys before the reveal.
+    expect(screen.queryByRole("grid", { name: "Side A keys" })).not.toBeInTheDocument();
+
+    // Time up, the locked pause, then the reveal's lead-in and side A's two loops.
+    tick(10 + 1 + 2 + 8);
+    expect(screen.getByRole("grid", { name: "Side B keys" })).toHaveAttribute(
+      "aria-readonly",
+      "true",
+    );
+  });
 });

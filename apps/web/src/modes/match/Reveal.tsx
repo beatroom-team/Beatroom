@@ -1,6 +1,8 @@
+import type { Note } from "@beatroom/shared";
 import { motion } from "framer-motion";
 import { useEffect, useMemo, useState } from "react";
 import { Grid, type GridTrack } from "../../components/grid";
+import { PianoRoll } from "../../components/keys";
 import { cx } from "../../components/ui/cx";
 import { revealMoment, revealSlots, type RevealMoment } from "./buildReveal";
 import { SIDES, SIDE_COLOR, sideName, type MatchMode, type Side } from "./lobbyRules";
@@ -8,6 +10,8 @@ import { SideTag } from "./sideIdentity";
 
 export interface RevealSideInfo {
   tracks: readonly GridTrack[];
+  /** The side's keys notes (plan §2.4); the roll shows only when there are some. */
+  notes?: readonly Note[];
   /** Nicknames on that side. */
   players: readonly string[];
 }
@@ -142,14 +146,26 @@ export function Reveal({
                 </span>
               </h3>
               {shown ? (
-                <Grid
-                  label={`${sideName(mode, side)} beat`}
-                  tracks={sides[side].tracks}
-                  colorFor={colorFor}
-                  playheadStep={active ? playing.step : null}
-                  onToggle={noop}
-                  readOnly
-                />
+                <>
+                  <Grid
+                    label={`${sideName(mode, side)} beat`}
+                    tracks={sides[side].tracks}
+                    colorFor={colorFor}
+                    playheadStep={active ? playing.step : null}
+                    onToggle={noop}
+                    readOnly
+                  />
+                  {(sides[side].notes?.length ?? 0) > 0 && (
+                    <PianoRoll
+                      label={`${sideName(mode, side)} keys`}
+                      notes={sides[side].notes ?? []}
+                      colorFor={colorFor}
+                      playheadStep={active ? playing.step : null}
+                      onToggle={noop}
+                      readOnly
+                    />
+                  )}
+                </>
               ) : (
                 <p className="py-10 text-center text-ink-subtle">Up next</p>
               )}
