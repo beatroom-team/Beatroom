@@ -3,6 +3,7 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 import type {
   BpmChangedPayload,
   ErrorPayload,
+  NoteChangedPayload,
   RoomStatePayload,
   TransportStartedPayload,
   User,
@@ -11,9 +12,11 @@ import type { ConnectionStatus } from "../components/presence";
 import { clampBpm, type TrackPatch } from "../components/tracks";
 import {
   INITIAL_SYNC,
+  applyLocalNote,
   applyLocalStep,
   applyLocalTrack,
   serverError,
+  serverNoteChanged,
   serverStepChanged,
   serverTrackChanged,
   type SyncState,
@@ -28,11 +31,12 @@ import {
 
 /**
  * Intents the store sends. The socket client (#24) emits them with the shared EVENTS
- * constants: toggle-step / set-track (optimistic), play / stop / set-bpm (#29, not).
+ * constants: toggle-step / set-note / set-track (optimistic), play / stop / set-bpm (#29, not).
  */
 export type RoomIntent =
   | { kind: "toggleStep"; gridId: GridId; trackId: string; step: number; value: boolean }
   | { kind: "setTrack"; gridId: GridId; trackId: string; patch: TrackPatch }
+  | { kind: "setNote"; gridId: GridId; step: number; pitch: number; on: boolean }
   | { kind: "play" }
   | { kind: "stop" }
   | { kind: "setBpm"; bpm: number };
@@ -59,11 +63,15 @@ export interface RoomActions {
   enterRoom: (init: RoomInit) => void;
   toggleStep: (gridId: GridId, trackId: string, step: number, userId: string) => void;
   setTrack: (gridId: GridId, trackId: string, patch: TrackPatch) => void;
+  /** Turns the keys note at (step, pitch) on or off for `userId` (plan §2.4). */
+  toggleNote: (gridId: GridId, step: number, pitch: number, userId: string) => void;
   setBpm: (bpm: number) => void;
   play: () => void;
   stop: () => void;
   /** step-changed from the server: its value wins (guide §6.3). */
   receiveStepChanged: (event: ServerStepChanged) => void;
+  /** note-changed from the server: its value wins. */
+  receiveNoteChanged: (event: NoteChangedPayload) => void;
   /** track-changed from the server. */
   receiveTrackChanged: (event: ServerTrackChanged) => void;
   /** error from the server: rolls back the refused edit. */
@@ -135,7 +143,14 @@ export function createRoomStore({
         set(state);
         send({ kind: "setTrack", gridId, trackId, patch });
       },
+      toggleNote: (gridId, step, pitch, userId) => {
+        const { state, change } = applyLocalNote(get(), gridId, step, pitch, userId);
+        if (!change || change.kind !== "note") return;
+        set(state);
+        send({ kind: "setNote", gridId, step, pitch, on: change.before === null });
+      },
       receiveStepChanged: (event) => set((s) => serverStepChanged(s, event, s.meId)),
+      receiveNoteChanged: (event) => set((s) => serverNoteChanged(s, event, s.meId)),
       receiveTrackChanged: (event) => set((s) => serverTrackChanged(s, event, s.meId)),
       receiveError: (event) => set((s) => serverError(s, event)),
       hydrate: (payload) =>

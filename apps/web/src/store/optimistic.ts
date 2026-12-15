@@ -1,5 +1,5 @@
 /**
- * Optimistic edits (#28, guide §6.3) for toggle-step and set-track. Pure functions over
+ * Optimistic edits (#28, guide §6.3) for toggle-step, set-note (#122) and set-track. Pure functions over
  * the room state plus a FIFO of pending changes:
  *
  * 1. `applyLocal*` updates the grid at once and queues what the cell held before.
@@ -14,7 +14,8 @@
  *
  * BPM, play/stop and match actions are not optimistic: they wait for the server.
  */
-import type { TrackPatch } from "../components/tracks";
+import { KEYS_TRACK_ID } from "@beatroom/shared";
+import type { TrackMix, TrackPatch } from "../components/tracks";
 import { roomReducer, type GridId, type RoomState, type RoomTrack } from "./roomState";
 
 export type PendingChange =
@@ -25,6 +26,16 @@ export type PendingChange =
       trackId: string;
       step: number;
       /** The step's author before our edit, to restore on rollback. */
+      before: string | null;
+      superseded: boolean;
+    }
+  | {
+      id: number;
+      kind: "note";
+      gridId: GridId;
+      step: number;
+      pitch: number;
+      /** Who had a note there before our edit (null: none), to restore on rollback. */
       before: string | null;
       superseded: boolean;
     }
@@ -50,17 +61,28 @@ export const INITIAL_SYNC = { pending: [], nextChangeId: 1, rollback: null } sat
   "pending" | "nextChangeId" | "rollback"
 >;
 
+/** A drum track: what toggle-step edits. */
 const trackOf = (state: RoomState, gridId: GridId, trackId: string): RoomTrack | undefined =>
   state.grids[gridId]?.tracks.find((t) => t.id === trackId);
 
+/** A drum track or the keys track: whatever set-track can patch. */
+const mixTrackOf = (state: RoomState, gridId: GridId, trackId: string): TrackMix | undefined =>
+  trackId === KEYS_TRACK_ID
+    ? state.grids[gridId]?.keys
+    : state.grids[gridId]?.tracks.find((t) => t.id === trackId);
+
+/** Who placed the note at (step, pitch), or null when there is none. */
+const noteAuthor = (state: RoomState, gridId: GridId, step: number, pitch: number) =>
+  state.grids[gridId]?.keys.notes.find((n) => n.step === step && n.pitch === pitch)?.by ?? null;
+
 /** The current values of the fields a patch touches. */
-function snapshot(track: RoomTrack, patch: TrackPatch): TrackPatch {
+function snapshot(track: TrackMix, patch: TrackPatch): TrackPatch {
   const before: TrackPatch = {};
   if (patch.volume !== undefined) before.volume = track.volume;
   if (patch.muted !== undefined) before.muted = track.muted;
   if (patch.effects) {
     before.effects = Object.fromEntries(
-      Object.keys(patch.effects).map((k) => [k, track.effects[k as keyof RoomTrack["effects"]]]),
+      Object.keys(patch.effects).map((k) => [k, track.effects[k as keyof TrackMix["effects"]]]),
     );
   }
   return before;
@@ -83,6 +105,60 @@ function setStepAuthor(
   if (author !== null)
     next = roomReducer(next, { type: "toggleStep", gridId, trackId, step, userId: author });
   return { ...state, ...next };
+}
+
+/** Sets the note at (step, pitch) to `author` (null removes it). Unchanged if already so. */
+function setNoteAuthor(
+  state: SyncState,
+  gridId: GridId,
+  step: number,
+  pitch: number,
+  author: string | null,
+): SyncState {
+  const current = noteAuthor(state, gridId, step, pitch);
+  if (current === author) return state;
+  let next: RoomState = state;
+  if (current !== null)
+    next = roomReducer(next, { type: "setNote", gridId, step, pitch, on: false, userId: "" });
+  if (author !== null)
+    next = roomReducer(next, { type: "setNote", gridId, step, pitch, on: true, userId: author });
+  return { ...state, ...next };
+}
+
+/**
+ * Step 1 for set-note: turns the note at (step, pitch) on or off. Returns the same state
+ * (and no change) when nothing would change, e.g. a fourth note on a full step.
+ */
+export function applyLocalNote(
+  state: SyncState,
+  gridId: GridId,
+  step: number,
+  pitch: number,
+  userId: string,
+): { state: SyncState; change: PendingChange | null } {
+  if (!state.grids[gridId]) return { state, change: null };
+  const before = noteAuthor(state, gridId, step, pitch);
+  const on = before === null;
+  const next = roomReducer(state, { type: "setNote", gridId, step, pitch, on, userId });
+  if (next === state) return { state, change: null };
+  const change: PendingChange = {
+    id: state.nextChangeId,
+    kind: "note",
+    gridId,
+    step,
+    pitch,
+    before,
+    superseded: false,
+  };
+  return {
+    state: {
+      ...state,
+      ...next,
+      pending: [...state.pending, change],
+      nextChangeId: state.nextChangeId + 1,
+    },
+    change,
+  };
 }
 
 /** Step 1 for toggle-step. Returns the same state (and no change) for invalid edits. */
@@ -123,7 +199,7 @@ export function applyLocalTrack(
   trackId: string,
   patch: TrackPatch,
 ): { state: SyncState; change: PendingChange | null } {
-  const track = trackOf(state, gridId, trackId);
+  const track = mixTrackOf(state, gridId, trackId);
   if (!track) return { state, change: null };
   const next = roomReducer(state, { type: "setTrack", gridId, trackId, patch });
   const change: PendingChange = {
@@ -147,6 +223,8 @@ export function applyLocalTrack(
 
 const sameStep = (c: PendingChange, gridId: GridId, trackId: string, step: number) =>
   c.kind === "step" && c.gridId === gridId && c.trackId === trackId && c.step === step;
+const sameNote = (c: PendingChange, gridId: GridId, step: number, pitch: number) =>
+  c.kind === "note" && c.gridId === gridId && c.step === step && c.pitch === pitch;
 const sameTrack = (c: PendingChange, gridId: GridId, trackId: string) =>
   c.kind === "track" && c.gridId === gridId && c.trackId === trackId;
 
@@ -177,6 +255,21 @@ export function serverStepChanged(
     ours && others
       ? state
       : setStepAuthor(state, e.gridId, e.trackId, e.step, e.value ? e.by : null);
+  return { ...applied, pending, version: e.version };
+}
+
+/** note-changed `{ gridId, step, pitch, on, version, by }` (plan §10.2). */
+export function serverNoteChanged(
+  state: SyncState,
+  e: { gridId: GridId; step: number; pitch: number; on: boolean; version: number; by: string },
+  meId: string | null,
+): SyncState {
+  const ours = e.by === meId;
+  const pending = settle(state.pending, (c) => sameNote(c, e.gridId, e.step, e.pitch), ours);
+  const others = pending.some((c) => sameNote(c, e.gridId, e.step, e.pitch) && !c.superseded);
+  // While a newer edit of ours on this note is still in flight, keep showing it.
+  const applied =
+    ours && others ? state : setNoteAuthor(state, e.gridId, e.step, e.pitch, e.on ? e.by : null);
   return { ...applied, pending, version: e.version };
 }
 
@@ -241,14 +334,16 @@ export function serverError(state: SyncState, e: { code: string; message: string
   const rolledBack =
     oldest.kind === "step"
       ? setStepAuthor(base, oldest.gridId, oldest.trackId, oldest.step, oldest.before)
-      : {
-          ...base,
-          ...roomReducer(base, {
-            type: "setTrack",
-            gridId: oldest.gridId,
-            trackId: oldest.trackId,
-            patch: oldest.before,
-          }),
-        };
+      : oldest.kind === "note"
+        ? setNoteAuthor(base, oldest.gridId, oldest.step, oldest.pitch, oldest.before)
+        : {
+            ...base,
+            ...roomReducer(base, {
+              type: "setTrack",
+              gridId: oldest.gridId,
+              trackId: oldest.trackId,
+              patch: oldest.before,
+            }),
+          };
   return { ...rolledBack, rollback: { id: oldest.id, message: e.message } };
 }

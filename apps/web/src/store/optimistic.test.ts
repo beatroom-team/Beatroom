@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   INITIAL_SYNC,
+  applyLocalNote,
   applyLocalStep,
   applyLocalTrack,
   serverError,
+  serverNoteChanged,
   serverStepChanged,
   serverTrackChanged,
   type SyncState,
@@ -168,5 +170,73 @@ describe("set-track", () => {
 
   it("ignores unknown tracks", () => {
     expect(applyLocalTrack(fresh(), "main", "cowbell", { muted: true }).change).toBeNull();
+  });
+});
+
+describe("set-note (#122)", () => {
+  const notes = (s: SyncState) => s.grids.main!.keys.notes;
+  const note = (over: Partial<Parameters<typeof serverNoteChanged>[1]> = {}) => ({
+    gridId: "main" as const,
+    step: 0,
+    pitch: 60,
+    on: true,
+    version: 10,
+    by: "me",
+    ...over,
+  });
+
+  it("turns a note on at once with its author and queues what was there", () => {
+    const { state, change } = applyLocalNote(fresh(), "main", 2, 64, "me");
+    expect(notes(state)).toEqual([{ step: 2, pitch: 64, by: "me" }]);
+    expect(change).toMatchObject({ kind: "note", step: 2, pitch: 64, before: null });
+
+    const off = applyLocalNote(state, "main", 2, 64, "me");
+    expect(notes(off.state)).toEqual([]);
+    expect(off.change).toMatchObject({ kind: "note", before: "me" });
+  });
+
+  it("makes no change for a fourth note on a step or a missing grid", () => {
+    let s = fresh();
+    for (const pitch of [60, 64, 67]) s = applyLocalNote(s, "main", 0, pitch, "me").state;
+    expect(applyLocalNote(s, "main", 0, 71, "me")).toEqual({ state: s, change: null });
+    expect(applyLocalNote(s, "A", 0, 60, "me").change).toBeNull();
+  });
+
+  it("acknowledges our own echo and applies other people's notes", () => {
+    const { state } = applyLocalNote(fresh(), "main", 0, 60, "me");
+    const acked = serverNoteChanged(state, note(), "me");
+    expect(acked.pending).toHaveLength(0);
+    expect(acked.version).toBe(10);
+    expect(notes(acked)).toEqual([{ step: 0, pitch: 60, by: "me" }]);
+
+    const theirs = serverNoteChanged(
+      acked,
+      note({ step: 5, pitch: 67, by: "ben", version: 11 }),
+      "me",
+    );
+    expect(notes(theirs)).toContainEqual({ step: 5, pitch: 67, by: "ben" });
+  });
+
+  it("lets the server win when someone else removes our note", () => {
+    const { state } = applyLocalNote(fresh(), "main", 0, 60, "me");
+    const after = serverNoteChanged(state, note({ on: false, by: "ben" }), "me");
+    expect(notes(after)).toEqual([]);
+    expect(after.pending[0]?.superseded).toBe(true);
+  });
+
+  it("rolls back a refused note, restoring the previous author", () => {
+    const withBens = serverNoteChanged(fresh(), note({ by: "ben", version: 1 }), "me");
+    const { state } = applyLocalNote(withBens, "main", 0, 60, "me"); // removes Ben's note
+    expect(notes(state)).toEqual([]);
+    const rolled = serverError(state, { code: "STEP_FULL", message: "Full" });
+    expect(notes(rolled)).toEqual([{ step: 0, pitch: 60, by: "ben" }]);
+    expect(rolled.rollback).toMatchObject({ message: "Full" });
+  });
+
+  it("set-track patches the keys mix and rolls it back", () => {
+    const { state } = applyLocalTrack(fresh(), "main", "keys", { volume: -9 });
+    expect(state.grids.main!.keys.volume).toBe(-9);
+    const rolled = serverError(state, { code: "NOT_OWNER", message: "No" });
+    expect(rolled.grids.main!.keys.volume).toBe(0);
   });
 });
