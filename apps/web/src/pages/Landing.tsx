@@ -14,6 +14,7 @@ import { Input } from "../components/ui/Input";
 import { useToast } from "../components/ui/Toast";
 import { cx } from "../components/ui/cx";
 import { ConsoleScene } from "../landing/ConsoleScene";
+import { ModePreview } from "../landing/ModePreviews";
 import "../landing/landing.css";
 import { chapterAt, chapterPhase, elementPhase, scrollProgress } from "../landing/scrollStory";
 import { useRoomsApi } from "../net/RoomsApiContext";
@@ -79,33 +80,12 @@ function MaskedLine({ phase, children }: { phase: number; children: ReactNode })
   );
 }
 
-/** Lit-pad colors for the pad previews: the same four the 3D console's textures use. */
-const WARM = ["var(--terra)", "var(--sage)", "var(--brass)", "var(--cream-lit)"] as const;
-
-const MODE_ROWS: Record<
-  RoomMode,
-  { tag: string; rows: readonly string[]; colors: readonly number[] }
-> = {
-  jam: {
-    tag: "Open session · no timer",
-    rows: ["x...x...x...x...", "..x...x...x...x.", "....x.......x..."],
-    colors: [0, 1, 0],
-  },
-  duel: {
-    tag: "1 v 1 · on a theme",
-    rows: ["x..x..x...x.....", "....x.......x...", "x.x.x.x.x.x.x.x."],
-    colors: [0, 0, 1],
-  },
-  team: {
-    tag: "2 v 2 · shared side grid",
-    rows: ["x...x...x...x...", "..x...x...x...x.", "x..x....x..x...."],
-    colors: [0, 2, 1],
-  },
-  chaos: {
-    tag: "Free for all · random events",
-    rows: ["x.x...x.x...x...", "...x...x...x...x", "..x.x....x.x..x."],
-    colors: [2, 3, 1],
-  },
+/** Landing-page names for the modes; the real mode name stays on the tag line. */
+const MODE_ROWS: Record<RoomMode, { title: string; tag: string }> = {
+  jam: { title: "Open Floor", tag: "Jam · no timer, no score" },
+  duel: { title: "Face-Off", tag: "Duel · 1 v 1 on a theme" },
+  team: { title: "Tag Team", tag: "Team Battle · 2 v 2" },
+  chaos: { title: "Wild Card", tag: "Chaos · four players, new rules" },
 };
 
 const HOW_STEPS = [
@@ -123,34 +103,6 @@ const ctaSecondary =
   "landing-label inline-flex min-h-11 items-center justify-center rounded-[4px] border border-ink/35 px-5";
 const panel =
   "landing-reveal flex flex-col gap-5 rounded-[6px] bg-surface-900 p-8 shadow-[inset_0_0_0_1px_rgb(239_232_218/0.1)] md:p-10";
-
-/** Decorative pad rows with a running playhead; hidden from screen readers. */
-function PadPreview({ rows, colors }: { rows: readonly string[]; colors: readonly number[] }) {
-  return (
-    <div aria-hidden className="grid grid-cols-16 gap-1">
-      {rows.flatMap((row, r) =>
-        [...row].map((cell, step) => {
-          const color = cell === "x" ? WARM[colors[r] ?? 0] : undefined;
-          return (
-            <span
-              key={`${r}-${step}`}
-              className="relative h-3.5 rounded-[3px]"
-              style={{
-                background: color ?? (step % 4 === 0 ? "var(--pad-beat)" : "var(--pad-off)"),
-                boxShadow: color ? `0 0 14px -4px ${color}` : undefined,
-              }}
-            >
-              <span
-                className="landing-pad-ph absolute inset-0 rounded-[3px]"
-                style={{ animationDelay: `${(step * 0.121).toFixed(3)}s` }}
-              />
-            </span>
-          );
-        }),
-      )}
-    </div>
-  );
-}
 
 /** Tracks progress through the pinned story section; re-renders only when it moves. */
 function useStoryProgress() {
@@ -350,13 +302,13 @@ export function Landing() {
             >
               <div className="flex min-w-0 flex-[1_1_340px] flex-col gap-2.5">
                 <h3 className="font-display text-[clamp(36px,4.4vw,60px)] leading-none font-semibold transition-[color,translate] duration-500 group-hover:translate-x-3 group-hover:text-[var(--brass)]">
-                  {MODE_INFO[m].name}
+                  {MODE_ROWS[m].title}
                 </h3>
                 <p className="landing-label text-[var(--brass)]">{MODE_ROWS[m].tag}</p>
                 <p className="text-[15px] text-ink-muted">{MODE_INFO[m].blurb}</p>
               </div>
               <div className="min-w-0 flex-[1_1_360px] rounded-[4px] bg-[var(--well)] p-3.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)]">
-                <PadPreview rows={MODE_ROWS[m].rows} colors={MODE_ROWS[m].colors} />
+                <ModePreview mode={m} />
               </div>
               <p className="landing-label flex-[1_0_140px] md:text-right">
                 {MAX_PLAYERS[m]} players

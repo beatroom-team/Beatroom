@@ -66,9 +66,189 @@
     animation-range: entry 0% entry 45%;
   }
 }
+/* Mode previews (landing/ModePreviews.tsx). */
+.landing-jam-pop {
+  animation: landing-jam-pop 4.8s ease-out infinite backwards;
+}
+@keyframes landing-jam-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  8%,
+  82% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.landing-jam-cursor-a {
+  animation: landing-cursor-a 6s ease-in-out infinite;
+}
+.landing-jam-cursor-b {
+  animation: landing-cursor-b 7s ease-in-out infinite;
+}
+@keyframes landing-cursor-a {
+  0%,
+  100% {
+    transform: translateX(4%);
+  }
+  35% {
+    transform: translateX(240%);
+  }
+  65% {
+    transform: translateX(120%);
+  }
+}
+@keyframes landing-cursor-b {
+  0%,
+  100% {
+    transform: translateX(380%);
+  }
+  40% {
+    transform: translateX(160%);
+  }
+  70% {
+    transform: translateX(300%);
+  }
+}
+.landing-duel-hidden {
+  animation: landing-reveal-grid 6s ease-in-out infinite;
+}
+@keyframes landing-reveal-grid {
+  0%,
+  55% {
+    filter: blur(5px) grayscale(1) brightness(0.55);
+  }
+  65%,
+  92% {
+    filter: none;
+  }
+  100% {
+    filter: blur(5px) grayscale(1) brightness(0.55);
+  }
+}
+.landing-duel-vote {
+  animation: landing-vote 6s ease-in-out infinite;
+}
+@keyframes landing-vote {
+  0%,
+  60% {
+    width: 50%;
+  }
+  72% {
+    width: 63%;
+  }
+  80% {
+    width: 44%;
+  }
+  90% {
+    width: 58%;
+  }
+  100% {
+    width: 50%;
+  }
+}
+.landing-team-pulse {
+  animation: landing-team-pulse 1.936s ease-out infinite;
+}
+@keyframes landing-team-pulse {
+  0%,
+  100% {
+    filter: none;
+  }
+  6% {
+    filter: brightness(1.6);
+  }
+}
+.landing-team-clock {
+  animation: landing-clock 9s linear infinite;
+  transform-origin: left;
+}
+@keyframes landing-clock {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+.landing-chaos-mirror {
+  animation: landing-mirror 5s steps(1) infinite;
+}
+@keyframes landing-mirror {
+  0%,
+  60% {
+    transform: none;
+  }
+  60.01%,
+  85% {
+    transform: scaleX(-1);
+  }
+}
+.landing-chaos-freeze {
+  animation: landing-freeze 5s steps(1) infinite;
+}
+@keyframes landing-freeze {
+  0%,
+  40% {
+    filter: none;
+  }
+  40.01%,
+  60% {
+    filter: grayscale(1) brightness(1.5) opacity(0.6);
+  }
+}
+.landing-chaos-mute {
+  animation: landing-mute 2.5s steps(1) infinite;
+}
+@keyframes landing-mute {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  45.01%,
+  60% {
+    opacity: 0.2;
+  }
+}
+.landing-chaos-roll {
+  animation: landing-roll 10s cubic-bezier(0.7, 0, 0.3, 1) infinite;
+}
+@keyframes landing-roll {
+  0%,
+  16% {
+    transform: translateY(0);
+  }
+  20%,
+  36% {
+    transform: translateY(-1rem);
+  }
+  40%,
+  56% {
+    transform: translateY(-2rem);
+  }
+  60%,
+  76% {
+    transform: translateY(-3rem);
+  }
+  80%,
+  96% {
+    transform: translateY(-4rem);
+  }
+  100% {
+    transform: translateY(-5rem);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .landing-pad-ph,
-  .landing-reveal {
+  .landing-reveal,
+  [class*="landing-jam-"],
+  [class*="landing-duel-"],
+  [class*="landing-team-"],
+  [class*="landing-chaos-"] {
     animation: none;
   }
 }
