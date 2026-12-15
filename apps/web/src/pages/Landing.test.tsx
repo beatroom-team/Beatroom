@@ -9,18 +9,18 @@ describe("Landing", () => {
     const createRoom = vi.spyOn(api, "createRoom");
     const router = renderApp("/", api);
 
-    fireEvent.click(screen.getByRole("radio", { name: /Duel/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Face-Off/ }));
     fireEvent.click(screen.getByRole("button", { name: "Create room" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/room/aaaaaa"));
     expect(createRoom).toHaveBeenCalledWith("duel");
   });
 
-  it("defaults to Jam and lists all four modes", () => {
+  it("defaults to Open Floor (jam) and lists all four modes", () => {
     renderApp("/", createLocalRoomsApi());
     const modes = screen.getAllByRole("radio");
     expect(modes).toHaveLength(4);
-    expect(screen.getByRole("radio", { name: /Jam/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /Open Floor/ })).toBeChecked();
   });
 
   it("shows an error toast when the room can't be created", async () => {

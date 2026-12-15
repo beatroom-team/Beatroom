@@ -26,16 +26,12 @@ beforeEach(() => {
   vi.stubGlobal("cancelAnimationFrame", (h: number) => frames.delete(h));
   vi.stubGlobal("devicePixelRatio", 2);
   // jsdom has no canvas: record what the visualizer draws.
-  // Cast through the method type: three.js's types add a WebGPU `getContext` overload.
-  const fake2d = {
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     clearRect: () => {},
     fillRect: (_x: number, _y: number, _w: number, h: number) => rects.push({ h }),
     createLinearGradient: () => ({ addColorStop: () => {} }),
     fillStyle: "",
-  } as unknown as CanvasRenderingContext2D;
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
-    (() => fake2d) as unknown as HTMLCanvasElement["getContext"],
-  );
+  } as unknown as CanvasRenderingContext2D);
   vi.spyOn(HTMLCanvasElement.prototype, "clientWidth", "get").mockReturnValue(320);
   vi.spyOn(HTMLCanvasElement.prototype, "clientHeight", "get").mockReturnValue(64);
 });

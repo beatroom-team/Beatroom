@@ -24,6 +24,8 @@ Beatroom lets people join the same room from different devices and make beats to
 | **Team Battle** (challenge 2v2) | 4 | 1 private grid per team | Same as Duel, teammates share a grid | P1 |
 | **Chaos** | 4 | 1 shared grid | Survive random chaos events and still make it groove | P2 |
 
+**Display names.** The interface calls the modes **Open Floor** (Jam), **Face-Off** (Duel), **Tag Team** (Team Battle) and **Wild Card** (Chaos), from `MODE_INFO` in `apps/web/src/components/room/ModePicker.tsx`. This plan, the code and the event contract keep the internal names and the mode ids `jam`, `duel`, `team` and `chaos`, which do not change.
+
 **Spectators** can join any room read-only (via link or QR code). They do not count toward the player limit, they hear the reveal and they vote in challenge modes. This is what makes the final demo interactive: the jury joins as spectators and votes from their phones.
 
 ### 2.1 Jam (2 players)

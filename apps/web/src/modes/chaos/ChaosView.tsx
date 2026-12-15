@@ -6,6 +6,7 @@ import { Grid, type GridTrack } from "../../components/grid";
 import { KeysSection } from "../../components/keys";
 import { PresenceBar, type PresenceUser } from "../../components/presence";
 import { ShareDialog } from "../../components/room/ShareDialog";
+import { MODE_INFO } from "../../components/room/ModePicker";
 import { TrackControlsPanel, type TrackPatch } from "../../components/tracks";
 import { TransportBar } from "../../components/transport";
 import { Badge } from "../../components/ui/Badge";
@@ -156,12 +157,12 @@ export function ChaosView({
   return (
     <div className="mx-auto flex min-h-dvh max-w-6xl flex-col gap-4 p-4 md:p-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="sr-only">{`Chaos room ${roomCode}`}</h1>
+        <h1 className="sr-only">{`${MODE_INFO.chaos.name} room ${roomCode}`}</h1>
         <div className="flex flex-wrap items-center gap-3">
           <Link to="/" className="rounded font-display text-xl font-bold">
             Beatroom
           </Link>
-          <Badge tone="danger">Chaos</Badge>
+          <Badge tone="danger">{MODE_INFO.chaos.name}</Badge>
           <span className="font-mono text-sm text-ink-muted">{roomCode}</span>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -205,7 +206,7 @@ export function ChaosView({
           <div className="overflow-x-auto">
             <LiveCursors channel={cursorChannel} me={me} readOnly={ended}>
               <Grid
-                label="Chaos grid"
+                label={`${MODE_INFO.chaos.name} grid`}
                 tracks={decorated}
                 colorFor={colorFor}
                 playheadStep={playheadStep}
@@ -217,7 +218,7 @@ export function ChaosView({
         </section>
 
         <KeysSection
-          label="Chaos keys"
+          label={`${MODE_INFO.chaos.name} keys`}
           notes={keys?.notes ?? []}
           colorFor={colorFor}
           playheadStep={playheadStep}

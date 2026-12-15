@@ -45,7 +45,9 @@ describe("Room", () => {
     // The gate unlocks and loads through the audio engine.
     expect(fakeAudioEngine.unlock).toHaveBeenCalledTimes(1);
     expect(fakeAudioEngine.load).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("heading", { level: 1, name: "Jam room k7x2mq" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Open Floor room k7x2mq" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Arda (you)" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Kick, step 1" }));
     expect(screen.getByRole("button", { name: "Kick, step 1" })).toHaveAttribute(
@@ -188,8 +190,8 @@ describe("Room", () => {
       apiWith(() => Promise.resolve(duel)),
     );
     await joinAs("Arda");
-    expect(await screen.findByRole("heading", { name: "Duel lobby" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1, name: /^Duel room / })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Face-Off lobby" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: /^Face-Off room / })).toBeInTheDocument();
   });
 
   it("opens the Chaos studio in Chaos rooms", async () => {
@@ -200,10 +202,10 @@ describe("Room", () => {
       apiWith(() => Promise.resolve(chaos)),
     );
     await joinAs("Arda");
-    expect(await screen.findByRole("grid", { name: "Chaos grid" })).toBeInTheDocument();
+    expect(await screen.findByRole("grid", { name: "Wild Card grid" })).toBeInTheDocument();
     expect(screen.getByRole("rowheader", { name: "Kick (yours)" })).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { level: 1, name: "Chaos room k7x2mq" }),
+      screen.getByRole("heading", { level: 1, name: "Wild Card room k7x2mq" }),
     ).toBeInTheDocument();
   });
 });

@@ -74,7 +74,7 @@ describe("ChaosView", () => {
     tick(33);
     expect(screen.getByRole("heading", { name: "Round over" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Export beat" })).toBeInTheDocument();
-    expect(screen.getByRole("grid", { name: "Chaos grid" })).toHaveAttribute(
+    expect(screen.getByRole("grid", { name: "Wild Card grid" })).toHaveAttribute(
       "aria-readonly",
       "true",
     );
@@ -87,7 +87,7 @@ describe("ChaosView", () => {
     expect(within(owners).getByText("Hat, Keys")).toBeInTheDocument();
     const keys = screen.getByRole("region", { name: "Keys" });
     expect(within(keys).getByText("· Practice 2's")).toBeInTheDocument();
-    expect(screen.getByRole("grid", { name: "Chaos keys" })).toHaveAttribute(
+    expect(screen.getByRole("grid", { name: "Wild Card keys" })).toHaveAttribute(
       "aria-readonly",
       "true",
     );

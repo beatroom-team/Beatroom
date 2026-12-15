@@ -43,7 +43,7 @@ const CHAPTERS = [
   {
     label: "04 · The modes",
     title: ["Jam it, or", "battle it out."],
-    body: "Jam, Duel, Team Battle and Chaos. Same instrument, different rules.",
+    body: "Open Floor, Face-Off, Tag Team and Wild Card. Same instrument, different rules.",
     cta: true,
   },
 ] as const;
@@ -80,12 +80,12 @@ function MaskedLine({ phase, children }: { phase: number; children: ReactNode })
   );
 }
 
-/** Landing-page names for the modes; the real mode name stays on the tag line. */
-const MODE_ROWS: Record<RoomMode, { title: string; tag: string }> = {
-  jam: { title: "Open Floor", tag: "Jam · no timer, no score" },
-  duel: { title: "Face-Off", tag: "Duel · 1 v 1 on a theme" },
-  team: { title: "Tag Team", tag: "Team Battle · 2 v 2" },
-  chaos: { title: "Wild Card", tag: "Chaos · four players, new rules" },
+/** Tag lines for the modes list; names come from MODE_INFO. */
+const MODE_ROWS: Record<RoomMode, { tag: string }> = {
+  jam: { tag: "Open session · no timer, no score" },
+  duel: { tag: "1 v 1 · on a theme" },
+  team: { tag: "2 v 2 · shared side grid" },
+  chaos: { tag: "Four players · random events" },
 };
 
 const HOW_STEPS = [
@@ -302,7 +302,7 @@ export function Landing() {
             >
               <div className="flex min-w-0 flex-[1_1_340px] flex-col gap-2.5">
                 <h3 className="font-display text-[clamp(36px,4.4vw,60px)] leading-none font-semibold transition-[color,translate] duration-500 group-hover:translate-x-3 group-hover:text-[var(--brass)]">
-                  {MODE_ROWS[m].title}
+                  {MODE_INFO[m].name}
                 </h3>
                 <p className="landing-label text-[var(--brass)]">{MODE_ROWS[m].tag}</p>
                 <p className="text-[15px] text-ink-muted">{MODE_INFO[m].blurb}</p>

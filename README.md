@@ -10,10 +10,10 @@ Join a room from any device, build a beat together on a 16-step sequencer, and h
 
 | Mode | Players | Goal | Priority |
 |---|---|---|---|
-| **Jam** | 2, one shared grid | Make a beat together, no timer | MVP |
-| **Duel** | 1 vs 1, private grids | Best beat on a theme in 3 minutes, then reveal and vote | MVP |
-| **Team Battle** | 2 vs 2, one grid per team | Duel with teammates sharing a grid | P1 |
-| **Chaos** | 4, one shared grid | Keep the groove through random chaos events | P2 |
+| **Open Floor** (Jam) | 2, one shared grid | Make a beat together, no timer | MVP |
+| **Face-Off** (Duel) | 1 vs 1, private grids | Best beat on a theme in 3 minutes, then reveal and vote | MVP |
+| **Tag Team** (Team Battle) | 2 vs 2, one grid per team | Duel with teammates sharing a grid | P1 |
+| **Wild Card** (Chaos) | 4, one shared grid | Keep the groove through random chaos events | P2 |
 
 Spectators can join any room by link or QR code, listen to the reveal and vote from their phones.
 
