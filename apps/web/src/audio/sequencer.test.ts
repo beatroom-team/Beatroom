@@ -4,6 +4,8 @@ import {
   MIN_START_LEAD_SEC,
   STEP_INDICES,
   clampTransportBpm,
+  midiToHz,
+  pitchesToPlay,
   sampleUrls,
   startDelaySec,
   tracksToTrigger,
@@ -91,5 +93,31 @@ describe("clampTransportBpm", () => {
   it("rejects values that are not finite numbers", () => {
     expect(clampTransportBpm(Number.NaN)).toBeNull();
     expect(clampTransportBpm(Number.POSITIVE_INFINITY)).toBeNull();
+  });
+});
+
+describe("keys helpers (#121)", () => {
+  it("pitchesToPlay lists a step's pitches low to high, once each", () => {
+    const grid = {
+      tracks: [],
+      keys: {
+        notes: [
+          { step: 2, pitch: 67 },
+          { step: 2, pitch: 60 },
+          { step: 2, pitch: 60 },
+          { step: 5, pitch: 62 },
+        ],
+      },
+    };
+    expect(pitchesToPlay(grid, 2)).toEqual([60, 67]);
+    expect(pitchesToPlay(grid, 3)).toEqual([]);
+    expect(pitchesToPlay({ tracks: [] }, 2)).toEqual([]);
+    expect(pitchesToPlay(undefined, 2)).toEqual([]);
+  });
+
+  it("midiToHz uses A4 = 440 Hz and doubles per octave", () => {
+    expect(midiToHz(69)).toBe(440);
+    expect(midiToHz(81)).toBe(880);
+    expect(midiToHz(60)).toBeCloseTo(261.63, 2);
   });
 });

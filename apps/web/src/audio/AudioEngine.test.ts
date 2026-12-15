@@ -1,7 +1,8 @@
-import { BPM_MAX, BPM_MIN, STEPS, TRACK_IDS, loopPosition } from "@beatroom/shared";
+import { BPM_MAX, BPM_MIN, MIX_TRACK_IDS, STEPS, TRACK_IDS, loopPosition } from "@beatroom/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createRoomStore } from "../store/roomStore";
 import { AudioEngine } from "./AudioEngine";
+import { KEYS_PREVIEW_SEC } from "./keysVoice";
 import { LATE_JOIN_LEAD_SEC, MIN_START_LEAD_SEC } from "./sequencer";
 import { MIX_RAMP_SEC, eighthNoteSec } from "./trackMix";
 
@@ -119,6 +120,25 @@ const tone = vi.hoisted(() => {
     }
   }
 
+  /** The keys voice: records each triggerAttackRelease (notes in Hz, duration, time). */
+  class FakePolySynth extends FakeNode {
+    static override all: FakePolySynth[] = [];
+    volume = new FakeParam(0);
+    triggers: { notes: number | number[]; duration: number | string; time: number }[] = [];
+    constructor(
+      readonly voice: unknown,
+      readonly options: unknown,
+    ) {
+      super();
+      FakePolySynth.all.push(this);
+    }
+    triggerAttackRelease(notes: number | number[], duration: number | string, time: number) {
+      this.triggers.push({ notes, duration, time });
+      return this;
+    }
+  }
+  class FakeSynth {}
+
   type StepCallback = (time: number, step: number) => void;
   class FakeSequence {
     static all: FakeSequence[] = [];
@@ -194,6 +214,8 @@ const tone = vi.hoisted(() => {
   return {
     FakeNode,
     FakePlayer,
+    FakePolySynth,
+    FakeSynth,
     FakeFilter,
     FakeChannel,
     FakeGain,
@@ -210,6 +232,7 @@ const tone = vi.hoisted(() => {
     reset() {
       FakeNode.all = [];
       FakePlayer.all = [];
+      FakePolySynth.all = [];
       FakeFilter.all = [];
       FakeChannel.all = [];
       FakeGain.all = [];
@@ -235,6 +258,8 @@ const tone = vi.hoisted(() => {
 
 vi.mock("tone", () => ({
   Player: tone.FakePlayer,
+  PolySynth: tone.FakePolySynth,
+  Synth: tone.FakeSynth,
   Filter: tone.FakeFilter,
   Channel: tone.FakeChannel,
   Gain: tone.FakeGain,
@@ -806,9 +831,10 @@ describe("track chains (#14)", () => {
 
     expect(tone.FakePlayer.all[0]!.starts).toHaveLength(4 * STEPS);
     expect(tone.FakeNode.all).toHaveLength(nodes);
-    expect(tone.FakeFilter.all).toHaveLength(TRACK_IDS.length);
-    expect(tone.FakeChannel.all).toHaveLength(TRACK_IDS.length);
-    expect(tone.FakeGain.all).toHaveLength(2 * TRACK_IDS.length);
+    // One mix chain per drum track plus the keys track (#121).
+    expect(tone.FakeFilter.all).toHaveLength(MIX_TRACK_IDS.length);
+    expect(tone.FakeChannel.all).toHaveLength(MIX_TRACK_IDS.length);
+    expect(tone.FakeGain.all).toHaveLength(2 * MIX_TRACK_IDS.length);
   });
 
   it("builds with the mix the room already has", async () => {
@@ -1092,5 +1118,92 @@ describe("resuming the audio context (#32)", () => {
     expect(ctx.raw.listeners.size).toBe(0);
     await hideAndReturn(ctx);
     expect(ctx.raw.resume).not.toHaveBeenCalled();
+  });
+});
+
+describe("the keys track (#121, plan §2.4)", () => {
+  type Store = ReturnType<typeof setup>["store"];
+  const keysTrack = (notes: { step: number; pitch: number }[], muted = false) => ({
+    id: "keys",
+    notes: notes.map((n) => ({ ...n, by: "arda" })),
+    volume: -3,
+    muted,
+    effects: { filterFreq: 9_000, reverbWet: 0.3, delayWet: 0 },
+  });
+  /** The store fills keys from the server in #122; tests put it in place directly. */
+  function setKeys(store: Store, keys: ReturnType<typeof keysTrack>) {
+    const { grids } = store.getState();
+    store.setState({ grids: { ...grids, main: { ...grids.main!, keys } } });
+  }
+  const synth = () => tone.FakePolySynth.all[0]!;
+  const keysChain = () => {
+    const filter = synth().outputs[0] as InstanceType<typeof tone.FakeFilter>;
+    const channel = filter.outputs[0] as InstanceType<typeof tone.FakeChannel>;
+    const [reverbSend, delaySend] = channel.outputs as InstanceType<typeof tone.FakeGain>[];
+    return { filter, channel, reverbSend: reverbSend!, delaySend: delaySend! };
+  };
+
+  it("builds one PolySynth through its own filter, channel and sends", async () => {
+    await loaded();
+    expect(tone.FakePolySynth.all).toHaveLength(1);
+    expect(synth().voice).toBe(tone.FakeSynth);
+    const chain = keysChain();
+    expect(chain.channel.connected).toBe(true);
+    expect(tone.FakeReverb.all[0]).toBeDefined();
+    expect(chain.reverbSend.outputs).toContain(tone.FakeReverb.all[0]);
+    expect(chain.delaySend.outputs).toContain(tone.FakeFeedbackDelay.all[0]);
+  });
+
+  it("plays a step's notes as one chord at the callback's time, in Hz", async () => {
+    const { store, sequence } = await loaded();
+    setKeys(
+      store,
+      keysTrack([
+        { step: 0, pitch: 64 },
+        { step: 0, pitch: 60 },
+        { step: 3, pitch: 69 },
+      ]),
+    );
+
+    sequence.callback(12.5, 0);
+    sequence.callback(13, 1);
+    sequence.callback(13.5, 3);
+
+    expect(synth().triggers).toHaveLength(2);
+    const [chord, single] = synth().triggers;
+    expect(chord!.time).toBe(12.5);
+    expect((chord!.notes as number[]).map((hz) => Math.round(hz * 100) / 100)).toEqual([
+      261.63, 329.63,
+    ]);
+    expect(single).toMatchObject({ notes: [440], time: 13.5 });
+  });
+
+  it("follows the keys mix from the store like a drum track", async () => {
+    const { store } = await loaded();
+    setKeys(store, keysTrack([], true));
+    expect(keysChain().channel.mute).toBe(true);
+    expect(keysChain().filter.frequency.value).toBe(9_000);
+    expect(keysChain().reverbSend.gain.value).toBe(0.3);
+  });
+
+  it("takes set-track patches for 'keys'", async () => {
+    const { engine } = await loaded();
+    engine.setTrack("keys", { effects: { delayWet: 0.5 } });
+    expect(keysChain().delaySend.gain.value).toBe(0.5);
+  });
+
+  it("previews a note now, and not while muted or before load", async () => {
+    const early = setup();
+    early.engine.previewNote(60);
+    expect(tone.FakePolySynth.all).toHaveLength(0);
+
+    const { engine } = await loaded();
+    tone.clock.toneNow = 42;
+    engine.previewNote(69);
+    expect(synth().triggers).toEqual([{ notes: 440, duration: KEYS_PREVIEW_SEC, time: 42 }]);
+
+    engine.setTrack("keys", { muted: true });
+    engine.previewNote(69);
+    expect(synth().triggers).toHaveLength(1);
   });
 });
