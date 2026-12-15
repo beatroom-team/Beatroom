@@ -300,10 +300,10 @@ flowchart LR
 
 ### 6.3 Optimistic updates
 
-For `toggle-step` and `set-track`:
+For `toggle-step`, `set-note` and `set-track`:
 1. Update the store immediately and remember the pending change.
 2. Emit the intent.
-3. When `step-changed` arrives, apply the server's value. It may differ (another player edited the same cell, or permission was denied); the server always wins.
+3. When `step-changed` (or `note-changed`, `track-changed`) arrives, apply the server's value. It may differ (another player edited the same cell, or permission was denied); the server always wins.
 4. On `error` for that change, roll back the cell and show a short toast.
 
 BPM, play/stop and everything in matches and chaos are **not** optimistic: wait for the server event.
