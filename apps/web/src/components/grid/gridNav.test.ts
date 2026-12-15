@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isBeatStart, nextCell } from "./gridNav";
+import { isBeatStart, isOddBeat, nextCell } from "./gridNav";
 
 const ROWS = 6;
 const COLS = 16;
@@ -40,5 +40,15 @@ describe("isBeatStart", () => {
   it("marks the first step of every beat", () => {
     const starts = Array.from({ length: 16 }, (_, i) => i).filter((i) => isBeatStart(i));
     expect(starts).toEqual([0, 4, 8, 12]);
+  });
+});
+
+describe("isOddBeat", () => {
+  it("shades every other group of four steps, like a channel rack", () => {
+    const odd = Array.from({ length: 16 }, (_, s) => isOddBeat(s));
+    expect(odd.slice(0, 4)).toEqual([false, false, false, false]);
+    expect(odd.slice(4, 8)).toEqual([true, true, true, true]);
+    expect(odd[8]).toBe(false);
+    expect(odd[15]).toBe(true);
   });
 });

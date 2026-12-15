@@ -21,3 +21,12 @@ export function rowAuthors(notes: readonly Note[], pitch: number): (string | nul
 
 /** Accessible row name, e.g. "C4". */
 export const rowName = pitchName;
+
+/**
+ * True when a black key sits between this pitch and the next white key up (C, D, F, G
+ * and A). The roll is locked to C major, so black keys are drawn on its keyboard but
+ * have no rows of their own.
+ */
+export function blackKeyAbove(pitch: number): boolean {
+  return [0, 2, 5, 7, 9].includes(((pitch % 12) + 12) % 12);
+}

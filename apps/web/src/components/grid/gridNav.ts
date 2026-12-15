@@ -40,3 +40,8 @@ export function nextCell(
 export function isBeatStart(step: number, stepsPerBeat = 4): boolean {
   return step % stepsPerBeat === 0;
 }
+
+/** True for steps in the 2nd and 4th beat, which a channel rack shades differently. */
+export function isOddBeat(step: number, stepsPerBeat = 4): boolean {
+  return Math.floor(step / stepsPerBeat) % 2 === 1;
+}
