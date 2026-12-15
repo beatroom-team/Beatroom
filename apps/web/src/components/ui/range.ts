@@ -38,3 +38,12 @@ export function valueForKey(key: string, value: number, range: Range): number | 
       return null;
   }
 }
+
+/**
+ * Value after dragging `dx` CSS px horizontally from where the drag started: right
+ * raises it, left lowers it, and `dragPx` px sweeps the full range.
+ */
+export function valueForDrag(startValue: number, dx: number, range: Range, dragPx: number): number {
+  const delta = (dx / dragPx) * (range.max - range.min);
+  return snapToRange(startValue + delta, range);
+}

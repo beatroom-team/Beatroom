@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { snapToRange, valueForKey } from "./range";
+import { snapToRange, valueForDrag, valueForKey } from "./range";
 
 const unit = { min: 0, max: 1, step: 0.1 };
 const bpm = { min: 60, max: 200, step: 1 };
@@ -41,5 +41,21 @@ describe("valueForKey", () => {
 
   it("returns null for other keys", () => {
     expect(valueForKey("a", 120, bpm)).toBeNull();
+  });
+});
+
+describe("valueForDrag", () => {
+  it("raises the value dragging right and lowers it dragging left", () => {
+    expect(valueForDrag(0.5, 32, unit, 160)).toBe(0.7);
+    expect(valueForDrag(0.5, -32, unit, 160)).toBe(0.3);
+  });
+
+  it("sweeps the full range over dragPx and clamps past it", () => {
+    expect(valueForDrag(60, 160, bpm, 160)).toBe(200);
+    expect(valueForDrag(0.5, -1000, unit, 160)).toBe(0);
+  });
+
+  it("keeps the start value for no movement", () => {
+    expect(valueForDrag(0.4, 0, unit, 160)).toBe(0.4);
   });
 });
