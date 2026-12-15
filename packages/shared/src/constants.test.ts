@@ -7,7 +7,10 @@ import {
   DEFAULT_VOLUME,
   FILTER_MAX_HZ,
   FILTER_MIN_HZ,
+  KEYS_MAX_NOTES_PER_STEP,
+  KEYS_TRACK_ID,
   MAX_PLAYERS,
+  MIX_TRACK_IDS,
   PHASE_DURATIONS_MS,
   STEPS,
   TRACK_IDS,
@@ -42,6 +45,12 @@ describe("constants", () => {
 
   it("defines the six built-in tracks in plan §9.1 order", () => {
     expect(TRACK_IDS).toEqual(["kick", "snare", "hat", "clap", "bass", "synth"]);
+  });
+
+  it("adds keys after the drum tracks for mixing, ownership and freezes (plan §9.1)", () => {
+    expect(MIX_TRACK_IDS).toEqual([...TRACK_IDS, KEYS_TRACK_ID]);
+    expect(KEYS_TRACK_ID).toBe("keys");
+    expect(KEYS_MAX_NOTES_PER_STEP).toBe(3);
   });
 
   it("sets player slot limits per mode per plan §2", () => {

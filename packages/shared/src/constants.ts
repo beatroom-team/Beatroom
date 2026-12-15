@@ -78,3 +78,15 @@ export const ROOM_IDLE_EVICT_MS = 600_000;
 
 /** Length of generated lowercase alphanumeric room codes (guide §5.3). */
 export const ROOM_CODE_LENGTH = 6;
+
+/** Track id of the melody track that sits next to the drum tracks (plan §2.4, §9.1). */
+export const KEYS_TRACK_ID = "keys";
+
+/** Every track a player can mix, own or freeze: the drum tracks plus keys (plan §9.1). */
+export const MIX_TRACK_IDS = [...TRACK_IDS, KEYS_TRACK_ID] as const;
+
+/** The keys scale: C major from C3 to B4, as MIDI note numbers, low to high (plan §2.4). */
+export const KEYS_SCALE = [48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71] as const;
+
+/** At most this many keys notes on one step, so chords stay simple (plan §2.4). */
+export const KEYS_MAX_NOTES_PER_STEP = 3;
