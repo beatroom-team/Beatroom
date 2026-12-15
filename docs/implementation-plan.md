@@ -42,6 +42,7 @@ A match has fixed phases driven by a server-side timer:
 4. **Reveal:** each side's loop is played for everyone, in sync, 2 loops each.
 5. **Voting (30 s):** spectators vote for their favorite. Players cannot vote.
 6. **Results:** algorithmic score + vote score, the breakdown and a short judge comment. Rematch button.
+7. **Outcome (planned; a view, not a server phase):** from Results, anyone can open the outcome screen (§2.5) for either side's record.
 
 ### 2.3 Chaos (4 players)
 Four people on one grid would be pure noise, so chaos is *designed*, not accidental:
@@ -57,7 +58,15 @@ Four people on one grid would be pure noise, so chaos is *designed*, not acciden
 | Mirror | One track's pattern is reversed | Instant |
 | Mute Roulette | One random track is muted | 10 s |
 
-- A round lasts 5 minutes. At the end the final beat is played back and can be saved or exported.
+- A round lasts 5 minutes. At the end the room moves to the outcome screen (§2.5): the final beat loops and can be saved or exported.
+
+### 2.5 Outcome screen (how a session ends, #139)
+Every finished session ends on one outcome screen that shows what the room made.
+- **Reached from:** the end of a Wild Card round (built). Planned: "See the records" on Face-Off and Tag Team Results (one record per side), and Open Floor through Finish work (#140).
+- **Shows:** the record name (a default of mode and date until #140 lets players name it), a record (the DJ sleeve generated in #140 replaces the plain disc), who played on it with how many steps and notes each placed, the BPM, and the final grid and keys read-only.
+- **Playback:** the beat loops through the normal `play` intent. Every player's screen sends `play` when the screen opens; the server keeps the existing `startAt` if the room is already playing (§8), so all devices loop from the same downbeat. Spectators cannot control the transport and just listen. Anyone allowed can stop and restart it. Face-Off and Tag Team need one rule change first: `canControlTransport` allows play/stop only in the Build phase today, so it must also allow the results phase before their outcome screen can loop.
+- **Actions:** export the beat as JSON (step on/off only, no user ids), start a new room, back home. Face-Off and Tag Team keep their scores, winner and judge comment on Results; the outcome screen links back to them.
+- Nothing on the outcome screen changes the pattern, and nothing about it is scored.
 
 ### 2.4 Keys section (melody, every mode)
 Every grid also has a **keys** track: a piano roll for melodies, shown as a Keys section under the drum grid in the Jam studio, the Build phase, Chaos and (read-only) the Reveal. It is not a separate page.
@@ -746,7 +755,7 @@ beatroom/
 │   │       ├── net/              # socket client, clock sync
 │   │       ├── store/            # Zustand stores (room, match, chaos)
 │   │       ├── components/       # Grid, TrackRow, PianoRoll, Transport, Avatars, Cursors
-│   │       ├── modes/            # JamView, MatchView (lobby, build, reveal, vote, results), ChaosView
+│   │       ├── modes/            # JamView, MatchView (lobby, build, reveal, vote, results), ChaosView, outcome/ (Outcome screen)
 │   │       ├── visualizer/       # Canvas + FFT
 │   │       └── pages/            # Landing, Room
 │   └── server/                   # Node.js server

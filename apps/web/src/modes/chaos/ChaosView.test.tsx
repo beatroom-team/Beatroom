@@ -72,12 +72,16 @@ describe("ChaosView", () => {
     expect(screen.getByRole("rowheader", { name: "Clap (yours)" })).toBeInTheDocument();
     expect(screen.getByRole("rowheader", { name: "Kick (Practice 1's)" })).toBeInTheDocument();
     tick(33);
-    expect(screen.getByRole("heading", { name: "Round over" })).toBeInTheDocument();
+    // The outcome screen (#139) takes over: the record, its credits and the final beat.
+    const title = screen.getByRole("heading", { name: /^Wild Card Session · / });
+    expect(screen.getByRole("region", { name: title.textContent ?? "" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Export beat" })).toBeInTheDocument();
-    expect(screen.getByRole("grid", { name: "Wild Card grid" })).toHaveAttribute(
+    expect(screen.getByRole("grid", { name: `${title.textContent ?? ""}, drums` })).toHaveAttribute(
       "aria-readonly",
       "true",
     );
+    // The editable studio is gone.
+    expect(screen.queryByRole("grid", { name: "Wild Card grid" })).not.toBeInTheDocument();
   });
 
   it("gives the keys an owner: someone else's keys are shown but locked", () => {
