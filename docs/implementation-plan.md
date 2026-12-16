@@ -66,6 +66,7 @@ Four people on one grid would be pure noise, so chaos is *designed*, not acciden
 Every finished session ends on one outcome screen that shows what the room made.
 - **Reached from:** Finish work in Open Floor (§2.6), the end of a Wild Card round, and "See the records" on Face-Off and Tag Team Results (one record per side, with a switch between them).
 - **Shows:** the record name (the name given with Finish work, or a default of mode and date), the record in its DJ sleeve (#140): a sleeve generated in the browser from the record name, the beat and the players, so the same beat always gets the same sleeve. It shows a DJ (dressed in the main contributor's color, with headwear, eyewear and headphones picked from the beat), the beat printed as a strip of steps and notes in each author's color, the name, mode, BPM and a catalog number. No images, no AI, nothing sent to the server. The record slides out of the sleeve and spins while the loop plays; who played on it with how many steps and notes each placed, the BPM, and the final grid and keys read-only.
+- **Beat review (#141):** a short written review of the record and four ratings from 1 to 5 (Groove, Variety, Melody, Energy), each with a one-line reason. It is computed by an algorithm on the server (§7), not by an AI, and it is feedback only. In Face-Off and Tag Team each side's record has its own review, shown next to, never inside, the scores and votes.
 - **Playback:** the beat loops through the normal `play` intent. Every player's screen sends `play` when the screen opens; the server keeps the existing `startAt` if the room is already playing (§8), so all devices loop from the same downbeat. Spectators cannot control the transport and just listen. Anyone allowed can stop and restart it. In Face-Off and Tag Team, `canControlTransport` allows play/stop in Build (to the player's side) and in Results (to the whole room); `canChangeBpm` stays Build-only, because a finished record keeps its tempo; and the server stops the transport when a match leaves Results. Until the match store lands (#41) matches have no audio, so their outcome loop is drawn only, like the Reveal.
 - **Actions:** export the beat as JSON (step on/off only, no user ids), start a new room, back home. Face-Off and Tag Team keep their scores, winner and judge comment on Results; the outcome screen links back to them.
 - Nothing on the outcome screen changes the pattern, and nothing about it is scored.
@@ -555,6 +556,24 @@ If there are no spectators, `finalScore = algorithmScore`. Ties go to the side w
 - The call has a 3 s timeout. On failure, a template comment is generated from the breakdown (e.g. "Strong groove, but the hi-hats never stopped.").
 - The API key lives only on the server.
 
+**Beat review (feedback only, #141)**
+
+Every finished record gets a review on the outcome screen (§2.5): 2–4 sentences plus four ratings from 1 to 5, each with a one-line reason. It is built by a pure function on the server, `reviewBeat(grid, bpm, rng)`, from the same pattern features as the score. No LLM is involved: no API key, no network call, no timeout and no loading state.
+
+- **It never decides anything.** The review is computed after the score is final, from the final grid only, and nothing reads it back. Scores, winners and votes are identical with and without it. The ratings are not part of `Score` and are never summed.
+- **Deterministic.** `rng` is seeded from a hash of the record's grid and BPM, so the same beat always gets the same review (like the DJ sleeve), on every device and after a reload.
+
+| Rating | Built from | 1 means / 5 means |
+|---|---|---|
+| Groove | Groove criterion (0–25) and syncopation criterion (0–15): `1 + round(4 * (groove + syncopation) / 40)` | No backbeat / kick and snare lock in with some offbeat movement |
+| Variety | Variety criterion (0–20): `1 + round(4 * variety / 20)` | One track, or tracks repeating each other / 4+ active tracks with their own patterns |
+| Melody | Keys only. 1 if there are no keys notes; otherwise 1 plus one point each for: 4–24 notes, at least 3 distinct pitches, a range of at least 4 scale steps, an average jump between consecutive notes of 1–3 scale steps, at least one chord or a rest of 2 or more steps between notes (capped at 5) | No melody / a melody that moves, has a shape and leaves space |
+| Energy | Drum hits per step (all drum tracks, 0–1 after dividing by the track count) and tempo: `1 + round(4 * (0.6 * hitsPerStep + 0.4 * (bpm - 60) / 120))` | Calm and sparse / dense and fast. Energy is a level, not a grade: a 1 is not worse than a 5 |
+
+- **Reasons** are generated from the numbers behind each rating, e.g. "Kick on 1 and 9, snare on 5 and 13", "3 of 7 tracks active", "6 notes over 5 pitches, mostly stepwise", "Hi-hat on 14 of 16 steps at 140 BPM".
+- **Text:** one sentence praising the highest rating among Groove, Variety and Melody (ties broken in that order), one tip for the lowest (skipped if it is 4 or higher), and one sentence about Energy. Each sentence is picked with `rng` from a phrase bank in `server/src/scoring/review/phrases.ts` with at least 5 phrases per category and band (1–2, 3, 4–5). The phrases are playful but never insulting, and never mention players by name.
+- **Where it travels:** stored on the room's `finished` record and sent with `work-finished` (Open Floor), with `chaos-ended` (Wild Card) and as `reviews` in `match-results` (Face-Off, Tag Team) (§10). The client only renders it.
+
 **Why not let AI decide the winner?** Judging music is subjective, an LLM cannot hear the audio, and its answers vary between runs. A transparent algorithm plus human votes is fairer and easier to defend in the presentation.
 
 ---
@@ -597,12 +616,18 @@ type Room = {
   grids: Record<GridId, Grid>; // jam, chaos: { main }; duel, team: { A, B }
   version: number;
   /** Set once by finish-work (§2.6); the room is locked afterwards. */
-  finished?: { name: string; finishedAt: number; by: string };
+  finished?: { name: string; finishedAt: number; by: string; review: BeatReview };
   createdAt: Date;
   updatedAt: Date;
 };
 
 type GridId = "main" | "A" | "B";
+
+/** Feedback only (§7): never part of Score, never read by scoring. */
+type BeatReview = {
+  text: string; // 2–4 sentences
+  ratings: Record<"groove" | "variety" | "melody" | "energy", { value: 1 | 2 | 3 | 4 | 5; reason: string }>;
+};
 
 type Grid = {
   tracks: Track[];          // the six drum and sample tracks
@@ -726,7 +751,7 @@ type Phase = "lobby" | "themeDraw" | "build" | "reveal" | "voting" | "results";
 | `clock-ping` / `clock-pong` | C ↔ S | `{ t0 }` / `{ t0, serverTime }` |
 | `cursor-move` / `cursor-moved` | C → S / S → room or side | `{ x, y, area?, pitch? }` / `{ userId, x, y, area?, pitch? }` |
 | `finish-work` | C → S | `{ name }` (1–60 characters after trimming; §2.6) |
-| `work-finished` | S → room | `{ name, finishedAt, version, by }`; `room-state` also carries `finished` |
+| `work-finished` | S → room | `{ name, finishedAt, version, by, review }`; `room-state` also carries `finished` (with `review`, §7) |
 | `error` | S → C | `{ code, message }` |
 
 ### 10.3 Challenge modes
@@ -740,7 +765,7 @@ type Phase = "lobby" | "themeDraw" | "build" | "reveal" | "voting" | "results";
 | `reveal-play` | S → room | `{ side, grid, bpm, startAt, loops }` |
 | `cast-vote` | Spectator → S | `{ side }` |
 | `vote-progress` | S → room | `{ A, B }` |
-| `match-results` | S → room | `{ scores, winner, judgeComment }` |
+| `match-results` | S → room | `{ scores, winner, judgeComment, reviews: { A, B } }` (`reviews` are feedback only, §7) |
 | `rematch` | C → S | `{}` |
 
 ### 10.4 Chaos mode
@@ -750,7 +775,7 @@ type Phase = "lobby" | "themeDraw" | "build" | "reveal" | "voting" | "results";
 | `chaos-started` | S → room | `{ ownership, roundEndsAt }` |
 | `chaos-event` | S → room | `{ type, params, endsAt }` |
 | `ownership-changed` | S → room | `{ ownership }` |
-| `chaos-ended` | S → room | `{ finalGrid }` |
+| `chaos-ended` | S → room | `{ finalGrid, review }` |
 
 All client → server payloads are validated with Zod schemas from `packages/shared`. Permission rules (phase, side, track ownership, freezes, one vote per spectator) are enforced on the server only.
 
@@ -778,7 +803,7 @@ beatroom/
 │           ├── handlers/         # socket event handlers per mode
 │           ├── clock/            # ping/pong, transport scheduling
 │           ├── match/            # MatchManager (state machine), VoteCollector, themes.json
-│           ├── scoring/          # scoring criteria, judge comment
+│           ├── scoring/          # scoring criteria, judge comment, review/ (beat review)
 │           ├── chaos/            # ChaosEngine, event definitions
 │           ├── db/               # Mongoose models, persistence service
 │           └── routes/           # REST endpoints
