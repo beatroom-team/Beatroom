@@ -31,6 +31,7 @@ Beatroom lets people join the same room from different devices and make beats to
 ### 2.1 Jam (2 players)
 - One shared 16-step grid, shared BPM and effects.
 - Live cursors and color-coded edits (each step remembers who placed it).
+- Steps toggle with a click, Space or Enter. **Press and drag** paints several in one stroke, on every drum grid in every mode: starting on an off step turns on every step passed over, starting on an on step turns them off, and steps a fast swipe jumps over are filled in. On touch, a sideways swipe paints and an up/down swipe still scrolls. Each changed step is an ordinary `toggle-step`, so nothing changes on the server.
 - Save and export at any time.
 - **Finish work** (#140) ends the session on purpose: a player names the record, the grid and keys lock, and everyone moves to the outcome screen (§2.5) with the beat looping.
 

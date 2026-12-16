@@ -129,6 +129,113 @@ describe("Grid", () => {
   });
 });
 
+/** A mouse press, drag and release as the browser sends them. */
+let pressedName: string | null = null;
+function press(name: string) {
+  pressedName = name;
+  fireEvent.pointerDown(cell(name), { pointerId: 1, button: 0, pointerType: "mouse" });
+}
+function slideTo(name: string) {
+  fireEvent.pointerMove(cell(name), { pointerId: 1, buttons: 1, pointerType: "mouse" });
+}
+function release(name: string) {
+  fireEvent.pointerUp(cell(name), { pointerId: 1, button: 0, pointerType: "mouse" });
+  // The browser clicks a button only when the press and the release hit that same button;
+  // otherwise the click goes to their common ancestor, which toggles nothing.
+  if (name === pressedName) fireEvent.click(cell(name), { detail: 1 });
+  else fireEvent.click(screen.getByRole("grid"), { detail: 1 });
+  pressedName = null;
+}
+const pressed = (name: string) => cell(name).getAttribute("aria-pressed");
+
+describe("press and drag", () => {
+  it("turns on every step you slide over, then plays them like any other", () => {
+    render(<Harness />);
+    press("Snare, step 1");
+    slideTo("Snare, step 2");
+    slideTo("Snare, step 3");
+    slideTo("Snare, step 4");
+    release("Snare, step 4");
+    for (const step of [1, 2, 3, 4]) expect(pressed(`Snare, step ${step}`)).toBe("true");
+    expect(pressed("Snare, step 5")).toBe("false");
+  });
+
+  it("fills the steps a fast swipe jumped over", () => {
+    render(<Harness />);
+    press("Snare, step 1");
+    // The browser reports the pointer every few pixels: one move can land 4 pads on.
+    slideTo("Snare, step 5");
+    release("Snare, step 5");
+    for (const step of [1, 2, 3, 4, 5]) expect(pressed(`Snare, step ${step}`)).toBe("true");
+  });
+
+  it("toggles once for a plain click, not twice (press and click)", () => {
+    const onToggle = vi.fn();
+    render(
+      <Grid
+        label="g"
+        tracks={makeTracks()}
+        colorFor={colorFor}
+        playheadStep={null}
+        onToggle={onToggle}
+      />,
+    );
+    press("Snare, step 3");
+    release("Snare, step 3");
+    expect(onToggle).toHaveBeenCalledOnce();
+    expect(onToggle).toHaveBeenCalledWith("snare", 2);
+  });
+
+  it("erases when the press starts on a step that is on, and skips steps already off", () => {
+    render(<Harness />);
+    // Kick has steps 1 (arda) and 9 (emir) on.
+    press("Kick, step 1");
+    for (let step = 2; step <= 9; step++) slideTo(`Kick, step ${step}`);
+    release("Kick, step 9");
+    expect(pressed("Kick, step 1")).toBe("false");
+    expect(pressed("Kick, step 9")).toBe("false");
+    expect(pressed("Kick, step 5")).toBe("false");
+  });
+
+  it("changes each step once per stroke, even if you slide back over it", () => {
+    render(<Harness />);
+    press("Snare, step 1");
+    slideTo("Snare, step 2");
+    slideTo("Snare, step 1");
+    slideTo("Snare, step 2");
+    release("Snare, step 2");
+    expect(pressed("Snare, step 1")).toBe("true");
+    expect(pressed("Snare, step 2")).toBe("true");
+  });
+
+  it("stops painting once the button is released, even outside the grid", () => {
+    render(<Harness />);
+    press("Snare, step 1");
+    slideTo("Snare, step 2");
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    slideTo("Snare, step 3");
+    expect(pressed("Snare, step 2")).toBe("true");
+    expect(pressed("Snare, step 3")).toBe("false");
+  });
+
+  it("does nothing when moving without a press, or when read-only", () => {
+    render(<Harness readOnly />);
+    slideTo("Snare, step 2");
+    press("Snare, step 1");
+    slideTo("Snare, step 3");
+    expect(pressed("Snare, step 1")).toBe("false");
+    expect(pressed("Snare, step 3")).toBe("false");
+  });
+
+  it("ignores right-clicks", () => {
+    render(<Harness />);
+    fireEvent.pointerDown(cell("Snare, step 1"), { pointerId: 1, button: 2, pointerType: "mouse" });
+    slideTo("Snare, step 2");
+    expect(pressed("Snare, step 1")).toBe("false");
+    expect(pressed("Snare, step 2")).toBe("false");
+  });
+});
+
 describe("per-track state (Chaos)", () => {
   it("locks one row, adds its status to the header and shows the owner color", () => {
     const onToggle = vi.fn();
