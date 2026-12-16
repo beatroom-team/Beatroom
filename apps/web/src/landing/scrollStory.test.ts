@@ -91,36 +91,48 @@ describe("elementPhase", () => {
 });
 
 describe("flightAt", () => {
-  it("rests every key at the very start and end of the story", () => {
-    for (const p of [0, 1]) {
-      expect([0, 12, 23].map((k) => flightAt(p, k, 24))).toEqual([0, 0, 0]);
-    }
+  const keys = [0, 12, 23];
+
+  it("rests every key on the keyboard before the story starts", () => {
+    expect(keys.map((k) => flightAt(0, k, 24))).toEqual([0, 0, 0]);
   });
 
-  it("keeps the keys flying from the first scroll to the end of the story", () => {
-    // The first key leaves as soon as scrolling starts; the last lands as the story ends.
+  it("lifts the first key at the first scroll, in chapter 1", () => {
     expect(flightAt(0.02, 0, 24)).toBeGreaterThan(0);
-    expect(flightAt(0.98, 23, 24)).toBeGreaterThan(0);
-    // In between, every key is in the air.
-    for (const p of [0.15, 0.3, 0.5, 0.7, 0.85]) {
-      for (const k of [0, 12, 23]) expect(flightAt(p, k, 24)).toBeGreaterThan(0);
+  });
+
+  it("only ever flies out: no key comes back while scrolling down", () => {
+    for (const k of keys) {
+      let last = 0;
+      for (let p = 0; p <= 1.0001; p += 0.01) {
+        const a = flightAt(p, k, 24);
+        expect(a, `key ${k} at ${p.toFixed(2)}`).toBeGreaterThanOrEqual(last);
+        last = a;
+      }
     }
   });
 
-  it("takes a middle key all the way out at the window's centre", () => {
-    expect(flightAt(FLIGHT.center, 0, 1)).toBe(1);
-    expect(flightAt(FLIGHT.center, 12, 25)).toBeCloseTo(1);
+  it("has every key in the air through chapters 2 and 3", () => {
+    for (const p of [0.3, 0.45, 0.6, 0.7]) {
+      for (const k of keys) expect(flightAt(p, k, 24)).toBeGreaterThan(0);
+    }
   });
 
-  it("sends the keys out left to right and brings them back in the same order", () => {
-    const out = FLIGHT.center - FLIGHT.half / 2;
-    expect(flightAt(out, 0, 24)).toBeGreaterThan(flightAt(out, 23, 24));
-    const back = FLIGHT.center + FLIGHT.half / 2;
-    expect(flightAt(back, 0, 24)).toBeLessThan(flightAt(back, 23, 24));
+  it("reaches the climax in chapter 4 and holds it to the end", () => {
+    // Chapter 4 is fully on screen from 13/16 of the story.
+    expect(FLIGHT.climax).toBeGreaterThan(0.75);
+    for (const p of [FLIGHT.climax, 0.9, 1]) {
+      for (const k of keys) expect(flightAt(p, k, 24)).toBe(1);
+    }
+    // Before chapter 4 the climax hasn't come yet.
+    expect(flightAt(0.7, 23, 24)).toBeLessThan(1);
   });
 
-  it("flies out and back symmetrically", () => {
-    const d = FLIGHT.half / 2;
-    expect(flightAt(FLIGHT.center - d, 0, 1)).toBeCloseTo(flightAt(FLIGHT.center + d, 0, 1));
+  it("sends the keys out in a wave from left to right", () => {
+    expect(flightAt(0.4, 0, 24)).toBeGreaterThan(flightAt(0.4, 23, 24));
+  });
+
+  it("flies a single key straight from the first scroll to the climax", () => {
+    expect(flightAt(FLIGHT.climax - FLIGHT.spread, 0, 1)).toBe(1);
   });
 });

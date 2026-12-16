@@ -81,20 +81,20 @@ export function elementPhase(phase: number, k: number, n: number): number {
 }
 
 /**
- * When the groovebox's keys fly: across the whole story. The first key leaves at the
- * first scroll, all are furthest out at the middle, and the last lands at the end
- * (a hair inside 0 and 1, so floating point never leaves a key airborne at the ends).
+ * When the groovebox's keys fly: one way, from chapter 1 to the climax in chapter 4. The
+ * first key leaves at the first scroll; every key is all the way out once chapter 4 is
+ * fully on screen (13/16 of the story with four chapters) and stays out to the end. The
+ * keys never fly back to the keyboard while scrolling down.
  */
-export const FLIGHT = { center: 0.5, half: 0.445, spread: 0.1 } as const;
+export const FLIGHT = { start: 0, climax: 0.8125, spread: 0.1 } as const;
 
 /**
  * How far key `k` of `n` has flown out towards the viewer at story progress `p`: 0 at
- * rest, 1 at the far point. Each key gets its own window, offset by its index, so the
- * keys leave in a wave from left to right and come back in the same order.
+ * rest, 1 at the climax. It only grows with `p`. Each key's window is offset by its index,
+ * so the keys leave in a wave from left to right; the last one reaches the climax last.
  */
 export function flightAt(p: number, k: number, n: number, f = FLIGHT): number {
-  const offset = n > 1 ? (k / (n - 1) - 0.5) * f.spread : 0;
-  const local = (p - (f.center + offset - f.half)) / (2 * f.half);
-  if (local <= 0 || local >= 1) return 0;
-  return ease(1 - Math.abs(2 * local - 1));
+  const offset = n > 1 ? (k / (n - 1)) * f.spread : 0;
+  const span = f.climax - f.start - f.spread;
+  return ease(clamp01((p - (f.start + offset)) / span));
 }
