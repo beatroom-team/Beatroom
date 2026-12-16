@@ -6,7 +6,7 @@ import { Input } from "../ui/Input";
 import { cx } from "../ui/cx";
 import { PLAYER_COLORS } from "../ui/tokens";
 import { MODE_INFO } from "./ModePicker";
-import { nicknameError, type JoinIdentity, type JoinRole } from "./join";
+import { createClientId, nicknameError, type JoinIdentity, type JoinRole } from "./join";
 
 /** Names for the placeholder player colors, used as accessible labels. */
 const COLOR_NAMES = ["Pink", "Cyan", "Orange", "Violet"] as const;
@@ -19,11 +19,7 @@ export interface JoinScreenProps {
 }
 
 /** Nickname, color and role before entering a room (plan §6.1). */
-export function JoinScreen({
-  room,
-  onJoin,
-  createId = () => crypto.randomUUID(),
-}: JoinScreenProps) {
+export function JoinScreen({ room, onJoin, createId = () => createClientId() }: JoinScreenProps) {
   const full = isRoomFull(room);
   const [nickname, setNickname] = useState("");
   const [color, setColor] = useState<string>(PLAYER_COLORS[0]);

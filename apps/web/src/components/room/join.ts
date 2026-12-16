@@ -12,6 +12,28 @@ export interface JoinIdentity {
   role: JoinRole;
 }
 
+/** The part of `crypto` the id needs: `randomUUID` only exists in secure contexts. */
+export interface CryptoLike {
+  getRandomValues(array: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer>;
+  randomUUID?: () => string;
+}
+
+const hex = (byte: number) => byte.toString(16).padStart(2, "0");
+
+/**
+ * A random RFC 4122 version 4 UUID for the local player until the server's id arrives.
+ * `crypto.randomUUID()` is missing on a plain-http LAN address (not a secure context, #153),
+ * so it falls back to `getRandomValues`, which works everywhere. Never `Math.random`.
+ */
+export function createClientId(cryptoLike: CryptoLike = globalThis.crypto): string {
+  if (typeof cryptoLike.randomUUID === "function") return cryptoLike.randomUUID();
+  const bytes = cryptoLike.getRandomValues(new Uint8Array(16));
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40; // version 4
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80; // variant 10xx
+  const h = Array.from(bytes, hex).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
 /** An error message for an invalid nickname, or null if it's fine. The server re-validates. */
 export function nicknameError(nickname: string): string | null {
   const trimmed = nickname.trim();
