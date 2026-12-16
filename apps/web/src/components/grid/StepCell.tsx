@@ -61,6 +61,8 @@ export const StepCell = memo(function StepCell({
                 // A raised rubber pad: lit from above, shadowed below. Beats alternate
                 // between a warm grey and a terracotta-tinted grey, like a channel rack.
                 "w-[calc(var(--spacing-cell)*0.72)] rounded-[3px] border border-black/50",
+                // A sideways swipe paints a row (Grid); an up/down swipe still scrolls the page.
+                "touch-pan-y",
                 "shadow-[inset_0_1px_0_rgb(255_255_255/0.12),inset_0_-3px_0_rgb(0_0_0/0.35),0_1px_0_rgb(0_0_0/0.5)]",
                 odd ? "bg-[#4a302a]" : "bg-[#3b3733]",
                 !readOnly && "hover:brightness-125",
