@@ -51,6 +51,19 @@ describe("Outcome", () => {
     expect(credits.getByText("Bo").parentElement).toHaveTextContent("Bo · 1 step, 1 note");
   });
 
+  it("prints the record on its DJ sleeve, the same one for the same beat (#140)", () => {
+    const { unmount } = setup();
+    const label = screen
+      .getByRole("img", { name: /^Record sleeve for Night Drive, catalog BR-\d{4}$/ })
+      .getAttribute("aria-label");
+    unmount();
+    setup();
+    expect(screen.getByRole("img", { name: /^Record sleeve for Night Drive/ })).toHaveAttribute(
+      "aria-label",
+      label,
+    );
+  });
+
   it("shows the final beat read-only, with the keys when there are notes", () => {
     setup();
     expect(screen.getByRole("grid", { name: "Night Drive, drums" })).toHaveAttribute(
