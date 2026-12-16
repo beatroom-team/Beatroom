@@ -23,18 +23,27 @@ describe("buildGroovebox", () => {
     expect(padMeshes(buildGroovebox().group)).toHaveLength(64);
   });
 
-  it("flies the pads towards the viewer mid-story and lands them at the end", () => {
+  it("flies the pads out one way: further each chapter, held at the end, home at the top", () => {
     const box = buildGroovebox();
     const pads = padMeshes(box.group);
     box.update(0, { progress: 0, viewer });
     const rest = pads.map((p) => p.position.clone());
 
     box.update(0, { progress: 0.5, viewer });
+    const mid = pads.map((p) => p.position.distanceTo(viewer));
     for (const [i, pad] of pads.entries()) {
       expect(pad.position.distanceTo(viewer)).toBeLessThan(rest[i]!.distanceTo(viewer));
     }
 
+    // The climax holds to the end of the story: nothing flies back to the keyboard.
     box.update(0, { progress: 1, viewer });
+    for (const [i, pad] of pads.entries()) {
+      expect(pad.position.distanceTo(viewer)).toBeLessThan(mid[i]!);
+      expect(pad.position.distanceTo(rest[i]!)).toBeGreaterThan(0.5);
+    }
+
+    // Scrolling back to the top puts them home.
+    box.update(0, { progress: 0, viewer });
     for (const [i, pad] of pads.entries()) {
       expect(pad.position.distanceTo(rest[i]!)).toBeLessThan(0.02);
       expect(pad.rotation.x).toBe(0);
