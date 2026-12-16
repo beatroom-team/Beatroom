@@ -11,6 +11,7 @@ import {
 } from "react";
 import { StepCell } from "../grid/StepCell";
 import { nextCell, type CellPos } from "../grid/gridNav";
+import { usePaintStroke } from "../grid/usePaintStroke";
 import { cx } from "../ui/cx";
 import { ROLL_PITCHES, blackKeyAbove, isOctaveStart, rowAuthors, rowName } from "./rollRows";
 
@@ -112,6 +113,7 @@ const RollRow = memo(function RollRow({
  * The keys piano roll (plan §2.4): C major from B4 at the top to C3 at the bottom, 16 steps,
  * styled like the drum grid. Presentational: the room store feeds `notes`, toggles go out
  * through `onToggle`. Keyboard: arrows move, Home/End jump within a row, Space/Enter toggles.
+ * Pointer: press and drag paints notes in one stroke, along a pitch or across pitches.
  */
 export function PianoRoll({
   label,
@@ -137,14 +139,39 @@ export function PianoRoll({
     latest.current = { rows, onToggle, onPreview };
   });
 
-  const toggleAt = useCallback((row: number, step: number) => {
+  /** Toggles (row, step), previewing the pitch when a note turns on. */
+  const toggleCell = useCallback((row: number, step: number, wasOn: boolean) => {
     const target = latest.current.rows[row];
     if (!target) return;
     latest.current.onToggle(step, target.pitch);
-    if (target.authors[step] === null) latest.current.onPreview?.(target.pitch);
+    if (!wasOn) latest.current.onPreview?.(target.pitch);
   }, []);
 
+  // Press and drag paints several notes in one stroke (usePaintStroke).
+  const paint = usePaintStroke(rootRef, {
+    readOnly,
+    cellState: (row, step) => {
+      const target = rows[row];
+      if (!target || step < 0 || step >= COLS) return null;
+      return target.authors[step] !== null;
+    },
+    toggle: toggleCell,
+  });
+  const { skipClick } = paint;
+
+  const toggleAt = useCallback(
+    (row: number, step: number) => {
+      // The press already toggled this note: skip the click that follows it.
+      if (skipClick(row, step)) return;
+      const target = latest.current.rows[row];
+      if (target) toggleCell(row, step, target.authors[step] !== null);
+    },
+    [skipClick, toggleCell],
+  );
+
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    // Space/Enter clicks come from the keyboard, never from an earlier press.
+    paint.forgetPress();
     const next = nextCell(focus, event.key, rows.length, COLS, event.ctrlKey || event.metaKey);
     if (!next) return;
     event.preventDefault();
@@ -171,9 +198,11 @@ export function PianoRoll({
       aria-colcount={COLS + 1}
       onKeyDown={onKeyDown}
       onFocus={onFocus}
+      onPointerDown={paint.onPointerDown}
+      onPointerMove={paint.onPointerMove}
       className={cx(
         // A piano-roll window: keyboard on the left, a continuous note grid on the right.
-        "flex max-w-full flex-col overflow-x-auto rounded-[6px] border border-black/60 bg-[#1d1b19] p-2",
+        "flex max-w-full flex-col overflow-x-auto select-none rounded-[6px] border border-black/60 bg-[#1d1b19] p-2",
         "shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_6px_16px_-8px_rgb(0_0_0/0.8)]",
         muted && "opacity-40",
         className,
