@@ -1,8 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RoomInfo } from "../../net/roomsApi";
 import { PLAYER_COLORS } from "../ui/tokens";
 import { JoinScreen } from "./JoinScreen";
+import type { JoinIdentity } from "./join";
 
 const room = (players = 0): RoomInfo => ({ code: "k7x2mq", mode: "jam", players, spectators: 2 });
 
@@ -59,5 +60,34 @@ describe("JoinScreen", () => {
     expect(screen.getByRole("status")).toHaveTextContent("All player slots are taken");
     expect(screen.getByRole("radio", { name: /Player/ })).toBeDisabled();
     expect(screen.getByRole("radio", { name: /Spectator/ })).toBeChecked();
+  });
+
+  describe("on a plain-http LAN address (#153)", () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it("joins with a valid UUID when crypto has no randomUUID", () => {
+      // Not a secure context: getRandomValues exists, randomUUID does not.
+      const real = globalThis.crypto;
+      vi.stubGlobal("crypto", {
+        getRandomValues: (array: Uint8Array<ArrayBuffer>) => real.getRandomValues(array),
+      });
+      expect("randomUUID" in globalThis.crypto).toBe(false);
+      const onJoin = vi.fn<(identity: JoinIdentity) => void>();
+      render(<JoinScreen room={room()} onJoin={onJoin} />);
+      fireEvent.change(screen.getByRole("textbox", { name: "Nickname" }), {
+        target: { value: "Arda" },
+      });
+
+      expect(() =>
+        fireEvent.click(screen.getByRole("button", { name: "Join room" })),
+      ).not.toThrow();
+      expect(onJoin).toHaveBeenCalledTimes(1);
+      expect(onJoin.mock.calls[0]?.[0]).toMatchObject({ nickname: "Arda" });
+      expect(onJoin.mock.calls[0]?.[0].id).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+      );
+    });
   });
 });

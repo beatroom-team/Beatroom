@@ -81,7 +81,7 @@ Add `?debug=sync` to a room URL in dev (`http://localhost:5173/room/<code>?debug
 
 1. Find the laptop's LAN IP (macOS: `ipconfig getifaddr en0`; Windows: `ipconfig`; Linux: `hostname -I`). All devices must be on the same Wi-Fi.
 2. In `apps/web/.env` set `VITE_SERVER_URL=http://<LAN-IP>:3001`; in `apps/server/.env` set `CLIENT_ORIGIN=http://<LAN-IP>:5173`. Put `localhost` back when you're done.
-3. Run `pnpm dev:server` and, in a second terminal, `pnpm --filter @beatroom/web dev --host`. Allow incoming connections if the OS firewall asks.
+3. Run `pnpm dev:server` and, in a second terminal, `pnpm --filter @beatroom/web dev --host`. Allow incoming connections if the OS firewall asks. `http://<LAN-IP>` is not a secure context (only https and `localhost` are), so APIs such as `crypto.randomUUID()` and `navigator.clipboard` are missing there: app code must not rely on them (#153).
 4. Open `http://<LAN-IP>:5173/room/<code>?debug=sync` on every device, join, and press **Enter studio** on each.
 5. Program only a kick on steps 1, 5, 9 and 13, press **Play**, and record 20–30 s with a third phone held between the devices. In an audio editor (e.g. Audacity), measure the gap between the devices' kicks.
 6. Repeat once with one device joining late while the others play, and once after a BPM change.
