@@ -1,4 +1,3 @@
-import { motion, useReducedMotion } from "framer-motion";
 import { useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router";
 import { Grid, type GridTrack } from "../../components/grid";
@@ -7,6 +6,8 @@ import { Avatar } from "../../components/ui/Avatar";
 import { Button } from "../../components/ui/Button";
 import { cx } from "../../components/ui/cx";
 import { contributors, type OutcomeRecord, type Person } from "./outcomeRules";
+import { Sleeve } from "./Sleeve";
+import { designSleeve } from "./sleeveDesign";
 
 export interface OutcomeProps {
   /** The mode's display name, e.g. "Wild Card". */
@@ -34,36 +35,6 @@ function countLabel(n: number, one: string): string {
 }
 
 /**
- * A plain record in the room palette. The DJ sleeve generated from the beat (#140) will
- * replace it; it spins while the loop plays.
- */
-function Record({ spinning }: { spinning: boolean }) {
-  const reduceMotion = useReducedMotion();
-  return (
-    <motion.div
-      aria-hidden
-      className="relative size-40 shrink-0 rounded-full bg-[radial-gradient(circle,#2b2a27_0_18%,#0d0e10_19%_100%)] shadow-[0_12px_30px_-10px_rgb(0_0_0/0.9)] md:size-48"
-      animate={spinning && !reduceMotion ? { rotate: 360 } : { rotate: 0 }}
-      transition={
-        spinning && !reduceMotion
-          ? { repeat: Infinity, ease: "linear", duration: 4 }
-          : { duration: 0.4 }
-      }
-    >
-      {/* Light catching the vinyl. */}
-      <span className="absolute inset-0 rounded-full bg-[conic-gradient(from_30deg,transparent_0deg,rgb(239_232_218/0.10)_40deg,transparent_90deg,transparent_180deg,rgb(239_232_218/0.08)_220deg,transparent_270deg)]" />
-      {/* Grooves. */}
-      <span className="absolute inset-3 rounded-full border border-white/10" />
-      <span className="absolute inset-6 rounded-full border border-white/10" />
-      <span className="absolute inset-9 rounded-full border border-white/10" />
-      {/* Label: a terracotta center with a brass ring; the name is printed beside it. */}
-      <span className="absolute inset-[30%] rounded-full border-[3px] border-brass/80 bg-terra" />
-      <span className="absolute top-1/2 left-1/2 size-1.5 -translate-1/2 rounded-full bg-surface-950" />
-    </motion.div>
-  );
-}
-
-/**
  * The outcome screen (#139, plan §2.5): what the room made. The record, who played on it,
  * the final beat read-only, and the loop. Opening it starts the loop through the normal
  * play intent; the server keeps a running loop's start time, so every screen stays in sync.
@@ -87,6 +58,17 @@ export function Outcome({
     () => contributors(record.tracks, record.notes, people),
     [record.tracks, record.notes, people],
   );
+  // The DJ sleeve (#140): the same beat always gets the same sleeve.
+  const sleeve = useMemo(
+    () =>
+      designSleeve({
+        name: record.name,
+        tracks: record.tracks,
+        notes: record.notes,
+        players: people,
+      }),
+    [record.name, record.tracks, record.notes, people],
+  );
 
   // Start the loop once, when the screen opens. A UI action, not musical timing: the
   // engine schedules the audio from the server's startAt.
@@ -104,7 +86,12 @@ export function Outcome({
     >
       {children}
       <div className="flex flex-col items-center gap-6 rounded-panel bg-surface-900 p-6 shadow-panel md:flex-row md:items-center md:gap-8">
-        <Record spinning={playing} />
+        <Sleeve
+          design={sleeve}
+          name={record.name}
+          caption={`${modeName} · ${record.bpm} BPM`}
+          spinning={playing}
+        />
         <div className="flex min-w-0 flex-1 flex-col items-center gap-3 text-center md:items-start md:text-left">
           <p className="font-mono text-xs tracking-widest text-ink-subtle uppercase">
             {modeName} · {record.bpm} BPM
