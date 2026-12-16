@@ -368,7 +368,7 @@ Tone.Transport.start(Tone.now() + (localStartMs - Date.now()) / 1000);
 
 ### 8.4 Add a theme
 
-Add an entry to `server/src/match/themes.json` with `title`, `bpm` and `constraints` using only constraint kinds defined in `shared/model.ts`. The theme pool is validated with Zod on server start, so a bad theme fails fast.
+Add an entry to `apps/server/src/match/themes.json` with `title`, `bpm` and `constraints` using only constraint kinds defined in `packages/shared/src/model.ts`. The pool is validated on server start with `ThemePoolSchema` from `packages/shared/src/schemas.ts`, so a bad theme fails fast with an error naming it. The pool needs at least 10 themes with unique titles, and each theme must be achievable: no track both required and forbidden, at most one `maxTracks`, and a `maxTracks` no smaller than the number of required tracks. `requireStep` and `forbidTrack` may name `keys`.
 
 ### 8.5 Add an environment variable
 

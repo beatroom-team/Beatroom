@@ -13,7 +13,7 @@ import { areAllPlayersReady, canChooseSide, canSetReady, DEFAULT_THEME } from ".
 import type { MatchManager } from "../match/MatchManager.js";
 import { prepareRematch } from "../match/results.js";
 import { castSpectatorVote } from "../match/VoteCollector.js";
-import { roomChannel, sideChannel } from "../rooms/channels.js";
+import { roomChannel, sideChannel, spectatorsChannel } from "../rooms/channels.js";
 import type { RoomManager } from "../rooms/RoomManager.js";
 import { buildRoomState } from "../rooms/snapshot.js";
 import type { LiveRoom } from "../rooms/types.js";
@@ -100,11 +100,12 @@ export function registerMatchHandlers(
           room.bpm = theme.bpm;
           const buildEndsAt = now() + PHASE_DURATIONS_MS.themeDraw + PHASE_DURATIONS_MS.build;
 
-          io.to(roomChannel(room._id)).emit(EVENTS.MATCH_STARTED, {
-            theme,
-            constraints: theme.constraints,
-            buildEndsAt,
-          });
+          // Players get the constraints, spectators do not (plan §6.4). Every ready player
+          // has a side, and choose-side is the only way to get one, so it is in its channel.
+          const forPlayers = { theme, constraints: theme.constraints, buildEndsAt };
+          io.to(sideChannel(room._id, "A")).emit(EVENTS.MATCH_STARTED, forPlayers);
+          io.to(sideChannel(room._id, "B")).emit(EVENTS.MATCH_STARTED, forPlayers);
+          io.to(spectatorsChannel(room._id)).emit(EVENTS.MATCH_STARTED, { theme, buildEndsAt });
 
           matchManager.transition(room, "ALL_READY");
         }

@@ -2,6 +2,7 @@ import type { AddressInfo } from "node:net";
 import type { ClientToServerEvents, ServerToClientEvents } from "@beatroom/shared";
 import { io as createClient, type Socket } from "socket.io-client";
 import { createLogger } from "../logger.js";
+import { DEFAULT_THEME } from "../match/lobby.js";
 import { createBeatroomServer, type BeatroomServerBundle, type ServerOptions } from "../server.js";
 
 export type TestClient = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -72,6 +73,8 @@ export async function startTestServer(
     clientOrigin: "http://localhost:5173",
     log: silentLogger,
     ...options,
+    // Deterministic by default: the Lo-fi theme, unless a test injects drawTheme or rng.
+    drawTheme: options.drawTheme ?? (options.rng ? undefined : () => DEFAULT_THEME),
   });
 
   const baseUrl = await new Promise<string>((resolve) => {

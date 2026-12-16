@@ -16,6 +16,7 @@ import {
   tryRestoreDisconnectedPlayer,
 } from "./match/disconnectGrace.js";
 import { MatchManager } from "./match/MatchManager.js";
+import { drawTheme, THEME_POOL } from "./match/themes.js";
 import { RoomManager } from "./rooms/RoomManager.js";
 
 export type BeatroomIO = SocketIOServer<ClientToServerEvents, ServerToClientEvents>;
@@ -48,6 +49,7 @@ export type ServerOptions = {
  */
 export function createBeatroomServer(options: ServerOptions): BeatroomServerBundle {
   const log = options.log ?? logger;
+  const rng = options.rng ?? Math.random;
   const rooms = options.rooms ?? new RoomManager({ now: options.now });
   const app = createApp({ clientOrigin: options.clientOrigin, rooms });
   const httpServer = createServer(app);
@@ -83,7 +85,7 @@ export function createBeatroomServer(options: ServerOptions): BeatroomServerBund
     io,
     rooms,
     matchManager,
-    drawTheme: options.drawTheme,
+    drawTheme: options.drawTheme ?? (() => drawTheme(THEME_POOL, rng)),
     hooks: {
       onUserJoined: (room, user, socket) => {
         persistence.cancelIdleEviction(room._id);
