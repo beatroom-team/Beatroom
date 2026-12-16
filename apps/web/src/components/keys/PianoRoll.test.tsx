@@ -105,3 +105,86 @@ describe("PianoRoll", () => {
     expect(screen.getByRole("grid", { name: "Keys (muted)" })).toBeInTheDocument();
   });
 });
+
+/** A mouse press, drag and release as the browser sends them (see Grid.test.tsx). */
+let pressedName: string | null = null;
+function press(name: string) {
+  pressedName = name;
+  fireEvent.pointerDown(cell(name), { pointerId: 1, button: 0, pointerType: "mouse" });
+}
+function slideTo(name: string) {
+  fireEvent.pointerMove(cell(name), { pointerId: 1, buttons: 1, pointerType: "mouse" });
+}
+function release(name: string) {
+  fireEvent.pointerUp(cell(name), { pointerId: 1, button: 0, pointerType: "mouse" });
+  // A button is clicked only when the press and the release hit that same button.
+  if (name === pressedName) fireEvent.click(cell(name), { detail: 1 });
+  else fireEvent.click(screen.getByRole("grid"), { detail: 1 });
+  pressedName = null;
+}
+const pressed = (name: string) => cell(name).getAttribute("aria-pressed");
+
+describe("PianoRoll press and drag", () => {
+  it("paints a run of notes along a pitch, previewing each new one", () => {
+    const onPreview = vi.fn();
+    render(<Harness onPreview={onPreview} initial={[]} />);
+    press("E4, step 1");
+    slideTo("E4, step 2");
+    slideTo("E4, step 4");
+    release("E4, step 4");
+    for (const step of [1, 2, 3, 4]) expect(pressed(`E4, step ${step}`)).toBe("true");
+    expect(pressed("E4, step 5")).toBe("false");
+    expect(onPreview).toHaveBeenCalledTimes(4);
+    expect(onPreview).toHaveBeenCalledWith(64);
+  });
+
+  it("paints a melody line across pitches", () => {
+    render(<Harness initial={[]} />);
+    // B4 is the top row, A4 the next one down, G4 the one below.
+    press("G4, step 1");
+    slideTo("A4, step 2");
+    slideTo("B4, step 3");
+    release("B4, step 3");
+    expect(pressed("G4, step 1")).toBe("true");
+    expect(pressed("A4, step 2")).toBe("true");
+    expect(pressed("B4, step 3")).toBe("true");
+  });
+
+  it("erases when the press starts on a note, without previewing", () => {
+    const onPreview = vi.fn();
+    render(
+      <Harness
+        onPreview={onPreview}
+        initial={[
+          { step: 4, pitch: 60, by: "emir" },
+          { step: 5, pitch: 60, by: "arda" },
+        ]}
+      />,
+    );
+    press("C4, step 5");
+    slideTo("C4, step 7");
+    release("C4, step 7");
+    expect(pressed("C4, step 5")).toBe("false");
+    expect(pressed("C4, step 6")).toBe("false");
+    expect(pressed("C4, step 7")).toBe("false");
+    expect(onPreview).not.toHaveBeenCalled();
+  });
+
+  it("toggles once for a plain click", () => {
+    const onPreview = vi.fn();
+    render(<Harness onPreview={onPreview} initial={[]} />);
+    press("D4, step 2");
+    release("D4, step 2");
+    expect(pressed("D4, step 2")).toBe("true");
+    expect(onPreview).toHaveBeenCalledOnce();
+  });
+
+  it("does not paint when read-only", () => {
+    render(<Harness readOnly initial={[]} />);
+    press("E4, step 1");
+    slideTo("E4, step 3");
+    release("E4, step 3");
+    expect(pressed("E4, step 1")).toBe("false");
+    expect(pressed("E4, step 2")).toBe("false");
+  });
+});
