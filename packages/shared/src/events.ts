@@ -177,7 +177,8 @@ export type ErrorPayload = {
 
 export type MatchStartedPayload = {
   theme: Theme;
-  constraints: Constraint[];
+  /** The round's constraints for the players; omitted for spectators (plan §6.4). */
+  constraints?: Constraint[];
   buildEndsAt: number;
 };
 

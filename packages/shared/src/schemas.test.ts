@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
+import type { z } from "zod";
 import { BPM_MAX, BPM_MIN, STEPS, VOLUME_MAX, VOLUME_MIN } from "./constants.js";
+import type { Constraint, Theme } from "./model.js";
 import {
+  ConstraintSchema,
+  THEME_POOL_MIN,
+  ThemePoolSchema,
+  ThemeSchema,
   FinishWorkSchema,
   RECORD_NAME_MAX,
   CastVoteSchema,
@@ -257,5 +263,108 @@ describe("FinishWorkSchema", () => {
 
   it("keeps names in any language and with emoji", () => {
     expect(FinishWorkSchema.parse({ name: "Gece Yarısı 🎧" }).name).toBe("Gece Yarısı 🎧");
+  });
+});
+
+describe("Theme schemas (#38)", () => {
+  const validTheme = (): Theme => ({
+    title: "Lo-fi",
+    bpm: 85,
+    constraints: [
+      { kind: "maxTracks", value: 4 },
+      { kind: "requireStep", trackId: "clap", steps: [4, 12] },
+    ],
+  });
+
+  const withConstraints = (...constraints: unknown[]) => ({ ...validTheme(), constraints });
+
+  it("infers types assignable to the shared Theme and Constraint types", () => {
+    // Compile-time check: these only typecheck if the schema output fits the model types.
+    const asTheme = (t: z.infer<typeof ThemeSchema>): Theme => t;
+    const asConstraint = (c: z.infer<typeof ConstraintSchema>): Constraint => c;
+    const parsed = ThemeSchema.parse(validTheme());
+    expect(asTheme(parsed)).toEqual(validTheme());
+    const constraint = ConstraintSchema.parse({ kind: "forbidTrack", trackId: "keys" });
+    expect(asConstraint(constraint)).toEqual({ kind: "forbidTrack", trackId: "keys" });
+  });
+
+  it("accepts a valid theme and trims its title", () => {
+    expect(ThemeSchema.safeParse(validTheme()).success).toBe(true);
+    expect(ThemeSchema.parse({ ...validTheme(), title: "  Lo-fi " }).title).toBe("Lo-fi");
+    expect(
+      ThemeSchema.safeParse(withConstraints({ kind: "forbidTrack", trackId: "keys" })).success,
+    ).toBe(true);
+  });
+
+  it.each([
+    ["an unknown kind", withConstraints({ kind: "minTracks", value: 2 })],
+    ["an extra constraint key", withConstraints({ kind: "forbidTrack", trackId: "hat", x: 1 })],
+    ["an extra theme key", { ...validTheme(), mood: "chill" }],
+    ["bpm below the minimum", { ...validTheme(), bpm: BPM_MIN - 1 }],
+    ["bpm above the maximum", { ...validTheme(), bpm: BPM_MAX + 1 }],
+    ["a non-integer bpm", { ...validTheme(), bpm: 85.5 }],
+    ["an empty title", { ...validTheme(), title: "   " }],
+    ["no constraints", withConstraints()],
+    [
+      "a step past the grid",
+      withConstraints({ kind: "requireStep", trackId: "kick", steps: [STEPS] }),
+    ],
+    ["a negative step", withConstraints({ kind: "requireStep", trackId: "kick", steps: [-1] })],
+    ["a duplicate step", withConstraints({ kind: "requireStep", trackId: "kick", steps: [0, 0] })],
+    ["no steps", withConstraints({ kind: "requireStep", trackId: "kick", steps: [] })],
+    ["an unknown track", withConstraints({ kind: "forbidTrack", trackId: "cowbell" })],
+    ["maxTracks 0", withConstraints({ kind: "maxTracks", value: 0 })],
+    ["maxTracks above the track count", withConstraints({ kind: "maxTracks", value: 8 })],
+    [
+      "a track both forbidden and required",
+      withConstraints(
+        { kind: "requireStep", trackId: "keys", steps: [0] },
+        { kind: "forbidTrack", trackId: "keys" },
+      ),
+    ],
+    [
+      "the same track forbidden twice",
+      withConstraints(
+        { kind: "forbidTrack", trackId: "hat" },
+        { kind: "forbidTrack", trackId: "hat" },
+      ),
+    ],
+    [
+      "two maxTracks",
+      withConstraints({ kind: "maxTracks", value: 4 }, { kind: "maxTracks", value: 5 }),
+    ],
+    [
+      "maxTracks below the required tracks",
+      withConstraints(
+        { kind: "maxTracks", value: 1 },
+        { kind: "requireStep", trackId: "kick", steps: [0] },
+        { kind: "requireStep", trackId: "snare", steps: [4] },
+      ),
+    ],
+  ])("rejects %s", (_label, theme) => {
+    expect(ThemeSchema.safeParse(theme).success).toBe(false);
+  });
+
+  it("counts a track required twice once against maxTracks", () => {
+    const theme = withConstraints(
+      { kind: "maxTracks", value: 1 },
+      { kind: "requireStep", trackId: "kick", steps: [0] },
+      { kind: "requireStep", trackId: "kick", steps: [8] },
+    );
+    expect(ThemeSchema.safeParse(theme).success).toBe(true);
+  });
+
+  const pool = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ ...validTheme(), title: `Theme ${i}` }));
+
+  it("needs a pool of at least ten themes with unique titles", () => {
+    expect(THEME_POOL_MIN).toBe(10);
+    expect(ThemePoolSchema.safeParse(pool(10)).success).toBe(true);
+    expect(ThemePoolSchema.safeParse(pool(9)).success).toBe(false);
+
+    const duplicated = [...pool(10), { ...validTheme(), title: "theme 3" }];
+    const result = ThemePoolSchema.safeParse(duplicated);
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual([10, "title"]);
   });
 });

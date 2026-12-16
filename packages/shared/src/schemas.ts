@@ -166,6 +166,112 @@ export type CastVotePayload = z.infer<typeof CastVoteSchema>;
 export const RematchSchema = z.object({});
 export type RematchPayload = z.infer<typeof RematchSchema>;
 
+// Theme pool schemas (plan §2 "Theme draw", §7, §9.2; guide §8.4)
+
+/** Longest theme title, after trimming. */
+export const THEME_TITLE_MAX = 40;
+/** Most constraints one theme may set. */
+export const THEME_CONSTRAINTS_MAX = 6;
+/** Smallest theme pool the server accepts. */
+export const THEME_POOL_MIN = 10;
+
+const StepIndexSchema = z
+  .number()
+  .int()
+  .min(0)
+  .max(STEPS - 1);
+
+export const ConstraintSchema = z.discriminatedUnion("kind", [
+  z
+    .object({
+      kind: z.literal("maxTracks"),
+      value: z.number().int().min(1).max(MIX_TRACK_IDS.length),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal("requireStep"),
+      trackId: MixTrackIdSchema,
+      steps: z
+        .array(StepIndexSchema)
+        .min(1)
+        .refine((steps) => new Set(steps).size === steps.length, "Steps must be unique"),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal("forbidTrack"),
+      trackId: MixTrackIdSchema,
+    })
+    .strict(),
+]);
+
+export const ThemeSchema = z
+  .object({
+    title: z.string().trim().min(1).max(THEME_TITLE_MAX),
+    bpm: z.number().int().min(BPM_MIN).max(BPM_MAX),
+    constraints: z.array(ConstraintSchema).min(1).max(THEME_CONSTRAINTS_MAX),
+  })
+  .strict()
+  .superRefine((theme, ctx) => {
+    // Reject themes nobody can satisfy in full (plan §7 "Theme compliance").
+    const required = new Set<string>();
+    const forbidden = new Set<string>();
+    let maxTracks: { value: number; index: number } | null = null;
+
+    for (const [index, constraint] of theme.constraints.entries()) {
+      const path = ["constraints", index];
+      if (constraint.kind === "requireStep") {
+        required.add(constraint.trackId);
+      } else if (constraint.kind === "forbidTrack") {
+        if (forbidden.has(constraint.trackId)) {
+          ctx.addIssue({ code: "custom", path, message: `${constraint.trackId} forbidden twice` });
+        }
+        forbidden.add(constraint.trackId);
+      } else if (maxTracks) {
+        ctx.addIssue({ code: "custom", path, message: "Only one maxTracks constraint allowed" });
+      } else {
+        maxTracks = { value: constraint.value, index };
+      }
+    }
+
+    for (const trackId of required) {
+      if (forbidden.has(trackId)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["constraints"],
+          message: `${trackId} is both required and forbidden`,
+        });
+      }
+    }
+
+    if (maxTracks && maxTracks.value < required.size) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["constraints", maxTracks.index],
+        message: `maxTracks ${maxTracks.value} is below the ${required.size} required tracks`,
+      });
+    }
+  });
+
+export const ThemePoolSchema = z
+  .array(ThemeSchema)
+  .min(THEME_POOL_MIN)
+  .superRefine((pool, ctx) => {
+    const seen = new Set<string>();
+    pool.forEach((theme, index) => {
+      const key = theme.title.toLowerCase();
+      if (seen.has(key)) {
+        ctx.addIssue({
+          code: "custom",
+          path: [index, "title"],
+          message: `Duplicate title "${theme.title}"`,
+        });
+      }
+      seen.add(key);
+    });
+  });
+
 /** Longest record name, after trimming and collapsing spaces (plan §2.6). */
 export const RECORD_NAME_MAX = 60;
 

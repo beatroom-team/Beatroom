@@ -1,0 +1,109 @@
+[
+  {
+    "title": "Lo-fi",
+    "bpm": 85,
+    "constraints": [
+      { "kind": "maxTracks", "value": 4 },
+      { "kind": "requireStep", "trackId": "clap", "steps": [4, 12] }
+    ]
+  },
+  {
+    "title": "Boom bap",
+    "bpm": 90,
+    "constraints": [
+      { "kind": "requireStep", "trackId": "kick", "steps": [0, 10] },
+      { "kind": "requireStep", "trackId": "snare", "steps": [4, 12] },
+      { "kind": "forbidTrack", "trackId": "synth" }
+    ]
+  },
+  {
+    "title": "Trap",
+    "bpm": 140,
+    "constraints": [
+      { "kind": "requireStep", "trackId": "hat", "steps": [0, 2, 4, 6, 8, 10, 12, 14] },
+      { "kind": "requireStep", "trackId": "clap", "steps": [8] },
+      { "kind": "requireStep", "trackId": "bass", "steps": [0] }
+    ]
+  },
+  {
+    "title": "House",
+    "bpm": 124,
+    "constraints": [
+      { "kind": "requireStep", "trackId": "kick", "steps": [0, 4, 8, 12] },
+      { "kind": "requireStep", "trackId": "hat", "steps": [2, 6, 10, 14] },
+      { "kind": "maxTracks", "value": 5 }
+    ]
+  },
+  {
+    "title": "Techno",
+    "bpm": 130,
+    "constraints": [
+      { "kind": "requireStep", "trackId": "kick", "steps": [0, 4, 8, 12] },
+      { "kind": "forbidTrack", "trackId": "keys" },
+      { "kind": "maxTracks", "value": 4 }
+    ]
+  },
+  {
+    "title": "Drum and bass",
+    "bpm": 174,
+    "constraints": [
+      { "kind": "requireStep", "trackId": "kick", "steps": [0, 10] },
+      { "kind": "requireStep", "trackId": "snare", "steps": [4, 12] },
+      { "kind": "requireStep", "trackId": "bass", "steps": [0] }
+    ]
+  },
+  {
+    "title": "Reggaeton",
+    "bpm": 95,
+    "constraints": [
+      { "kind": "requireStep", "trackId": "kick", "steps": [0, 4, 8, 12] },
+      { "kind": "requireStep", "trackId": "snare", "steps": [3, 6, 11, 14] },
+      { "kind": "maxTracks", "value": 5 }
+    ]
+  },
+  {
+    "title": "Afrobeat",
+    "bpm": 105,
+    "constraints": [
+      { "kind": "requireStep", "trackId": "kick", "steps": [0, 7, 10] },
+      { "kind": "requireStep", "trackId": "keys", "steps": [2, 6] },
+      { "kind": "forbidTrack", "trackId": "synth" }
+    ]
+  },
+  {
+    "title": "Synthwave",
+    "bpm": 110,
+    "constraints": [
+      { "kind": "requireStep", "trackId": "synth", "steps": [0, 8] },
+      { "kind": "requireStep", "trackId": "snare", "steps": [4, 12] },
+      { "kind": "forbidTrack", "trackId": "clap" }
+    ]
+  },
+  {
+    "title": "Footwork",
+    "bpm": 160,
+    "constraints": [
+      { "kind": "requireStep", "trackId": "kick", "steps": [0, 3, 6] },
+      { "kind": "requireStep", "trackId": "clap", "steps": [4, 12] },
+      { "kind": "maxTracks", "value": 4 }
+    ]
+  },
+  {
+    "title": "Minimal",
+    "bpm": 125,
+    "constraints": [
+      { "kind": "maxTracks", "value": 3 },
+      { "kind": "requireStep", "trackId": "kick", "steps": [0, 4, 8, 12] },
+      { "kind": "forbidTrack", "trackId": "synth" }
+    ]
+  },
+  {
+    "title": "Keys ballad",
+    "bpm": 72,
+    "constraints": [
+      { "kind": "requireStep", "trackId": "keys", "steps": [0, 4, 8, 12] },
+      { "kind": "forbidTrack", "trackId": "synth" },
+      { "kind": "maxTracks", "value": 4 }
+    ]
+  }
+]

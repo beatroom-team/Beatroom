@@ -760,7 +760,7 @@ type Phase = "lobby" | "themeDraw" | "build" | "reveal" | "voting" | "results";
 |---|---|---|
 | `choose-side` | C → S | `{ side }` |
 | `set-ready` | C → S | `{ ready }` |
-| `match-started` | S → room | `{ theme, constraints, buildEndsAt }` |
+| `match-started` | S → room | Players (side channels): `{ theme, constraints, buildEndsAt }`; spectators: `{ theme, buildEndsAt }` (§6.4) |
 | `phase-changed` | S → room | `{ phase, endsAt }` |
 | `reveal-play` | S → room | `{ side, grid, bpm, startAt, loops }` |
 | `cast-vote` | Spectator → S | `{ side }` |

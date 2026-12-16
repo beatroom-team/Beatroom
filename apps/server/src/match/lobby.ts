@@ -1,7 +1,11 @@
 import { ERROR_CODES, type ErrorCode, type Side, type Theme } from "@beatroom/shared";
 import type { LiveRoom, LiveUser } from "../rooms/types.js";
 
-/** Default fallback theme used when no external theme pool (#38) is injected. */
+/**
+ * The Lo-fi theme from themes.json, kept as a fallback: results use it when a match has no
+ * theme, and the match handlers use it when no `drawTheme` is injected. The server draws
+ * from the validated pool in match/themes.ts (#38).
+ */
 export const DEFAULT_THEME: Theme = {
   title: "Lo-fi",
   bpm: 85,
