@@ -102,7 +102,7 @@ Every grid also has a **keys** track: a piano roll for melodies, shown as a Keys
 | Backend | **Node.js** + Express + Socket.io | Required Node backend; Socket.io rooms built in |
 | Validation | Zod (shared between client and server) | One schema, type-safe events on both sides |
 | Database | MongoDB Atlas + Mongoose | Rooms and matches are naturally JSON documents |
-| AI judge comment (optional) | Any LLM API, called from the Node server | Short commentary on the result; never decides the score |
+| AI judge comment (optional) | Claude API (Anthropic, `@anthropic-ai/sdk`), called from the Node server; model in `JUDGE_MODEL` (`apps/server/src/scoring/judge.ts`) | Short commentary on the result; never decides the score |
 | Monorepo | pnpm workspaces | Shared types package for socket events |
 | Hosting | Vercel (web) + Render / Railway (server) | Vercel cannot hold persistent WebSockets |
 
@@ -553,8 +553,9 @@ If there are no spectators, `finalScore = algorithmScore`. Ties go to the side w
 **AI judge comment (optional)**
 - After scoring, the server sends the pattern summary and the score breakdown to an LLM and asks for a 1–2 sentence, playful judge comment.
 - The comment is shown on the result screen. It never changes the score, so results stay fair and reproducible.
-- The call has a 3 s timeout. On failure, a template comment is generated from the breakdown (e.g. "Strong groove, but the hi-hats never stopped.").
-- The API key lives only on the server.
+- Only anonymous data is sent: the theme, BPM, winner side, both score breakdowns and a pattern summary per side (hit counts and step numbers per track, keys note counts). No player names, user ids or room code.
+- The call has a 3 s timeout (`AbortController`, no retries), so Results waits at most about 3 s. With no key, or on an error, timeout, refusal or empty reply, a template comment is built from the breakdown instead (e.g. "Side A takes the round with standout groove (78 pts), while Side B's hi-hats never took a breath.").
+- The API key (`LLM_API_KEY`) lives only on the server. Without it the app works the same, with template comments.
 
 **Beat review (feedback only, #141)**
 

@@ -37,7 +37,7 @@ Then fill in the `.env` files (see below). Never commit `.env` files; only the `
 | `PORT` | No | `3001` | HTTP + Socket.io port |
 | `MONGODB_URI` | Yes | `mongodb://localhost:27017/beatroom` | Rooms and matches storage |
 | `CLIENT_ORIGIN` | Yes | `http://localhost:5173` | CORS origin allowed for REST and sockets |
-| `LLM_API_KEY` | No | *(empty)* | Optional AI judge comment. Leave empty to use the template fallback |
+| `LLM_API_KEY` | No | *(empty)* | Anthropic API key (console.anthropic.com) for the optional AI judge comment. Leave empty to use the template fallback |
 
 ### `apps/web/.env`
 

@@ -1,75 +1,99 @@
-import {
-  createEmptyGrid,
-  EVENTS,
-  type MatchResultsPayload,
-  type Score,
-  type Side,
-  type Theme,
-} from "@beatroom/shared";
+import { createEmptyGrid, EVENTS, type MatchResultsPayload } from "@beatroom/shared";
 import { roomChannel } from "../rooms/channels.js";
 import type { LiveRoom } from "../rooms/types.js";
+import {
+  buildTemplateJudgeComment,
+  JUDGE_TIMEOUT_MS,
+  summarizePattern,
+  type JudgeCommentGenerator,
+  type JudgeCommentInput,
+} from "../scoring/judge.js";
 import { computeMatchOutcome } from "../scoring/score.js";
 import type { BeatroomIO } from "../server.js";
 import { DEFAULT_THEME } from "./lobby.js";
 import { resetVotes } from "./VoteCollector.js";
 
-export type JudgeCommentGenerator = (input: {
-  scores: Record<Side, Score>;
-  winner: Side;
-  theme: Theme;
-}) => Promise<string> | string;
-
-/** Deterministic template fallback judge comment built from score breakdown (plan §7). */
-export function buildTemplateJudgeComment(scores: Record<Side, Score>, winner: Side): string {
-  const winScore = scores[winner];
-  const strengths: { label: string; ratio: number }[] = [
-    { label: "groove", ratio: winScore.groove / 25 },
-    { label: "density balance", ratio: winScore.density / 20 },
-    { label: "syncopation", ratio: winScore.syncopation / 15 },
-    { label: "variety", ratio: winScore.variety / 20 },
-    { label: "theme compliance", ratio: winScore.theme / 20 },
-  ];
-  strengths.sort((a, b) => b.ratio - a.ratio);
-  const top = strengths[0]?.label ?? "groove";
-  return `Side ${winner} takes the round with standout ${top} (${Math.round(winScore.final)} pts).`;
-}
-
 /**
- * Computes authoritative scores for both sides, resolves optional judge commentary,
- * and broadcasts `match-results` to the whole room (plan §6.5, §7, §10.3).
+ * Computes authoritative scores for both sides, resolves the optional judge comment and
+ * broadcasts `match-results` to the whole room (plan §6.5, §7, §10.3). The scores and
+ * winner are final before the judge runs; the judge only supplies text.
  */
 export async function emitMatchResults(
   io: BeatroomIO,
   room: LiveRoom,
   generateComment?: JudgeCommentGenerator,
+  timeoutMs: number = JUDGE_TIMEOUT_MS,
 ): Promise<MatchResultsPayload | null> {
   const match = room.match;
   if (!match || !room.grids.A || !room.grids.B) return null;
+  const phaseId = match.phaseId;
 
   const theme = match.theme ?? DEFAULT_THEME;
+  const bpm = room.bpm;
+  // 1. Final scores and winner. Nothing below may change them.
   const { scores, winner } = computeMatchOutcome(
     room.grids.A,
     room.grids.B,
     theme,
-    room.bpm,
+    bpm,
     match.votes,
   );
+  const summaries = { A: summarizePattern(room.grids.A), B: summarizePattern(room.grids.B) };
 
-  let judgeComment = buildTemplateJudgeComment(scores, winner);
+  // 2. Comment: template by default, replaced by non-empty generator text in time.
+  let judgeComment = buildTemplateJudgeComment(scores, winner, summaries);
   if (generateComment) {
-    try {
-      const generated = await generateComment({ scores, winner, theme });
-      if (generated.trim().length > 0) {
-        judgeComment = generated.trim();
-      }
-    } catch {
-      // Fall back to deterministic template comment; never fail or alter scores.
+    const generated = await runJudge(
+      generateComment,
+      {
+        // The judge gets copies, so it cannot mutate the final scores.
+        scores: structuredClone(scores),
+        winner,
+        theme: structuredClone(theme),
+        bpm,
+        summaries,
+      },
+      timeoutMs,
+    );
+    if (generated !== null) judgeComment = generated;
+
+    // Stale-room guard: the room may have moved on while the judge was thinking.
+    if (room.match !== match || match.phaseId !== phaseId || match.phase !== "results") {
+      return null;
     }
   }
 
   const payload: MatchResultsPayload = { scores, winner, judgeComment };
   io.to(roomChannel(room._id)).emit(EVENTS.MATCH_RESULTS, payload);
   return payload;
+}
+
+/**
+ * Runs the judge with a safety-net deadline (in case it ignores its own abort signal).
+ * Returns trimmed text, or null on error, timeout or empty output (template is kept).
+ */
+async function runJudge(
+  generateComment: JudgeCommentGenerator,
+  input: JudgeCommentInput,
+  timeoutMs: number,
+): Promise<string | null> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    const deadline = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), timeoutMs);
+    });
+    const generated = await Promise.race([
+      Promise.resolve().then(() => generateComment(input)),
+      deadline,
+    ]);
+    const text = generated?.trim() ?? "";
+    return text.length > 0 ? text : null;
+  } catch {
+    // Fall back to the deterministic template; never fail or alter scores.
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**

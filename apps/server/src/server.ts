@@ -18,6 +18,7 @@ import {
 import { MatchManager } from "./match/MatchManager.js";
 import { drawTheme, THEME_POOL } from "./match/themes.js";
 import { RoomManager } from "./rooms/RoomManager.js";
+import type { JudgeCommentGenerator } from "./scoring/judge.js";
 
 export type BeatroomIO = SocketIOServer<ClientToServerEvents, ServerToClientEvents>;
 export type BeatroomSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
@@ -41,6 +42,8 @@ export type ServerOptions = {
   rng?: () => number;
   now?: () => number;
   log?: Logger;
+  /** Optional AI judge comment (plan §7). Omitted: template comments only. */
+  generateJudgeComment?: JudgeCommentGenerator;
 };
 
 /**
@@ -63,7 +66,11 @@ export function createBeatroomServer(options: ServerOptions): BeatroomServerBund
     },
   );
 
-  const matchManager = new MatchManager(io, { now: options.now, log });
+  const matchManager = new MatchManager(io, {
+    now: options.now,
+    log,
+    generateJudgeComment: options.generateJudgeComment,
+  });
   const repo = options.roomRepo ?? new MongooseRoomRepository();
   const chaosEngine = new ChaosEngine(io, {
     rng: options.rng,

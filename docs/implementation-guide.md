@@ -261,7 +261,7 @@ Implement exactly [plan §8](implementation-plan.md#8-clock-synchronization):
 - One pure function per criterion in `scoring/criteria/*.ts`, each `(grid, theme) → number` within its max points from [plan §7](implementation-plan.md#7-scoring-algorithm).
 - `scoreSide()` combines them; `finalScore()` applies the 60/40 split, the no-spectator rule and tie-breakers.
 - Weights and ranges live in one `scoring/config.ts`, so tuning after the sanity test is a one-file change.
-- The judge comment calls the LLM with a 3 s timeout (`AbortController`) and falls back to a template built from the breakdown. It runs after the score is final and cannot change it.
+- The judge comment lives in `scoring/judge.ts`. It calls the LLM with a 3 s timeout (`AbortController`) and falls back to a template built from the breakdown. It runs after the score is final, gets a copy of the scores and cannot change them; `emitMatchResults` also enforces the deadline and skips the emit if the room left Results meanwhile. The LLM call is injected (`createLlmJudge({ complete })`, or a `generateJudgeComment` option on `createBeatroomServer` / `MatchManager`), so tests never hit the real LLM.
 
 ### 5.7 Persistence
 
