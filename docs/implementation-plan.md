@@ -30,6 +30,7 @@ Beatroom lets people join the same room from different devices and make beats to
 
 ### 2.1 Jam (2 players)
 - One shared 32-step grid (two bars of sixteenth notes, `STEPS = 32`), shared BPM and effects. Every grid in every mode has the same 32 steps.
+- **Studio layout:** the grid takes the full width of the studio. A dock of studio tools sits on the left edge (along the bottom on phones): **Keys** (the piano roll), **Mixer** (mute and volume), **Effects** (filter, reverb and delay per track), **Visualizer** and **Shortcuts**. One tool is open at a time, in a panel under the grid; clicking the open tool closes it so the grid has the room. Keys opens first. The dock is client-only: it sends nothing to the server.
 - Live cursors and color-coded edits (each step remembers who placed it).
 - Steps toggle with a click, Space or Enter. **Press and drag** paints several in one stroke, on every drum grid and piano roll in every mode: starting on an off step turns on every step passed over, starting on an on step turns them off, and steps a fast swipe jumps over are filled in. On touch, a sideways swipe paints and an up/down swipe still scrolls. Each changed step is an ordinary `toggle-step` (`set-note` in the piano roll, where a stroke can run along one pitch or draw a melody across pitches, and each new note is previewed), so nothing changes on the server.
 - Save and export at any time.

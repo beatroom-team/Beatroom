@@ -76,3 +76,23 @@ describe("TrackControlsPanel", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 });
+
+describe("TrackControlsPanel parts (studio dock)", () => {
+  it("shows only mute and volume for the mixer", () => {
+    render(<TrackControlsPanel tracks={TRACKS} onChange={vi.fn()} parts="mix" />);
+    const kick = within(screen.getByRole("group", { name: "Kick" }));
+    expect(kick.getByRole("button", { name: "Mute" })).toBeInTheDocument();
+    expect(kick.getByRole("slider", { name: "Volume" })).toBeInTheDocument();
+    expect(kick.queryByRole("slider", { name: "Filter" })).not.toBeInTheDocument();
+  });
+
+  it("shows only the effects knobs for effects", () => {
+    render(<TrackControlsPanel tracks={TRACKS} onChange={vi.fn()} parts="fx" />);
+    const kick = within(screen.getByRole("group", { name: "Kick" }));
+    expect(kick.queryByRole("button", { name: "Mute" })).not.toBeInTheDocument();
+    expect(kick.queryByRole("slider", { name: "Volume" })).not.toBeInTheDocument();
+    for (const name of ["Filter", "Reverb", "Delay"]) {
+      expect(kick.getByRole("slider", { name })).toBeInTheDocument();
+    }
+  });
+});

@@ -1,9 +1,17 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { getAudioEngine } from "../../audio";
 import { LiveCursors, useCursorChannel } from "../../components/cursors";
 import { Grid } from "../../components/grid";
-import { KeysSection } from "../../components/keys";
+import {
+  DEFAULT_DOCK_TOOL,
+  DOCK_TOOLS,
+  ShortcutsPanel,
+  StudioDock,
+  toggleTool,
+  type DockToolId,
+} from "../../components/dock";
+import { PianoRoll, pitchUnder } from "../../components/keys";
 import {
   ConnectionBanner,
   PresenceBar,
@@ -74,6 +82,8 @@ export function JamView({
   const finished = useRoomStore(selectFinished);
   const [shareOpen, setShareOpen] = useState(false);
   const [finishOpen, setFinishOpen] = useState(false);
+  const [tool, setTool] = useState<DockToolId | null>(DEFAULT_DOCK_TOOL);
+  const toolPanelId = useId();
   // startAt is server time: compare with the synced clock, not this device's (plan §8).
   const status = transportStatus(transport, serverNow());
   const playheadStep = useEngineStep();
@@ -103,7 +113,8 @@ export function JamView({
   const { play: onPlay, stop: onStop, setBpm: onBpmChange } = roomStore.getState();
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-6xl flex-col gap-4 p-4 md:p-6">
+    // Room for the dock: along the bottom on phones, on the left edge from md.
+    <div className="mx-auto flex min-h-dvh max-w-screen-2xl flex-col gap-4 p-4 pb-28 md:p-6 md:pl-28">
       <ConnectionBanner status={connection} />
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="sr-only">{`${MODE_INFO.jam.name} room ${roomCode}`}</h1>
@@ -166,19 +177,13 @@ export function JamView({
             readOnly={readOnly}
           />
 
-          <Visualizer
-            source={jamSpectrum}
-            active={status === "playing"}
-            className="rounded-panel bg-surface-900 px-4 py-2 shadow-panel"
-          />
-
-          <main className="flex flex-col gap-4">
+          <main className="flex min-w-0 flex-col gap-4">
             <section
               aria-labelledby="jam-grid-title"
               className="flex flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel"
             >
               <h2 id="jam-grid-title" className="text-sm font-semibold text-ink-muted">
-                Pattern
+                Pattern <span className="font-normal text-ink-subtle">· 2 bars</span>
               </h2>
               <LiveCursors channel={cursorChannel} me={me} readOnly={readOnly}>
                 <Grid
@@ -192,28 +197,73 @@ export function JamView({
               </LiveCursors>
             </section>
 
-            <KeysSection
-              label="Keys"
-              notes={keys?.notes ?? NO_NOTES}
-              colorFor={colorFor}
-              playheadStep={playheadStep}
-              onToggle={onToggleNote}
-              onPreview={onPreviewNote}
-              readOnly={readOnly}
-              muted={keys?.muted ?? false}
-              cursors={{ channel: cursorChannel, me, readOnly }}
-            />
-
-            <section
-              aria-labelledby="jam-mixer-title"
-              className="flex flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel"
-            >
-              <h2 id="jam-mixer-title" className="text-sm font-semibold text-ink-muted">
-                Mixer
-              </h2>
-              <TrackControlsPanel tracks={mixTracks} onChange={onTrackChange} readOnly={readOnly} />
-            </section>
+            {tool && (
+              <section
+                id={toolPanelId}
+                aria-labelledby={`${toolPanelId}-title`}
+                className="flex min-w-0 flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel"
+              >
+                <h2 id={`${toolPanelId}-title`} className="text-sm font-semibold text-ink-muted">
+                  {DOCK_TOOLS.find((t) => t.id === tool)?.label}
+                </h2>
+                {
+                  {
+                    keys: (
+                      <LiveCursors
+                        channel={cursorChannel}
+                        me={me}
+                        readOnly={readOnly}
+                        area="keys"
+                        pitchAt={pitchUnder}
+                      >
+                        <PianoRoll
+                          label="Keys"
+                          notes={keys?.notes ?? NO_NOTES}
+                          colorFor={colorFor}
+                          playheadStep={playheadStep}
+                          onToggle={onToggleNote}
+                          onPreview={onPreviewNote}
+                          readOnly={readOnly}
+                          muted={keys?.muted ?? false}
+                        />
+                      </LiveCursors>
+                    ),
+                    mixer: (
+                      <TrackControlsPanel
+                        tracks={mixTracks}
+                        onChange={onTrackChange}
+                        readOnly={readOnly}
+                        parts="mix"
+                      />
+                    ),
+                    effects: (
+                      <TrackControlsPanel
+                        tracks={mixTracks}
+                        onChange={onTrackChange}
+                        readOnly={readOnly}
+                        parts="fx"
+                      />
+                    ),
+                    visualizer: (
+                      <Visualizer
+                        source={jamSpectrum}
+                        active={status === "playing"}
+                        className="h-32 rounded-control bg-surface-950"
+                      />
+                    ),
+                    shortcuts: <ShortcutsPanel />,
+                  }[tool] satisfies ReactNode
+                }
+              </section>
+            )}
           </main>
+
+          <StudioDock
+            active={tool}
+            onSelect={(clicked) => setTool((open) => toggleTool(open, clicked))}
+            panelId={toolPanelId}
+            className="fixed inset-x-0 bottom-3 z-30 mx-auto w-max md:inset-x-auto md:top-1/2 md:bottom-auto md:left-4 md:-translate-y-1/2"
+          />
         </>
       )}
     </div>
