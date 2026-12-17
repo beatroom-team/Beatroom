@@ -21,5 +21,7 @@ describe("clockStore", () => {
       syncedAt: 5_000,
     });
     expect(serverNow(store, () => 10_000)).toBe(9_750);
+    store.getState().setSample({ offset: 400, rtt: 40 });
+    expect(serverNow(store, () => 10_000)).toBe(10_400);
   });
 });

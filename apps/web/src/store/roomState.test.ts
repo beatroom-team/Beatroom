@@ -181,9 +181,9 @@ describe("roomStateFromPayload", () => {
     expect(tracks[0]!.effects).not.toBe(grid.tracks[0]!.effects);
   });
 
-  it("maps users to presence users", () => {
-    expect(roomStateFromPayload(payload).users).toEqual([
-      { id: "u-arda", nickname: "Arda", color: "#ff5d73", role: "player" },
+  it("maps users, keeping a match seat only when the server set one (#41)", () => {
+    expect(roomStateFromPayload(payload).users).toStrictEqual([
+      { id: "u-arda", nickname: "Arda", color: "#ff5d73", role: "player", side: "A", ready: true },
       { id: "u-jury", nickname: "Jury", color: "#4dd4ac", role: "spectator" },
     ]);
   });

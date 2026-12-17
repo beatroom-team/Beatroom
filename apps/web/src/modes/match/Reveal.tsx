@@ -40,9 +40,9 @@ const sameMoment = (a: RevealMoment, b: RevealMoment) =>
 
 /**
  * Reveal (#43, plan §2.2 phase 4): each side's loop plays for everyone, 2 loops each.
- * Every screen derives the moment from the shared startAt, so players and spectators
- * see the same side, loop and step. TODO(#41): the match store passes reveal-play to
- * `AudioEngine.playReveal` (#40) and reads `useEngineReveal()`; this frame loop only draws.
+ * Every screen derives the moment from the shared startAt in server time, so players and
+ * spectators see the same side, loop and step. The audio plays separately: the engine
+ * follows the match store's reveal-play payloads (#41, `AudioEngine.playReveal`, #40).
  */
 export function Reveal({
   sides,

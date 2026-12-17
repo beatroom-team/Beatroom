@@ -100,6 +100,8 @@ export interface AudioEngineDeps {
   /** The page and window the resume watcher listens to (#32). Default: the real ones. */
   doc?: VisibilityDoc;
   win?: ListenerTarget;
+  /** Called once `load()` has built the Sequence, e.g. to play a reveal that came earlier. */
+  onLoaded?: () => void;
 }
 
 export type StepListener = (step: number | null) => void;
@@ -230,6 +232,7 @@ export class AudioEngine {
   private stopResume: (() => void) | null = null;
   private readonly doc: VisibilityDoc | undefined;
   private readonly win: ListenerTarget | undefined;
+  private readonly onLoaded: () => void;
   private readonly unsubscribeStore: () => void;
   /**
    * Scheduled reveal windows, in time order (#40). While there is one, the reveal owns the
@@ -248,6 +251,7 @@ export class AudioEngine {
     urls = sampleUrls(),
     doc = globalThis.document,
     win = globalThis.window,
+    onLoaded = () => {},
   }: AudioEngineDeps) {
     this.store = store;
     this.now = now;
@@ -255,6 +259,7 @@ export class AudioEngine {
     this.urls = urls;
     this.doc = doc;
     this.win = win;
+    this.onLoaded = onLoaded;
     this.bpm = clampTransportBpm(store.getState().bpm) ?? DEFAULT_BPM;
     for (const id of urls.keys()) this.mixes.set(id, DEFAULT_MIX);
     this.mixes.set(KEYS_TRACK_ID, DEFAULT_MIX);
@@ -334,7 +339,13 @@ export class AudioEngine {
     // The room may already be playing: join at the loop position everyone is at.
     const { transport } = this.store.getState();
     if (transport.playing && transport.startAt !== null) this.startAt(transport.startAt);
+    this.onLoaded();
   };
+
+  /** True once `load()` finished; before that, starts and reveals do nothing. */
+  isLoaded(): boolean {
+    return this.sequence !== null;
+  }
 
   /**
    * Starts the Transport at the shared moment `startAtMs` (server ms, plan §6.6 and §8):

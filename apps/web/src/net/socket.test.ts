@@ -1,6 +1,16 @@
-import { EVENTS, ERROR_CODES, type JoinRoomPayload, type User } from "@beatroom/shared";
+import {
+  EVENTS,
+  ERROR_CODES,
+  createEmptyGrid,
+  type JoinRoomPayload,
+  type MatchResultsPayload,
+  type Theme,
+  type User,
+} from "@beatroom/shared";
 import { describe, expect, it } from "vitest";
 import { createClockStore } from "../store/clockStore";
+import { INITIAL_MATCH } from "../store/matchState";
+import { createMatchStore } from "../store/matchStore";
 import { createRoomStore } from "../store/roomStore";
 import { FakeSocket, roomStateFor } from "../test/fakeSocket";
 import { createFakeTimer } from "../test/fakeTimer";
@@ -18,12 +28,14 @@ function setup() {
   const socket = new FakeSocket();
   const store = createRoomStore();
   const clock = createClockStore();
+  const match = createMatchStore();
   const timers = createFakeTimer();
   const urls: string[] = [];
   const client = createSocketClient({
     url: "http://server.test",
     store,
     clock,
+    match,
     timer: timers.timer,
     now: () => 1_000,
     connect: (url) => {
@@ -37,7 +49,7 @@ function setup() {
     socket.serverEmit(EVENTS.ROOM_STATE, roomStateFor(ARDA, "jam", "u-arda"));
     socket.emitted = [];
   };
-  return { socket, store, clock, timers, client, urls, joined };
+  return { socket, store, clock, match, timers, client, urls, joined };
 }
 
 /** What the client emitted, clock pings left out (they have their own tests). */
@@ -72,6 +84,11 @@ describe("createSocketClient", () => {
       EVENTS.TRANSPORT_STARTED,
       EVENTS.TRANSPORT_STOPPED,
       EVENTS.WORK_FINISHED,
+      EVENTS.MATCH_STARTED,
+      EVENTS.PHASE_CHANGED,
+      EVENTS.REVEAL_PLAY,
+      EVENTS.VOTE_PROGRESS,
+      EVENTS.MATCH_RESULTS,
       EVENTS.ERROR,
       EVENTS.CLOCK_PONG,
       "connect",
@@ -81,8 +98,8 @@ describe("createSocketClient", () => {
     ]) {
       expect(socket.listenerCount(event), event).toBe(1);
     }
-    // Not wired yet: cursors (#34), challenge (#41) and chaos events.
-    for (const event of [EVENTS.CURSOR_MOVED, EVENTS.PHASE_CHANGED]) {
+    // Not wired yet: cursors (#34) and chaos events.
+    for (const event of [EVENTS.CURSOR_MOVED, EVENTS.CHAOS_STARTED]) {
       expect(socket.listenerCount(event), event).toBe(0);
     }
   });
@@ -433,5 +450,144 @@ describe("clock sync (#30)", () => {
     timers.advance(60_000);
     expect(pings(socket)).toHaveLength(15);
     expect(timers.pending).toBe(0);
+  });
+});
+
+describe("challenge events (#41)", () => {
+  const THEME: Theme = {
+    title: "Lo-fi",
+    bpm: 85,
+    constraints: [{ kind: "maxTracks", value: 4 }],
+  };
+  const RESULTS: MatchResultsPayload = {
+    scores: {
+      A: {
+        groove: 20,
+        density: 15,
+        syncopation: 10,
+        variety: 15,
+        theme: 20,
+        algorithm: 80,
+        vote: 25,
+        final: 58,
+      },
+      B: {
+        groove: 18,
+        density: 18,
+        syncopation: 12,
+        variety: 16,
+        theme: 10,
+        algorithm: 74,
+        vote: 75,
+        final: 74.4,
+      },
+    },
+    winner: "B",
+    judgeComment: "B swung harder.",
+  };
+
+  /** Joined a Duel room as a player. */
+  function duel() {
+    const ctx = setup();
+    ctx.client.joinRoom(ARDA);
+    ctx.socket.serverConnect();
+    ctx.socket.serverEmit(EVENTS.ROOM_STATE, {
+      ...roomStateFor(ARDA, "duel", "u-arda"),
+      grids: { A: createEmptyGrid() },
+      match: { phase: "lobby", phaseEndsAt: null, votes: { A: 0, B: 0 } },
+    });
+    ctx.socket.emitted = [];
+    return ctx;
+  }
+
+  it("hydrates the match and the seats from room-state", () => {
+    const { socket, store, match } = duel();
+    socket.serverEmit(EVENTS.ROOM_STATE, {
+      ...roomStateFor(ARDA, "duel", "u-arda"),
+      users: [{ id: "u-arda", nickname: "Arda", color: "#ff5d73", role: "player", side: "A" }],
+      match: { phase: "build", phaseEndsAt: 190_000, theme: THEME, votes: { A: 0, B: 0 } },
+    });
+    expect(match.getState()).toMatchObject({ phase: "build", phaseEndsAt: 190_000, theme: THEME });
+    expect(store.getState().users[0]).toMatchObject({ side: "A" });
+
+    socket.serverEmit(EVENTS.ROOM_STATE, roomStateFor(ARDA, "jam", "u-arda"));
+    expect(match.getState()).toMatchObject(INITIAL_MATCH);
+  });
+
+  it("feeds match-started, phase-changed, vote-progress and match-results to the match store", () => {
+    const { socket, store, match } = duel();
+    socket.serverEmit(EVENTS.MATCH_STARTED, {
+      theme: THEME,
+      constraints: THEME.constraints,
+      buildEndsAt: 185_000,
+    });
+    expect(match.getState()).toMatchObject({
+      theme: THEME,
+      constraints: THEME.constraints,
+      buildEndsAt: 185_000,
+    });
+    // The server set the room to the theme's tempo and sends no bpm-changed for it.
+    expect(store.getState().bpm).toBe(85);
+
+    socket.serverEmit(EVENTS.PHASE_CHANGED, { phase: "voting", endsAt: 40_000 });
+    socket.serverEmit(EVENTS.VOTE_PROGRESS, { A: 2, B: 1 });
+    expect(match.getState()).toMatchObject({
+      phase: "voting",
+      phaseEndsAt: 40_000,
+      votes: { A: 2, B: 1 },
+    });
+
+    socket.serverEmit(EVENTS.MATCH_RESULTS, RESULTS);
+    expect(match.getState().results).toEqual(RESULTS);
+  });
+
+  it("keeps reveal-play in the match store and the revealed grid in the room store", () => {
+    const { socket, store, match } = duel();
+    expect(store.getState().grids.B).toBeUndefined();
+    const grid = createEmptyGrid();
+    grid.tracks[1]!.pattern[4] = "u-ben";
+    const payload = { side: "B" as const, grid, bpm: 85, startAt: 20_000, loops: 2 };
+
+    socket.serverEmit(EVENTS.REVEAL_PLAY, payload);
+    expect(match.getState().reveals.B).toEqual(payload);
+    expect(store.getState().grids.B!.tracks[1]!.pattern[4]).toBe("u-ben");
+  });
+
+  it("emits choose-side, set-ready, cast-vote and rematch with the shared payloads", () => {
+    const { socket, match } = duel();
+    match.getState().chooseSide("B");
+    match.getState().setReady(true);
+    match.getState().castVote("A");
+    match.getState().rematch();
+    expect(sent(socket)).toEqual([
+      { event: EVENTS.CHOOSE_SIDE, payload: { side: "B" } },
+      { event: EVENTS.SET_READY, payload: { ready: true } },
+      { event: EVENTS.CAST_VOTE, payload: { side: "A" } },
+      { event: EVENTS.REMATCH, payload: {} },
+    ]);
+  });
+
+  it("sends no match intent while joining or disconnected", () => {
+    const { socket, match, client } = setup();
+    client.joinRoom(ARDA);
+    socket.serverConnect();
+    socket.emitted = [];
+    match.getState().chooseSide("A");
+    socket.serverEmit(EVENTS.ROOM_STATE, roomStateFor(ARDA, "duel", "u-arda"));
+    socket.drop();
+    match.getState().setReady(true);
+    match.getState().rematch();
+    expect(sent(socket)).toEqual([]);
+  });
+
+  it("clears the match when joining another room and when leaving", () => {
+    const { socket, match, client } = duel();
+    socket.serverEmit(EVENTS.PHASE_CHANGED, { phase: "themeDraw", endsAt: 5_000 });
+    client.joinRoom(ARDA);
+    expect(match.getState().phase).toBe("lobby");
+
+    socket.serverEmit(EVENTS.PHASE_CHANGED, { phase: "themeDraw", endsAt: 5_000 });
+    client.leave();
+    expect(match.getState().phase).toBe("lobby");
   });
 });

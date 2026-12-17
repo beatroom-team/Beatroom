@@ -11,6 +11,7 @@ import {
   type Grid,
   type Note,
   type RoomStatePayload,
+  type Side,
   type User,
 } from "@beatroom/shared";
 import type { GridTrack } from "../components/grid";
@@ -31,6 +32,9 @@ export interface RoomGrid {
   keys: RoomKeys;
 }
 
+/** A room user; in Duel and Team Battle also their seat (plan §9.3). */
+export type RoomUser = PresenceUser & { side?: Side; ready?: boolean };
+
 export interface RoomState {
   code: string;
   mode: RoomMode;
@@ -39,7 +43,7 @@ export interface RoomState {
   grids: Partial<Record<GridId, RoomGrid>>;
   /** Shared start time in server ms (plan §8); null while stopped. */
   transport: { playing: boolean; startAt: number | null };
-  users: PresenceUser[];
+  users: RoomUser[];
   /** Bumped on every applied change; the server's value wins once it exists. */
   version: number;
   /** The named record once someone used Finish work (plan §2.6); the room is locked. */
@@ -105,31 +109,35 @@ export function createRoomState({ code, mode, users = [], bpm = 120 }: RoomInit)
   };
 }
 
+/** A shared `Grid` (room-state, reveal-play) as the store's grid. */
+export function roomGrid(grid: Grid): RoomGrid {
+  return {
+    tracks: grid.tracks.map((t) => ({
+      id: t.id,
+      pattern: [...t.pattern],
+      volume: t.volume,
+      muted: t.muted,
+      effects: { ...t.effects },
+    })),
+    keys: {
+      id: KEYS_TRACK_ID,
+      notes: grid.keys.notes.map((n) => ({ ...n })),
+      volume: grid.keys.volume,
+      muted: grid.keys.muted,
+      effects: { ...grid.keys.effects },
+    },
+  };
+}
+
 /**
  * The server's room-state snapshot (plan §10.2) as the store's room. The store still has
  * stand-in types (TODO(#5)), so this keeps only the fields they hold: a track's `sample`
- * and a user's `side` / `ready` are not stored yet.
+ * is not stored yet.
  */
 export function roomStateFromPayload(payload: RoomStatePayload): RoomState {
   const grids: Partial<Record<GridId, RoomGrid>> = {};
   for (const [id, grid] of Object.entries(payload.grids) as [GridId, Grid | undefined][]) {
-    if (!grid) continue;
-    grids[id] = {
-      tracks: grid.tracks.map((t) => ({
-        id: t.id,
-        pattern: [...t.pattern],
-        volume: t.volume,
-        muted: t.muted,
-        effects: { ...t.effects },
-      })),
-      keys: {
-        id: KEYS_TRACK_ID,
-        notes: grid.keys.notes.map((n) => ({ ...n })),
-        volume: grid.keys.volume,
-        muted: grid.keys.muted,
-        effects: { ...grid.keys.effects },
-      },
-    };
+    if (grid) grids[id] = roomGrid(grid);
   }
   return {
     code: payload.code,
@@ -143,9 +151,16 @@ export function roomStateFromPayload(payload: RoomStatePayload): RoomState {
   };
 }
 
-/** A shared `User` as the presence stand-in type. */
-export function presenceUser({ id, nickname, color, role }: User): PresenceUser {
-  return { id, nickname, color, role };
+/** A shared `User` as the store's user; `side` and `ready` only when the server set them. */
+export function presenceUser({ id, nickname, color, role, side, ready }: User): RoomUser {
+  return {
+    id,
+    nickname,
+    color,
+    role,
+    ...(side !== undefined && { side }),
+    ...(ready !== undefined && { ready }),
+  };
 }
 
 /** Replaces a grid's keys track, keeping everything else by reference. */

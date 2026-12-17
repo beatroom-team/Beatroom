@@ -113,4 +113,39 @@ describe("MatchManager", () => {
       payload: {},
     });
   });
+
+  it.each([
+    ["BUILD_ENDED", "reveal"],
+    ["DISCONNECT_TIMEOUT", "lobby"],
+  ] as const)(
+    "stops a side's Build loop on %s, before phase-changed, so Results starts fresh",
+    (event, next) => {
+      const rooms = new RoomManager();
+      const room = rooms.createRoom("duel");
+      const { io, emitted } = createMockIO();
+      const manager = new MatchManager(io, { log: silentLog });
+      room.match!.phase = "build";
+      room.transport = { playing: true, startAt: 1_000 };
+
+      expect(manager.transition(room, event)).toBe(next);
+      expect(room.transport).toEqual({ playing: false, startAt: null });
+      expect(emitted[0]).toEqual({
+        channel: `room:${room._id}`,
+        event: EVENTS.TRANSPORT_STOPPED,
+        payload: {},
+      });
+      expect(emitted[1]?.event).toBe(EVENTS.PHASE_CHANGED);
+    },
+  );
+
+  it("emits no transport-stopped when leaving Build with the transport stopped", () => {
+    const rooms = new RoomManager();
+    const room = rooms.createRoom("duel");
+    const { io, emitted } = createMockIO();
+    const manager = new MatchManager(io, { log: silentLog });
+    room.match!.phase = "build";
+
+    expect(manager.transition(room, "BUILD_ENDED")).toBe("reveal");
+    expect(emitted.map((e) => e.event)).not.toContain(EVENTS.TRANSPORT_STOPPED);
+  });
 });

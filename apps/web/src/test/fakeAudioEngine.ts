@@ -39,6 +39,7 @@ function createFakeAudioEngine() {
     getAudioState: () => audioState,
     resume: vi.fn(),
     previewNote: vi.fn<(pitch: number) => void>(),
+    setActiveGrid: vi.fn<(gridId: "main" | "A" | "B") => void>(),
     /** Test control: what the engine's resume watcher would report (#32). */
     setAudioState(next: AudioState) {
       audioState = next;
