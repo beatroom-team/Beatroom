@@ -216,77 +216,85 @@ export function Landing() {
         aria-label="What Beatroom is"
         className="relative h-[420vh]"
       >
-        <div className="sticky top-0 mx-auto grid h-dvh max-w-[1320px] grid-rows-[auto_1fr] overflow-hidden px-6 pt-24 md:grid-cols-[5fr_7fr] md:grid-rows-1 md:items-center md:gap-10 md:px-8 md:pt-0">
-          <div className="relative z-10 h-[300px] md:h-[340px]">
-            {CHAPTERS.map((chapter, i) => {
-              const phase = chapterPhase(progress, i, CHAPTERS.length);
-              const hidden = Math.abs(phase) >= 0.5;
-              const Heading = i === 0 ? "h1" : "h2";
-              const parts = chapter.cta ? 5 : 4;
-              const el = (k: number) => elementPhase(phase, k, parts);
-              return (
-                <div
-                  key={chapter.label}
-                  aria-hidden={hidden || undefined}
-                  className="absolute inset-0 flex flex-col justify-center gap-5"
-                  style={{ visibility: Math.abs(phase) < 1 ? "visible" : "hidden" }}
-                >
-                  <p className="landing-label text-[var(--brass)]" style={labelWipe(el(0))}>
-                    {chapter.label}
-                  </p>
-                  <Heading className="font-display text-[clamp(36px,4.3vw,66px)] leading-none font-semibold">
-                    <MaskedLine phase={el(1)}>{chapter.title[0]}</MaskedLine>
-                    <MaskedLine phase={el(2)}>{chapter.title[1]}</MaskedLine>
-                  </Heading>
-                  <p
-                    className="max-w-[27em] text-lg leading-relaxed text-ink-muted"
-                    style={bodyBlur(el(3))}
-                  >
-                    {chapter.body}
-                  </p>
-                  {chapter.cta && (
-                    <div className="flex flex-wrap gap-3" style={bodyBlur(el(4))}>
-                      <a href="#start" className={ctaPrimary} tabIndex={hidden ? -1 : undefined}>
-                        Create a room
-                      </a>
-                      <a href="#start" className={ctaSecondary} tabIndex={hidden ? -1 : undefined}>
-                        Join with a code
-                      </a>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-            <ol
-              aria-hidden
-              className="landing-label absolute -bottom-14 left-0 flex gap-4 text-[11px]"
-            >
-              {CHAPTERS.map((chapter, i) => (
-                <li
-                  key={chapter.label}
-                  className={cx(
-                    "border-b pb-1.5",
-                    i === active
-                      ? "border-[var(--brass)] text-ink"
-                      : "border-ink/15 text-ink-subtle",
-                  )}
-                >
-                  0{i + 1}
-                </li>
-              ))}
-            </ol>
-          </div>
-          {/* On wider screens the canvas spans the whole stage, behind the copy, so the
-              flying keys have room to come towards the viewer without being cropped. */}
-          <div className="relative h-full min-h-[320px] md:absolute md:inset-0 md:min-h-0">
-            <ConsoleScene getProgress={getProgress} />
-          </div>
-          {/* A soft shade between the 3D device and the copy, so flying parts pass
-              behind the text without fighting it. */}
+        <div className="sticky top-0 h-dvh overflow-hidden">
+          {/* A soft shade between the 3D device and the copy, so flying parts pass behind
+              the text without fighting it. It runs out to the window's left edge, so on
+              screens wider than the stage no strip of backdrop shows beside it. It ends
+              where 58% of the stage would: the margin plus 58% of the (max 1320px) stage. */}
           <div
             aria-hidden
-            className="pointer-events-none absolute inset-y-0 left-0 z-[5] hidden w-[58%] bg-gradient-to-r from-surface-800 via-surface-800/80 to-transparent md:block"
+            className="pointer-events-none absolute inset-y-0 left-0 z-[5] hidden w-[calc((100%-min(100%,1320px))/2+min(100%,1320px)*0.58)] bg-gradient-to-r from-surface-800 via-surface-800/80 to-transparent md:block"
           />
+          <div className="relative mx-auto grid h-full max-w-[1320px] grid-rows-[auto_1fr] px-6 pt-24 md:grid-cols-[5fr_7fr] md:grid-rows-1 md:items-center md:gap-10 md:px-8 md:pt-0">
+            <div className="relative z-10 h-[300px] md:h-[340px]">
+              {CHAPTERS.map((chapter, i) => {
+                const phase = chapterPhase(progress, i, CHAPTERS.length);
+                const hidden = Math.abs(phase) >= 0.5;
+                const Heading = i === 0 ? "h1" : "h2";
+                const parts = chapter.cta ? 5 : 4;
+                const el = (k: number) => elementPhase(phase, k, parts);
+                return (
+                  <div
+                    key={chapter.label}
+                    aria-hidden={hidden || undefined}
+                    className="absolute inset-0 flex flex-col justify-center gap-5"
+                    style={{ visibility: Math.abs(phase) < 1 ? "visible" : "hidden" }}
+                  >
+                    <p className="landing-label text-[var(--brass)]" style={labelWipe(el(0))}>
+                      {chapter.label}
+                    </p>
+                    <Heading className="font-display text-[clamp(36px,4.3vw,66px)] leading-none font-semibold">
+                      <MaskedLine phase={el(1)}>{chapter.title[0]}</MaskedLine>
+                      <MaskedLine phase={el(2)}>{chapter.title[1]}</MaskedLine>
+                    </Heading>
+                    <p
+                      className="max-w-[27em] text-lg leading-relaxed text-ink-muted"
+                      style={bodyBlur(el(3))}
+                    >
+                      {chapter.body}
+                    </p>
+                    {chapter.cta && (
+                      <div className="flex flex-wrap gap-3" style={bodyBlur(el(4))}>
+                        <a href="#start" className={ctaPrimary} tabIndex={hidden ? -1 : undefined}>
+                          Create a room
+                        </a>
+                        <a
+                          href="#start"
+                          className={ctaSecondary}
+                          tabIndex={hidden ? -1 : undefined}
+                        >
+                          Join with a code
+                        </a>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              <ol
+                aria-hidden
+                className="landing-label absolute -bottom-14 left-0 flex gap-4 text-[11px]"
+              >
+                {CHAPTERS.map((chapter, i) => (
+                  <li
+                    key={chapter.label}
+                    className={cx(
+                      "border-b pb-1.5",
+                      i === active
+                        ? "border-[var(--brass)] text-ink"
+                        : "border-ink/15 text-ink-subtle",
+                    )}
+                  >
+                    0{i + 1}
+                  </li>
+                ))}
+              </ol>
+            </div>
+            {/* On wider screens the canvas spans the whole stage, behind the copy, so the
+              flying keys have room to come towards the viewer without being cropped. */}
+            <div className="relative h-full min-h-[320px] md:absolute md:inset-0 md:min-h-0">
+              <ConsoleScene getProgress={getProgress} />
+            </div>
+          </div>
         </div>
       </section>
 
