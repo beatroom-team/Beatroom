@@ -1,8 +1,9 @@
 import type { AddressInfo } from "node:net";
 import type { ClientToServerEvents, ServerToClientEvents } from "@beatroom/shared";
 import { io as createClient, type Socket } from "socket.io-client";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createBeatroomServer } from "./server.js";
+import { silentLogger } from "./test/socketTestUtils.js";
 
 describe("createBeatroomServer", () => {
   const clientOrigin = "http://localhost:5173";
@@ -45,5 +46,32 @@ describe("createBeatroomServer", () => {
 
     expect(client.connected).toBe(true);
     client.disconnect();
+  });
+});
+
+describe("createBeatroomServer judge wiring", () => {
+  it("passes generateJudgeComment through to match results", async () => {
+    const generateJudgeComment = vi.fn(() => "Wired judge.");
+    const onMatchResults = vi.fn();
+    const bundle = createBeatroomServer({
+      clientOrigin: "http://localhost:5173",
+      log: silentLogger,
+      generateJudgeComment,
+    });
+    bundle.matchManager.setHooks({ onMatchResults });
+    const room = bundle.rooms.createRoom("duel");
+    room.match!.phase = "voting";
+
+    expect(bundle.matchManager.transition(room, "VOTING_ENDED")).toBe("results");
+    await vi.waitFor(() => expect(onMatchResults).toHaveBeenCalledTimes(1));
+
+    expect(generateJudgeComment).toHaveBeenCalledTimes(1);
+    expect(onMatchResults.mock.calls[0]?.[1]).toMatchObject({ judgeComment: "Wired judge." });
+
+    bundle.matchManager.clearTimers(room);
+    bundle.persistence.stopAll();
+    await new Promise<void>((resolve) => {
+      void bundle.io.close(() => resolve());
+    });
   });
 });

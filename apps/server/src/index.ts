@@ -1,11 +1,22 @@
 import { loadConfig } from "./config.js";
 import { connectDatabase, disconnectDatabase } from "./db/connect.js";
 import { logger } from "./logger.js";
+import { createJudgeFromConfig } from "./scoring/judge.js";
 import { createBeatroomServer } from "./server.js";
 
 // Server entry point (guide §5.1): bootstrap only, no game logic.
 const config = loadConfig();
-const { httpServer, io, persistence } = createBeatroomServer({ clientOrigin: config.clientOrigin });
+const generateJudgeComment = createJudgeFromConfig(config, logger);
+logger.info(
+  "server",
+  generateJudgeComment
+    ? "AI judge: LLM comments on"
+    : "AI judge: no LLM_API_KEY, using template comments",
+);
+const { httpServer, io, persistence } = createBeatroomServer({
+  clientOrigin: config.clientOrigin,
+  generateJudgeComment,
+});
 
 httpServer.listen(config.port, () => {
   logger.info("server", `Listening on port ${config.port}`);
