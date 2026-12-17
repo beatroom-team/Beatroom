@@ -2,56 +2,158 @@
 
 Real-time collaborative and competitive beat-making in the browser.
 
-Join a room from any device, build a beat together on a 16-step sequencer, and hear every edit instantly with playback in sync across devices. Or go head to head in timed challenges, scored by an algorithm and by spectator votes.
+Join a room from any device, build a beat together on a 16-step drum sequencer and pitched Keys piano roll, and hear every edit instantly with playback synchronized across devices. Or go head to head in timed challenges scored by a deterministic algorithm and live spectator votes.
 
-> **Status:** planning. The design is complete; the application code starts with the Week 1 scaffold. See the [implementation plan](docs/implementation-plan.md#12-implementation-phases) for the schedule.
+## Live Demo
 
-## Game modes
+- **Web App (Vercel):** https://beatroom-jade.vercel.app
+- **Backend Server Health (Render):** `https://<YOUR-RENDER-SERVICE>.onrender.com/api/health` *(replace with live Render URL)*
 
-| Mode | Players | Goal | Priority |
+> Note: The backend runs on Render's free tier and sleeps after 15 minutes of inactivity. Open the `/api/health` URL ~30–50 seconds before a live session or demo to wake it up.
+
+## Screenshots
+
+<!-- TODO(#64): Replace placeholders below with screenshots provided by DinVisel -->
+
+| Screen | Preview |
+|---|---|
+| **Landing & 3D Groovebox** | `<!-- ![Landing page](docs/screenshots/landing.png) -->` |
+| **Open Floor (Jam) Studio & Piano Roll** | `<!-- ![Open Floor studio](docs/screenshots/jam-studio.png) -->` |
+| **Face-Off (Duel) — Build & Reveal** | `<!-- ![Face-Off build and reveal](docs/screenshots/duel-reveal.png) -->` |
+| **Spectator Voting (Mobile)** | `<!-- ![Mobile spectator voting](docs/screenshots/mobile-voting.png) -->` |
+| **Results & DJ Sleeve Outcome** | `<!-- ![Results and outcome sleeve](docs/screenshots/results-outcome.png) -->` |
+| **Wild Card (Chaos) Mode** | `<!-- ![Wild Card chaos mode](docs/screenshots/chaos-mode.png) -->` |
+
+## Game Modes
+
+| Mode | Players | Grids | Goal |
 |---|---|---|---|
-| **Open Floor** (Jam) | 2, one shared grid | Make a beat together, no timer | MVP |
-| **Face-Off** (Duel) | 1 vs 1, private grids | Best beat on a theme in 3 minutes, then reveal and vote | MVP |
-| **Tag Team** (Team Battle) | 2 vs 2, one grid per team | Duel with teammates sharing a grid | P1 |
-| **Wild Card** (Chaos) | 4, one shared grid | Keep the groove through random chaos events | P2 |
+| **Open Floor** (`jam`) | 2 | 1 shared grid | Make a beat together with no timer, live cursors, and color-coded step authorship |
+| **Face-Off** (`duel`) | 2 (1 vs 1) | 1 private grid each | 3-minute themed build with hidden opponent grids, synced 2-loop reveal, spectator voting, and scored results |
+| **Tag Team** (`team`) | 4 (2 vs 2) | 1 private grid per team | Face-Off with teammates collaborating on a shared private grid and side-channel cursors |
+| **Wild Card** (`chaos`) | 4 | 1 shared grid | 5-minute round with per-player track ownership and server-triggered chaos events every 25–35 s (Tempo Shift, Track Swap, Freeze, Mirror, Mute Roulette) |
 
-Spectators can join any room by link or QR code, listen to the reveal and vote from their phones.
+- **Keys / Piano Roll:** Every mode includes a pitched 16-step piano roll (`keys`) alongside the 6 percussion/synth tracks (`kick`, `snare`, `hat`, `clap`, `bass`, `synth`), with press-and-drag painting and live cursors.
+- **Spectators:** Anyone can join any room read-only via link or QR code without consuming player slots, hear the synchronized reveal, and vote from their phones.
 
-## How it works
+## Architecture
 
-- **Audio is generated locally** in every browser with Tone.js. The server only carries *state* (steps, tempo, effects, timers, scores), never audio, so traffic is tiny and latency is low.
-- **The server is authoritative.** Clients send intents over Socket.io; the Node.js server validates them with shared Zod schemas, applies them and broadcasts the result.
-- **Clock sync** estimates each device's offset from the server clock, so everyone starts the loop at the same real-world moment.
-- **Scoring** is deterministic and explainable: groove, density, syncopation, variety and theme compliance (60%) plus spectator votes (40%).
+**Core principle:** Audio is synthesized locally in every browser using Tone.js. The Node.js server never streams audio — it only validates and relays lightweight state (steps, notes, BPM, mix/effects, timers, votes, scores), keeping bandwidth tiny and latency low.
 
-Details, diagrams and the full event contract are in the [implementation plan](docs/implementation-plan.md).
+```mermaid
+flowchart LR
+    subgraph Client["Browser (Player or Spectator)"]
+        UI["React + Tailwind + Three.js UI"] --> Store["Zustand Stores"]
+        Store --> Audio["Tone.js Audio Engine"]
+        Store <--> Sock["Typed Socket.io Client"]
+    end
 
-## Tech stack
+    subgraph Server["Node.js Server (Express + Socket.io)"]
+        IO["Socket.io Gateway"] --> RM["RoomManager & Permissions"]
+        RM --> MEM[("In-Memory LiveRoom")]
+        RM --> CLK["Clock / Transport Service"]
+        RM --> MM["MatchManager & VoteCollector"]
+        MM --> SC["Scoring Engine"]
+        RM --> CH["ChaosEngine"]
+        SC -. optional .-> AIJ["AI Judge Comment"]
+        RM --> PER["Debounced Persistence (3 s)"]
+        API["Express REST API"] --> RM
+    end
 
-React, Vite, TypeScript, Tone.js, Zustand, Tailwind CSS, Framer Motion · Node.js, Express, Socket.io, Zod · MongoDB Atlas + Mongoose · pnpm workspaces · Vercel (web) + Render/Railway (server).
+    DB[("MongoDB Atlas")]
+    LLM["LLM API"]
 
-## Repository layout
-
+    Sock <-- "WebSocket (Zod-validated)" --> IO
+    PER <--> DB
+    AIJ -. "3 s timeout + fallback" .-> LLM
 ```
-apps/web/          React + Vite client
-apps/server/       Node.js + Express + Socket.io server
-packages/shared/   Socket events, Zod schemas, types, constants
-docs/              Plan and developer guides
+
+- **Server-authoritative pipeline:** Every client intent is parsed with shared `@beatroom/shared` Zod schemas → membership lookup → pure server-side permission check (role, phase, side, track ownership, freeze) → state mutation + `version++` → broadcast on the appropriate channel → debounced MongoDB save.
+- **Channel isolation (zero grid leaks):** Private edits and cursors in Face-Off and Tag Team travel strictly on `room:{code}:side:{A|B}`, and `room-state` snapshots are filtered per user so the opponent's grid is never sent before Reveal.
+- **Persistence:** Room snapshots are saved to MongoDB Atlas on a 3-second debounce (immediately when the last user leaves), evicted from memory after 10 minutes idle, and hydrated transparently on reload.
+
+## Clock Synchronization
+
+To keep multiple devices locked to the same beat without streaming audio:
+
+1. **Offset estimation:** Each client sends 5 `clock-ping` samples (`t0`), receives `clock-pong` (`t0`, `serverTime = ts`), and measures at arrival (`t1`):
+   ```text
+   rtt    = t1 - t0
+   offset = ts + rtt / 2 - t1   // serverTime ≈ Date.now() + offset
+   ```
+   The sample with the **lowest RTT** (least jitter) is kept and refreshed every 30 seconds.
+2. **Synchronized start:** On `play` (and during Reveal), the server schedules `startAt = serverNow + 300 ms` and broadcasts `{ startAt, bpm }`. Each browser converts `localStartMs = startAt - offset` and schedules `Tone.Transport.start(...)` on the Web Audio clock — never with `setTimeout`.
+3. **Late joiners & live BPM changes:** Late joiners compute `loopPosition(nowServer, startAt, bpm)` (`elapsed mod loopDuration`) to jump in on the right beat. Live BPM changes re-anchor `startAt` cleanly at the next bar boundary (`nextBarBoundary`).
+
+## Scoring Algorithm
+
+Competitive rounds are scored deterministically on the server from each side's final grid so results are fair, reproducible, and explainable:
+
+| Criterion | Max Points | Measurement |
+|---|---:|---|
+| **Groove** | 25 | Kick on step 1 and at least one other strong beat (5, 9, 13); snare or clap on step 5 and/or 13 |
+| **Density balance** | 20 | Share of active tracks within healthy note density ranges (kick 15–40%, snare 10–25%, hi-hat 25–75%, others 10–50%) |
+| **Syncopation** | 15 | Share of notes on offbeat 16ths (steps 2, 4, ..., 16); full points between 20% and 50% |
+| **Variety** | 20 | Active track count (up to 4 counts fully) and distinct rhythmic patterns across tracks |
+| **Theme compliance** | 20 | Fraction of round constraints satisfied (target BPM, `maxTracks`, `requireStep`, `forbidTrack`) |
+| **Algorithm Total** | **100** | |
+
+**Final score & tie-breakers:**
+```text
+finalScore = 0.6 * algorithmScore + 0.4 * voteScore
+voteScore  = 100 * votesForSide / totalVotes
+```
+- With **0 spectator votes**, `finalScore = algorithmScore`.
+- **Tie-breakers:** more spectator votes → higher groove score.
+- **AI judge commentary (optional):** After scores are finalized, the server may request a short playful comment with a 3-second timeout and automatic deterministic template fallback. The comment never influences the score.
+
+## Tech Stack
+
+- **Frontend:** React 19, Vite, TypeScript, Tone.js, Zustand, Tailwind CSS 4, Framer Motion, Three.js, React Router
+- **Backend:** Node.js (22 LTS), Express 5, Socket.io, Zod, Mongoose, Anthropic SDK (optional judge comment)
+- **Database:** MongoDB Atlas
+- **Monorepo & QA:** pnpm workspaces, Vitest, ESLint, Prettier, GitHub Actions CI
+- **Hosting:** Vercel (`apps/web`) + Render (`apps/server`)
+
+## Repository Layout
+
+```text
+apps/web/          React + Vite client (audio/, net/, store/, components/, modes/, landing/, visualizer/, pages/)
+apps/server/       Node.js + Express + Socket.io server (rooms/, handlers/, clock/, match/, scoring/, chaos/, db/, routes/)
+packages/shared/   Socket events, Zod schemas, model types, constants, clock & keys helpers
+docs/              Implementation plan, developer guides, visual direction
 ```
 
-## Quick start
+## Quick Start (Local Development)
+
+**Prerequisites:** Node.js 22+, pnpm 9+ (`corepack enable`), and a MongoDB Atlas URI (or local MongoDB).
 
 ```bash
-git clone https://github.com/DinVisel/Beatroom.git
+git clone https://github.com/beatroom-team/Beatroom.git
 cd Beatroom
 corepack enable
 pnpm install
 cp apps/server/.env.example apps/server/.env
 cp apps/web/.env.example apps/web/.env
-pnpm dev
 ```
 
-The web app runs at http://localhost:5173 and the server at http://localhost:3001. Full setup, environment variables and troubleshooting: [docs/development-setup.md](docs/development-setup.md).
+Edit `apps/server/.env` with your `MONGODB_URI` (keep `CLIENT_ORIGIN=http://localhost:5173` and `VITE_SERVER_URL=http://localhost:3001` in `apps/web/.env`), then run:
+
+```bash
+pnpm dev            # Web (http://localhost:5173) + Server (http://localhost:3001)
+```
+
+### Useful Scripts
+
+```bash
+pnpm lint           # ESLint across all workspaces
+pnpm format:check   # Prettier formatting check
+pnpm typecheck      # TypeScript check across all workspaces
+pnpm test           # Vitest unit + integration tests
+pnpm build          # Production build (shared -> server & web)
+```
+
+Full setup, environment variables, deployment steps, and troubleshooting: [docs/development-setup.md](docs/development-setup.md).
 
 ## Documentation
 
@@ -60,14 +162,14 @@ The web app runs at http://localhost:5173 and the server at http://localhost:300
 | [docs/implementation-plan.md](docs/implementation-plan.md) | **What** we build: modes, architecture, data flow, event contract, data model, scoring, clock sync, phases |
 | [docs/implementation-guide.md](docs/implementation-guide.md) | **How** we write code: golden rules, patterns per layer, recipes, testing, phase checklist |
 | [docs/git-workflow.md](docs/git-workflow.md) | Issues, project board, branches, commits, pull requests, reviews, merging |
-| [docs/development-setup.md](docs/development-setup.md) | Tools, install, environment variables, scripts, troubleshooting |
+| [docs/development-setup.md](docs/development-setup.md) | Tools, install, environment variables, scripts, deployment, troubleshooting |
 | [docs/visual-direction.md](docs/visual-direction.md) | **How it looks**: palette, type, spacing, motion, responsive layout per screen |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Short contributor checklist |
 | [AGENTS.md](AGENTS.md) | Rules for AI coding agents |
 
 ## Contributing
 
-Work is tracked on the [Beatroom project board](https://github.com/users/DinVisel/projects/2). In short: pick an issue, branch from `main` (`feat/12-short-desc`), commit with [Conventional Commits](https://www.conventionalcommits.org/), open a PR with `Closes #12`, get one approval and green CI, then squash merge. Read [CONTRIBUTING.md](CONTRIBUTING.md) before your first PR.
+Work is tracked on the [Beatroom project board](https://github.com/users/DinVisel/projects/2). Pick an issue, branch from `main` (`feat/12-short-desc`), commit with [Conventional Commits](https://www.conventionalcommits.org/), open a PR with `Closes #12`, get one approval and green CI, then squash merge. Read [CONTRIBUTING.md](CONTRIBUTING.md) before your first PR.
 
 ## Development log
 
