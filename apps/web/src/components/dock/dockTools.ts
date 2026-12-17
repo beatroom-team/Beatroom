@@ -1,16 +1,47 @@
-/** The studio tools the dock switches between, in dock order. */
-export const DOCK_TOOLS = [
-  { id: "keys", label: "Keys" },
-  { id: "mixer", label: "Mixer" },
-  { id: "effects", label: "Effects" },
-  { id: "visualizer", label: "Visualizer" },
-  { id: "shortcuts", label: "Shortcuts" },
-] as const;
+/** Every studio tool a dock can hold. Each screen picks the ones it has. */
+export type DockToolId =
+  "keys" | "mixer" | "effects" | "visualizer" | "constraints" | "owners" | "shortcuts";
 
-export type DockToolId = (typeof DOCK_TOOLS)[number]["id"];
+export interface DockTool {
+  id: DockToolId;
+  label: string;
+}
 
-/** The tool that opens first: the melody, so nobody misses a partner's keys notes. */
-export const DEFAULT_DOCK_TOOL: DockToolId = "keys";
+const TOOL: Record<DockToolId, DockTool> = {
+  keys: { id: "keys", label: "Keys" },
+  mixer: { id: "mixer", label: "Mixer" },
+  effects: { id: "effects", label: "Effects" },
+  visualizer: { id: "visualizer", label: "Visualizer" },
+  constraints: { id: "constraints", label: "Constraints" },
+  owners: { id: "owners", label: "Owners" },
+  shortcuts: { id: "shortcuts", label: "Shortcuts" },
+};
+
+/** Jam: the whole studio. Keys opens first, so nobody misses a partner's keys notes. */
+export const JAM_DOCK_TOOLS: readonly DockTool[] = [
+  TOOL.keys,
+  TOOL.mixer,
+  TOOL.effects,
+  TOOL.visualizer,
+  TOOL.shortcuts,
+];
+
+/** Build phase: the theme's live checklist first, since it counts toward the score. */
+export const BUILD_DOCK_TOOLS: readonly DockTool[] = [TOOL.constraints, TOOL.keys, TOOL.shortcuts];
+
+/** Chaos: mixer and effects show only your own tracks; Owners shows who owns what. */
+export const CHAOS_DOCK_TOOLS: readonly DockTool[] = [
+  TOOL.keys,
+  TOOL.mixer,
+  TOOL.effects,
+  TOOL.owners,
+  TOOL.shortcuts,
+];
+
+/** The tool's name, for the open panel's heading. */
+export function toolLabel(id: DockToolId): string {
+  return TOOL[id].label;
+}
 
 /** Clicking the open tool closes it, so the grid gets the whole studio; any other opens. */
 export function toggleTool(open: DockToolId | null, clicked: DockToolId): DockToolId | null {

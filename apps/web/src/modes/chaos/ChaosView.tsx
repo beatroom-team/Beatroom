@@ -1,9 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { getAudioEngine } from "../../audio";
 import { LiveCursors, useCursorChannel } from "../../components/cursors";
 import { Grid, type GridTrack } from "../../components/grid";
-import { KeysSection } from "../../components/keys";
+import {
+  CHAOS_DOCK_TOOLS,
+  DOCK_PAGE_CLASS,
+  DOCK_POSITION_CLASS,
+  ShortcutsPanel,
+  StudioDock,
+  StudioToolPanel,
+  toggleTool,
+  type DockToolId,
+} from "../../components/dock";
+import { PianoRoll, pitchUnder } from "../../components/keys";
 import { PresenceBar, type PresenceUser } from "../../components/presence";
 import { ShareDialog } from "../../components/room/ShareDialog";
 import { MODE_INFO } from "../../components/room/ModePicker";
@@ -12,6 +22,7 @@ import { TransportBar } from "../../components/transport";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Countdown } from "../../components/ui/Countdown";
+import { cx } from "../../components/ui/cx";
 import { chaosStore, useChaosStore } from "../../store/chaosStore";
 import { roomStore, useRoomStore } from "../../store/roomStore";
 import { serverNow } from "../../store/clockStore";
@@ -88,6 +99,9 @@ export function ChaosView({
   const transport = useRoomStore(selectTransport);
   const people = useRoomStore(selectUsers);
   const [shareOpen, setShareOpen] = useState(false);
+  // Owners opens first: in Chaos, who may edit what is the round's first question.
+  const [tool, setTool] = useState<DockToolId | null>("owners");
+  const toolPanelId = useId();
   const time = useSecondTick(now);
   const status = transportStatus(transport, now());
   const playheadStep = useVisualPlayhead(status === "playing", bpm);
@@ -164,8 +178,50 @@ export function ChaosView({
   const [naming, setNaming] = useState(false);
   const recordName = finished?.name ?? defaultName;
 
+  const noTracks = <p className="text-sm text-ink-subtle">You own no tracks yet.</p>;
+  // The open dock tool's content. Mixer and Effects show only the tracks you own.
+  const toolPanels: Partial<Record<DockToolId, ReactNode>> = {
+    keys: (
+      <LiveCursors channel={cursorChannel} me={me} area="keys" pitchAt={pitchUnder}>
+        <PianoRoll
+          label={`${MODE_INFO.chaos.name} keys`}
+          notes={keys?.notes ?? []}
+          colorFor={colorFor}
+          playheadStep={playheadStep}
+          onToggle={onToggleNote}
+          onPreview={onPreviewNote}
+          readOnly={keysLocked}
+          muted={keys?.muted ?? false}
+        />
+      </LiveCursors>
+    ),
+    mixer:
+      mine.length > 0 ? (
+        <TrackControlsPanel tracks={mine} onChange={onTrackChange} parts="mix" />
+      ) : (
+        noTracks
+      ),
+    effects:
+      mine.length > 0 ? (
+        <TrackControlsPanel tracks={mine} onChange={onTrackChange} parts="fx" />
+      ) : (
+        noTracks
+      ),
+    owners: chaos ? (
+      <Ownership chaos={chaos} people={people} meId={me.id} time={time} />
+    ) : (
+      <p className="text-sm text-ink-subtle">Owners are dealt when the round starts.</p>
+    ),
+    shortcuts: <ShortcutsPanel />,
+  };
+
   return (
-    <div className="mx-auto flex min-h-dvh max-w-6xl flex-col gap-4 p-4 md:p-6">
+    <div
+      className={cx(
+        "mx-auto flex min-h-dvh flex-col gap-4 p-4 md:p-6",
+        ended ? "max-w-6xl" : DOCK_PAGE_CLASS,
+      )}
+    >
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="sr-only">{`${MODE_INFO.chaos.name} room ${roomCode}`}</h1>
         <div className="flex flex-wrap items-center gap-3">
@@ -230,7 +286,7 @@ export function ChaosView({
             onBpmChange={onBpmChange}
           />
 
-          <main className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
+          <main className="flex min-w-0 flex-col gap-4">
             <section
               aria-labelledby="chaos-grid-title"
               className="flex min-w-0 flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel"
@@ -251,35 +307,25 @@ export function ChaosView({
               </div>
             </section>
 
-            <KeysSection
-              label={`${MODE_INFO.chaos.name} keys`}
-              notes={keys?.notes ?? []}
-              colorFor={colorFor}
-              playheadStep={playheadStep}
-              onToggle={onToggleNote}
-              onPreview={onPreviewNote}
-              readOnly={keysLocked}
-              muted={keys?.muted ?? false}
-              accent={keysOwner?.color}
-              status={keysStatus}
-              cursors={{ channel: cursorChannel, me }}
-              className="lg:col-start-1"
-            />
-
-            {chaos && <Ownership chaos={chaos} people={people} meId={me.id} time={time} />}
+            {tool && (
+              <StudioToolPanel
+                id={toolPanelId}
+                tool={tool}
+                status={tool === "keys" ? keysStatus : undefined}
+                accent={tool === "keys" ? keysOwner?.color : undefined}
+              >
+                {toolPanels[tool]}
+              </StudioToolPanel>
+            )}
           </main>
 
-          {mine.length > 0 && (
-            <section
-              aria-labelledby="chaos-mixer-title"
-              className="flex flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel"
-            >
-              <h2 id="chaos-mixer-title" className="text-sm font-semibold text-ink-muted">
-                Your tracks
-              </h2>
-              <TrackControlsPanel tracks={mine} onChange={onTrackChange} />
-            </section>
-          )}
+          <StudioDock
+            tools={CHAOS_DOCK_TOOLS}
+            active={tool}
+            onSelect={(clicked) => setTool((open) => toggleTool(open, clicked))}
+            panelId={toolPanelId}
+            className={DOCK_POSITION_CLASS}
+          />
         </>
       )}
     </div>
@@ -299,14 +345,8 @@ function Ownership({
 }) {
   const frozen = Object.entries(chaos.frozen).filter(([, until]) => until > time);
   return (
-    <aside
-      aria-labelledby="chaos-owners-title"
-      className="flex flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel lg:col-start-2 lg:row-span-2 lg:row-start-1"
-    >
-      <h2 id="chaos-owners-title" className="text-sm font-semibold text-ink-muted">
-        Who owns what
-      </h2>
-      <ul className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
+      <ul aria-label="Who owns what" className="flex flex-col gap-2">
         {people.map((u) => (
           <li key={u.id} className="flex items-center gap-2 text-sm">
             <span
@@ -333,6 +373,6 @@ function Ownership({
           ))}
         </ul>
       )}
-    </aside>
+    </div>
   );
 }

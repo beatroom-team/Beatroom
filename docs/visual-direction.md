@@ -110,10 +110,10 @@ Mobile-first. The breakpoints are Tailwind's: `sm` 640, `md` 768, `lg` 1024, `xl
 | -------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------- |
 | Landing                          | Create and join stacked                                           | Side by side                                      |
 | Join                             | One column form                                                   | Same, centered, max ~28 rem                       |
-| Jam studio                       | Header wraps; grid scrolls sideways inside its panel; tool dock along the bottom, open tool under the grid | Grid full width (up to `max-w-screen-2xl`); tool dock on the left edge, icons magnify on hover with a name tag |
-| Chaos studio                     | Header wraps; grid scrolls sideways inside its panel; mixer below | Grid and ownership side by side from `lg` |
+| Jam / Chaos studio               | Header wraps; grid scrolls sideways inside its panel; tool dock along the bottom, open tool under the grid | Grid full width (up to `max-w-screen-2xl`); tool dock on the left edge, icons magnify on hover with a name tag |
 | Duel / Team lobby                | Sides stacked                                                     | Sides side by side                                |
-| Build                            | Constraints above the grid                                        | Constraints in a right column from `xl`           |
+| Build (players)                  | Theme above the grid; tool dock along the bottom, Constraints open first | Same as the studio: grid full width, dock on the left edge |
+| Build (spectators)               | Constraints above the waiting card                                | Constraints in a right column from `xl`           |
 | Reveal                           | Grids stacked                                                     | Grids stacked, playing one highlighted            |
 | Vote (spectators, mostly phones) | Two big buttons filling the width                                 | Same, centered                                    |
 | Results                          | Table fits at 360 px                                              | Same, centered                                    |

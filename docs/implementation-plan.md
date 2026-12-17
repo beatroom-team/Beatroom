@@ -30,7 +30,7 @@ Beatroom lets people join the same room from different devices and make beats to
 
 ### 2.1 Jam (2 players)
 - One shared 32-step grid (two bars of sixteenth notes, `STEPS = 32`), shared BPM and effects. Every grid in every mode has the same 32 steps.
-- **Studio layout:** the grid takes the full width of the studio. A dock of studio tools sits on the left edge (along the bottom on phones): **Keys** (the piano roll), **Mixer** (mute and volume), **Effects** (filter, reverb and delay per track), **Visualizer** and **Shortcuts**. One tool is open at a time, in a panel under the grid; clicking the open tool closes it so the grid has the room. Keys opens first. The dock is client-only: it sends nothing to the server.
+- **Studio layout:** the grid takes the full width of the studio. A dock of studio tools sits on the left edge (along the bottom on phones): **Keys** (the piano roll), **Mixer** (mute and volume), **Effects** (filter, reverb and delay per track), **Visualizer** and **Shortcuts**. One tool is open at a time, in a panel under the grid; clicking the open tool closes it so the grid has the room. Keys opens first. The Build phase (players only; spectators have no grid) and Chaos use the same layout with their own tools: Build has **Constraints** (the live checklist, open first), **Keys** and **Shortcuts**; Chaos has **Keys**, **Mixer** and **Effects** (only the tracks you own), **Owners** (who owns what and frozen tracks, open first) and **Shortcuts**. The dock is client-only: it sends nothing to the server.
 - Live cursors and color-coded edits (each step remembers who placed it).
 - Steps toggle with a click, Space or Enter. **Press and drag** paints several in one stroke, on every drum grid and piano roll in every mode: starting on an off step turns on every step passed over, starting on an on step turns them off, and steps a fast swipe jumps over are filled in. On touch, a sideways swipe paints and an up/down swipe still scrolls. Each changed step is an ordinary `toggle-step` (`set-note` in the piano roll, where a stroke can run along one pitch or draw a melody across pitches, and each new note is previewed), so nothing changes on the server.
 - Save and export at any time.
@@ -80,7 +80,7 @@ Every finished session ends on one outcome screen that shows what the room made.
 - Nothing about finishing changes the pattern: the record is exactly what the players made.
 
 ### 2.4 Keys section (melody, every mode)
-Every grid also has a **keys** track: a piano roll for melodies, shown as a Keys section under the drum grid in the Jam studio, the Build phase, Chaos and (read-only) the Reveal. It is not a separate page.
+Every grid also has a **keys** track: a piano roll for melodies, shown as the Keys tool of the studio dock in the Jam studio, the Build phase and Chaos, and (read-only) under each grid in the Reveal. It is not a separate page.
 
 - **Notes:** 32 steps like the drums, two octaves locked to C major (C3–B4, 14 rows: MIDI 48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71), so random clicks still sound musical. Up to 3 notes per step (simple chords). Each note remembers who placed it, like a drum step.
 - **Sound:** a soft synth piano voice (`Tone.PolySynth`), no samples. It goes through the same volume, mute, filter, reverb and delay chain as the drum tracks.

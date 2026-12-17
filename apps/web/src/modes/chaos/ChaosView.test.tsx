@@ -33,6 +33,14 @@ function renderChaos() {
   );
 }
 
+/** Opens a studio tool from the dock. */
+const openTool = (name: string) =>
+  act(() => {
+    within(screen.getByRole("toolbar", { name: "Studio tools" }))
+      .getByRole("button", { name })
+      .click();
+  });
+
 const tick = (seconds: number) => {
   for (let i = 0; i < seconds; i++) {
     act(() => {
@@ -44,7 +52,8 @@ const tick = (seconds: number) => {
 describe("ChaosView", () => {
   it("colors tracks by owner and lets you edit only yours", () => {
     renderChaos();
-    const owners = screen.getByRole("complementary", { name: "Who owns what" });
+    // Owners is the dock tool that opens first.
+    const owners = screen.getByRole("list", { name: "Who owns what" });
     expect(within(owners).getByText("Kick, Bass")).toBeInTheDocument();
     expect(screen.getByRole("rowheader", { name: "Kick (yours)" })).toBeInTheDocument();
     expect(screen.getByRole("rowheader", { name: "Snare (Practice 1's)" })).toBeInTheDocument();
@@ -60,7 +69,20 @@ describe("ChaosView", () => {
       screen.getByRole("button", { name: "Snare, step 1" }).click();
     });
     expect(roomStore.getState().grids.main!.tracks[1]!.pattern[0]).toBeNull();
-    expect(screen.getByRole("region", { name: "Your tracks" })).toBeInTheDocument();
+    // Mixer and Effects show only your own tracks.
+    openTool("Mixer");
+    const mixer = screen.getByRole("region", { name: "Mixer" });
+    expect(
+      within(mixer)
+        .getAllByRole("group")
+        .map((g) => g.getAttribute("aria-label")),
+    ).toEqual(["Kick", "Bass"]);
+    openTool("Effects");
+    expect(
+      within(screen.getByRole("region", { name: "Effects" })).getAllByRole("slider", {
+        name: "Filter",
+      }),
+    ).toHaveLength(2);
   });
 
   it("announces events, follows ownership changes and ends the round", () => {
@@ -86,10 +108,11 @@ describe("ChaosView", () => {
 
   it("gives the keys an owner: someone else's keys are shown but locked", () => {
     renderChaos();
-    const owners = screen.getByRole("complementary", { name: "Who owns what" });
+    const owners = screen.getByRole("list", { name: "Who owns what" });
     // Seven tracks dealt round-robin: Practice 2 gets Hat and Keys.
     expect(within(owners).getByText("Hat, Keys")).toBeInTheDocument();
-    const keys = screen.getByRole("region", { name: "Keys" });
+    openTool("Keys");
+    const keys = screen.getByRole("region", { name: /^Keys/ });
     expect(within(keys).getByText("· Practice 2's")).toBeInTheDocument();
     expect(screen.getByRole("grid", { name: "Wild Card keys" })).toHaveAttribute(
       "aria-readonly",
@@ -111,7 +134,8 @@ describe("ChaosView", () => {
         "practice-3": ["clap", "bass"],
       }),
     );
-    const keys = screen.getByRole("region", { name: "Keys" });
+    openTool("Keys");
+    const keys = screen.getByRole("region", { name: /^Keys/ });
     expect(within(keys).getByText("· yours")).toBeInTheDocument();
     expect(keys.style.boxShadow).toContain("rgb(255, 93, 115)");
     act(() => {
@@ -119,7 +143,8 @@ describe("ChaosView", () => {
     });
     expect(roomStore.getState().grids.main!.keys.notes).toEqual([{ step: 0, pitch: 60, by: "me" }]);
     // The keys strip joins your tracks in the mixer.
-    const mixer = screen.getByRole("region", { name: "Your tracks" });
+    openTool("Mixer");
+    const mixer = screen.getByRole("region", { name: "Mixer" });
     expect(within(mixer).getByRole("group", { name: "Keys" })).toBeInTheDocument();
   });
 

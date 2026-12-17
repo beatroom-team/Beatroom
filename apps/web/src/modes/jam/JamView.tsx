@@ -4,10 +4,12 @@ import { getAudioEngine } from "../../audio";
 import { LiveCursors, useCursorChannel } from "../../components/cursors";
 import { Grid } from "../../components/grid";
 import {
-  DEFAULT_DOCK_TOOL,
-  DOCK_TOOLS,
+  DOCK_PAGE_CLASS,
+  DOCK_POSITION_CLASS,
+  JAM_DOCK_TOOLS,
   ShortcutsPanel,
   StudioDock,
+  StudioToolPanel,
   toggleTool,
   type DockToolId,
 } from "../../components/dock";
@@ -24,6 +26,7 @@ import { TrackControlsPanel, type TrackPatch } from "../../components/tracks";
 import { TransportBar } from "../../components/transport";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
+import { cx } from "../../components/ui/cx";
 import { serverNow } from "../../store/clockStore";
 import { roomStore, useRoomStore } from "../../store/roomStore";
 import { transportStatus } from "../../store/roomState";
@@ -82,7 +85,7 @@ export function JamView({
   const finished = useRoomStore(selectFinished);
   const [shareOpen, setShareOpen] = useState(false);
   const [finishOpen, setFinishOpen] = useState(false);
-  const [tool, setTool] = useState<DockToolId | null>(DEFAULT_DOCK_TOOL);
+  const [tool, setTool] = useState<DockToolId | null>("keys");
   const toolPanelId = useId();
   // startAt is server time: compare with the synced clock, not this device's (plan §8).
   const status = transportStatus(transport, serverNow());
@@ -112,9 +115,56 @@ export function JamView({
   );
   const { play: onPlay, stop: onStop, setBpm: onBpmChange } = roomStore.getState();
 
+  // The open dock tool's content; Jam has every tool but Constraints and Owners.
+  const toolPanels: Partial<Record<DockToolId, ReactNode>> = {
+    keys: (
+      <LiveCursors
+        channel={cursorChannel}
+        me={me}
+        readOnly={readOnly}
+        area="keys"
+        pitchAt={pitchUnder}
+      >
+        <PianoRoll
+          label="Keys"
+          notes={keys?.notes ?? NO_NOTES}
+          colorFor={colorFor}
+          playheadStep={playheadStep}
+          onToggle={onToggleNote}
+          onPreview={onPreviewNote}
+          readOnly={readOnly}
+          muted={keys?.muted ?? false}
+        />
+      </LiveCursors>
+    ),
+    mixer: (
+      <TrackControlsPanel
+        tracks={mixTracks}
+        onChange={onTrackChange}
+        readOnly={readOnly}
+        parts="mix"
+      />
+    ),
+    effects: (
+      <TrackControlsPanel
+        tracks={mixTracks}
+        onChange={onTrackChange}
+        readOnly={readOnly}
+        parts="fx"
+      />
+    ),
+    visualizer: (
+      <Visualizer
+        source={jamSpectrum}
+        active={status === "playing"}
+        className="h-32 rounded-control bg-surface-950"
+      />
+    ),
+    shortcuts: <ShortcutsPanel />,
+  };
+
   return (
-    // Room for the dock: along the bottom on phones, on the left edge from md.
-    <div className="mx-auto flex min-h-dvh max-w-screen-2xl flex-col gap-4 p-4 pb-28 md:p-6 md:pl-28">
+    <div className={cx("mx-auto flex min-h-dvh flex-col gap-4 p-4 md:p-6", DOCK_PAGE_CLASS)}>
       <ConnectionBanner status={connection} />
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="sr-only">{`${MODE_INFO.jam.name} room ${roomCode}`}</h1>
@@ -198,71 +248,18 @@ export function JamView({
             </section>
 
             {tool && (
-              <section
-                id={toolPanelId}
-                aria-labelledby={`${toolPanelId}-title`}
-                className="flex min-w-0 flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel"
-              >
-                <h2 id={`${toolPanelId}-title`} className="text-sm font-semibold text-ink-muted">
-                  {DOCK_TOOLS.find((t) => t.id === tool)?.label}
-                </h2>
-                {
-                  {
-                    keys: (
-                      <LiveCursors
-                        channel={cursorChannel}
-                        me={me}
-                        readOnly={readOnly}
-                        area="keys"
-                        pitchAt={pitchUnder}
-                      >
-                        <PianoRoll
-                          label="Keys"
-                          notes={keys?.notes ?? NO_NOTES}
-                          colorFor={colorFor}
-                          playheadStep={playheadStep}
-                          onToggle={onToggleNote}
-                          onPreview={onPreviewNote}
-                          readOnly={readOnly}
-                          muted={keys?.muted ?? false}
-                        />
-                      </LiveCursors>
-                    ),
-                    mixer: (
-                      <TrackControlsPanel
-                        tracks={mixTracks}
-                        onChange={onTrackChange}
-                        readOnly={readOnly}
-                        parts="mix"
-                      />
-                    ),
-                    effects: (
-                      <TrackControlsPanel
-                        tracks={mixTracks}
-                        onChange={onTrackChange}
-                        readOnly={readOnly}
-                        parts="fx"
-                      />
-                    ),
-                    visualizer: (
-                      <Visualizer
-                        source={jamSpectrum}
-                        active={status === "playing"}
-                        className="h-32 rounded-control bg-surface-950"
-                      />
-                    ),
-                    shortcuts: <ShortcutsPanel />,
-                  }[tool] satisfies ReactNode
-                }
-              </section>
+              <StudioToolPanel id={toolPanelId} tool={tool}>
+                {toolPanels[tool]}
+              </StudioToolPanel>
             )}
           </main>
 
           <StudioDock
+            tools={JAM_DOCK_TOOLS}
             active={tool}
             onSelect={(clicked) => setTool((open) => toggleTool(open, clicked))}
             panelId={toolPanelId}
-            className="fixed inset-x-0 bottom-3 z-30 mx-auto w-max md:inset-x-auto md:top-1/2 md:bottom-auto md:left-4 md:-translate-y-1/2"
+            className={DOCK_POSITION_CLASS}
           />
         </>
       )}

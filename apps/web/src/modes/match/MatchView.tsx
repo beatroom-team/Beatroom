@@ -4,11 +4,13 @@ import { Link } from "react-router";
 import type { StoreApi } from "zustand/vanilla";
 import { getAudioEngine } from "../../audio";
 import { useCursorChannel } from "../../components/cursors";
+import { DOCK_PAGE_CLASS } from "../../components/dock";
 import type { PresenceUser } from "../../components/presence";
 import { MODE_INFO } from "../../components/room/ModePicker";
 import { ShareDialog } from "../../components/room/ShareDialog";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
+import { cx } from "../../components/ui/cx";
 import { clockStore, serverNow, type ClockStore } from "../../store/clockStore";
 import {
   matchStore,
@@ -161,7 +163,13 @@ export function MatchView({
   const buildEnd = buildEndsAt ?? phaseEndsAt;
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-6xl flex-col gap-6 p-4 md:p-6">
+    // A player's build is a studio: wide, with room for the dock (BuildPhase draws it).
+    <div
+      className={cx(
+        "mx-auto flex min-h-dvh flex-col gap-6 p-4 md:p-6",
+        phase === "build" && mySide ? DOCK_PAGE_CLASS : "max-w-6xl",
+      )}
+    >
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="sr-only">{`${MODE_INFO[mode].name} room ${roomCode}`}</h1>
         <div className="flex flex-wrap items-center gap-3">

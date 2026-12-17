@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GridTrack } from "../../components/grid";
 import { BuildPhase } from "./BuildPhase";
@@ -109,7 +109,7 @@ describe("BuildPhase", () => {
     expect(screen.getByText("Clap on step 5")).toBeInTheDocument();
   });
 
-  it("puts the side's keys under its grid and locks them at time up", () => {
+  it("opens the side's keys from the dock and locks them at time up", () => {
     vi.useFakeTimers();
     const start = Date.now();
     const onToggleNote = vi.fn();
@@ -128,6 +128,9 @@ describe("BuildPhase", () => {
         onPreviewNote={onPreviewNote}
       />,
     );
+    // Constraints open first; the keys are one click away in the dock.
+    expect(screen.queryByRole("grid", { name: "Side A keys" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Keys" }));
     expect(screen.getByRole("button", { name: "C4, step 1" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -143,5 +146,56 @@ describe("BuildPhase", () => {
       "aria-readonly",
       "true",
     );
+  });
+
+  it("puts the grid next to a dock of Constraints, Keys and Shortcuts", () => {
+    render(
+      <BuildPhase
+        theme={theme}
+        endsAt={Date.now() + 60_000}
+        now={Date.now}
+        side="A"
+        tracks={tracks}
+        colorFor={() => "#fff"}
+        onToggle={vi.fn()}
+        notes={[]}
+        onToggleNote={vi.fn()}
+      />,
+    );
+    const dock = within(screen.getByRole("toolbar", { name: "Studio tools" }));
+    expect(dock.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Constraints",
+      "Keys",
+      "Shortcuts",
+    ]);
+    expect(dock.getByRole("button", { name: "Constraints" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("heading", { name: "Constraints" })).toBeInTheDocument();
+
+    fireEvent.click(dock.getByRole("button", { name: "Constraints" }));
+    expect(screen.queryByText("Max 4 tracks")).not.toBeInTheDocument();
+    expect(screen.getByRole("grid", { name: "Side A grid" })).toBeInTheDocument();
+  });
+
+  it("leaves Keys out of the dock without keys notes", () => {
+    render(
+      <BuildPhase
+        theme={theme}
+        endsAt={Date.now() + 60_000}
+        now={Date.now}
+        side="A"
+        tracks={tracks}
+        colorFor={() => "#fff"}
+        onToggle={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Keys" })).not.toBeInTheDocument();
+  });
+
+  it("gives spectators no dock", () => {
+    render(<BuildPhase theme={theme} endsAt={Date.now() + 60_000} now={Date.now} />);
+    expect(screen.queryByRole("toolbar", { name: "Studio tools" })).not.toBeInTheDocument();
   });
 });

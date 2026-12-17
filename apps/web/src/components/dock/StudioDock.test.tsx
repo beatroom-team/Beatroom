@@ -2,13 +2,18 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { StudioDock } from "./StudioDock";
-import { toggleTool, type DockToolId } from "./dockTools";
+import { JAM_DOCK_TOOLS, toggleTool, type DockToolId } from "./dockTools";
 
 function Harness({ start = "keys" as DockToolId | null }) {
   const [active, setActive] = useState<DockToolId | null>(start);
   return (
     <>
-      <StudioDock active={active} onSelect={(t) => setActive(toggleTool(active, t))} panelId="p" />
+      <StudioDock
+        tools={JAM_DOCK_TOOLS}
+        active={active}
+        onSelect={(t) => setActive(toggleTool(active, t))}
+        panelId="p"
+      />
       <output aria-label="open tool">{active ?? "none"}</output>
     </>
   );
