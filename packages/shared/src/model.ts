@@ -28,12 +28,12 @@ export type TrackEffects = {
   delayWet: number;
 };
 
-/** Single instrument row in a 16-step grid (plan §9.1). */
+/** Single instrument row in a 32-step grid (plan §9.1). */
 export type Track = {
   id: TrackId;
   /** Public audio sample path, e.g. "/samples/kick.wav". */
   sample: string;
-  /** Length 16; stores the userId who placed each step or null when empty. */
+  /** Length STEPS (32); stores the userId who placed each step or null when empty. */
   pattern: (string | null)[];
   /** Volume in dB (-40 to 6). */
   volume: number;
@@ -50,7 +50,7 @@ export type TrackPatch = {
 
 /** One note in the keys piano roll (plan §9.1). */
 export type Note = {
-  /** 0–15. */
+  /** 0 to STEPS - 1. */
   step: number;
   /** MIDI note number on KEYS_SCALE. */
   pitch: number;
@@ -170,7 +170,7 @@ export function gridIdsForMode(mode: Mode): readonly GridId[] {
   return mode === "duel" || mode === "team" ? (["A", "B"] as const) : (["main"] as const);
 }
 
-/** Creates one empty track with default mix/effects and a 16-step null pattern (plan §9.1). */
+/** Creates one empty track with default mix/effects and a 32-step null pattern (plan §9.1). */
 export function createEmptyTrack(id: TrackId): Track {
   return {
     id,

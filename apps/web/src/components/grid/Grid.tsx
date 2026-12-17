@@ -32,7 +32,7 @@ export interface GridProps {
 }
 
 /**
- * The 16-step sequencer grid (plan §2). Presentational: the room store and audio
+ * The 32-step (two-bar) sequencer grid (plan §2). Presentational: the room store and audio
  * engine feed it `tracks` and `playheadStep`; toggles go out through `onToggle`.
  * Keyboard: arrows move, Home/End jump within a row, Space/Enter toggles.
  * Pointer: press and drag to paint several steps in one stroke (gridPaint.ts).

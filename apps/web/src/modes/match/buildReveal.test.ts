@@ -51,15 +51,15 @@ describe("constraints", () => {
 });
 
 describe("reveal timing", () => {
-  it("makes one loop a bar of sixteenths", () => {
-    expect(loopMs(120)).toBe(2000);
-    expect(loopMs(60)).toBe(4000);
+  it("makes one loop two bars of sixteenths", () => {
+    expect(loopMs(120)).toBe(4000);
+    expect(loopMs(60)).toBe(8000);
   });
 
   it("plays the sides back to back", () => {
     expect(revealSlots(10_000, 120, 2)).toEqual([
-      { side: "A", startAt: 10_000, endsAt: 14_000 },
-      { side: "B", startAt: 14_000, endsAt: 18_000 },
+      { side: "A", startAt: 10_000, endsAt: 18_000 },
+      { side: "B", startAt: 18_000, endsAt: 26_000 },
     ]);
   });
 
@@ -77,15 +77,15 @@ describe("reveal timing", () => {
       step: 0,
       progress: 0,
     });
-    // 120 BPM: a step is 125 ms. 2.5 s in = loop 2, step 4, 62.5% through side A.
-    expect(revealMoment(slots, 120, 2, 12_500)).toEqual({
+    // 120 BPM: a step is 125 ms. 4.5 s in = loop 2, step 4, 56.25% through side A.
+    expect(revealMoment(slots, 120, 2, 14_500)).toEqual({
       state: "playing",
       side: "A",
       loop: 2,
       step: 4,
-      progress: 0.625,
+      progress: 0.5625,
     });
-    expect(revealMoment(slots, 120, 2, 14_000)).toMatchObject({ side: "B", loop: 1, step: 0 });
-    expect(revealMoment(slots, 120, 2, 18_000)).toEqual({ state: "done" });
+    expect(revealMoment(slots, 120, 2, 18_000)).toMatchObject({ side: "B", loop: 1, step: 0 });
+    expect(revealMoment(slots, 120, 2, 26_000)).toEqual({ state: "done" });
   });
 });

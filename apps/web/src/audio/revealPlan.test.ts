@@ -39,7 +39,7 @@ describe("planRevealStart", () => {
 
   it("is over exactly at the end and after it", () => {
     const total = revealDurationSec(120, 2) * 1000;
-    expect(total).toBe(4_000);
+    expect(total).toBe(8_000);
     expect(planRevealStart({ ...base, startAtMs: NOW - total })).toEqual({ kind: "over" });
     expect(planRevealStart({ ...base, startAtMs: NOW - total - 1 })).toEqual({ kind: "over" });
     // Over by the time the late join would start.
@@ -63,17 +63,17 @@ describe("revealStepAt", () => {
 
   it("maps offsets to the 1-based loop and the step", () => {
     expect(revealStepAt(0, 120, 2)).toEqual({ loop: 1, step: 0 });
-    expect(revealStepAt(15 * step, 120, 2)).toEqual({ loop: 1, step: 15 });
-    expect(revealStepAt(16 * step, 120, 2)).toEqual({ loop: 2, step: 0 });
-    expect(revealStepAt(31 * step, 120, 2)).toEqual({ loop: 2, step: 15 });
+    expect(revealStepAt(31 * step, 120, 2)).toEqual({ loop: 1, step: 31 });
+    expect(revealStepAt(32 * step, 120, 2)).toEqual({ loop: 2, step: 0 });
+    expect(revealStepAt(63 * step, 120, 2)).toEqual({ loop: 2, step: 31 });
   });
 
   it("is null just outside the window, with half a step of float tolerance", () => {
     expect(revealStepAt(-step, 120, 2)).toBeNull();
-    expect(revealStepAt(32 * step, 120, 2)).toBeNull();
-    expect(revealStepAt(32 * step - 1e-9, 120, 2)).toBeNull(); // the next side's first step
+    expect(revealStepAt(64 * step, 120, 2)).toBeNull();
+    expect(revealStepAt(64 * step - 1e-9, 120, 2)).toBeNull(); // the next side's first step
     expect(revealStepAt(-1e-9, 120, 2)).toEqual({ loop: 1, step: 0 });
-    expect(revealStepAt(16 * step, 120, 1)).toBeNull();
+    expect(revealStepAt(32 * step, 120, 1)).toBeNull();
   });
 
   it("is null for non-finite input", () => {

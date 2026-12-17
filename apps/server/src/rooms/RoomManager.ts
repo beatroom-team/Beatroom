@@ -6,6 +6,7 @@ import {
   gridIdsForMode,
   MAX_PLAYERS,
   ROOM_CODE_LENGTH,
+  STEPS,
   type ErrorCode,
   type Grid,
   type Mode,
@@ -129,7 +130,7 @@ export class RoomManager {
 
     const room: LiveRoom = {
       ...doc,
-      grids: withKeysTracks(doc.grids),
+      grids: withStepCount(withKeysTracks(doc.grids)),
       users: new Map(),
       transport: { playing: false, startAt: null },
       dirty: false,
@@ -284,6 +285,30 @@ export function withKeysTracks(grids: LiveRoom["grids"]): LiveRoom["grids"] {
   const out: LiveRoom["grids"] = {};
   for (const [id, grid] of Object.entries(grids) as [keyof LiveRoom["grids"], Grid | undefined][]) {
     if (grid) out[id] = grid.keys ? grid : { ...grid, keys: createEmptyKeysTrack() };
+  }
+  return out;
+}
+
+/**
+ * Fits every grid to STEPS: rooms saved with 16-step patterns get empty steps added at the
+ * end, longer patterns are cut, and keys notes past the last step are dropped (plan §9.1).
+ */
+export function withStepCount(grids: LiveRoom["grids"]): LiveRoom["grids"] {
+  const out: LiveRoom["grids"] = {};
+  for (const [id, grid] of Object.entries(grids) as [keyof LiveRoom["grids"], Grid | undefined][]) {
+    if (!grid) continue;
+    out[id] = {
+      ...grid,
+      tracks: grid.tracks.map((track) =>
+        track.pattern.length === STEPS
+          ? track
+          : {
+              ...track,
+              pattern: Array.from({ length: STEPS }, (_, step) => track.pattern[step] ?? null),
+            },
+      ),
+      keys: { ...grid.keys, notes: grid.keys.notes.filter((note) => note.step < STEPS) },
+    };
   }
   return out;
 }

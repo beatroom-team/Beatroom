@@ -55,13 +55,13 @@ export function setNote(notes: readonly Note[], { step, pitch, on, by }: NoteEdi
   return { kind: "changed", notes: [...notes, { step, pitch, by }] };
 }
 
-/** The melody played backwards: a note on step s moves to 15 - s (Chaos Mirror, plan §2.4). */
+/** The melody played backwards: a note on step s moves to STEPS - 1 - s (Chaos Mirror, plan §2.4). */
 export function mirrorNotes(notes: readonly Note[]): Note[] {
   return notes.map((n) => ({ ...n, step: STEPS - 1 - n.step }));
 }
 
 /**
- * Step occupancy like a drum pattern: for each of the 16 steps, the author of its lowest
+ * Step occupancy like a drum pattern: for each step, the author of its lowest
  * note or null. Used to score keys like any other track (plan §7).
  */
 export function keysPattern(notes: readonly Note[]): (string | null)[] {

@@ -21,7 +21,7 @@ describe("piano roll helpers", () => {
       ],
       60,
     );
-    expect(authors).toHaveLength(16);
+    expect(authors).toHaveLength(32);
     expect(authors[0]).toBe("a");
     expect(authors[5]).toBe("b");
     expect(authors.filter(Boolean)).toHaveLength(2);

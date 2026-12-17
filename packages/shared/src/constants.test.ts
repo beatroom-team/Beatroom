@@ -13,6 +13,7 @@ import {
   MIX_TRACK_IDS,
   PHASE_DURATIONS_MS,
   STEPS,
+  STEPS_PER_BAR,
   TRACK_IDS,
   VOLUME_MAX,
   VOLUME_MIN,
@@ -21,8 +22,9 @@ import {
 } from "./constants.js";
 
 describe("constants", () => {
-  it("uses a 16-step grid and valid BPM bounds", () => {
-    expect(STEPS).toBe(16);
+  it("uses a 32-step (two-bar) grid and valid BPM bounds", () => {
+    expect(STEPS).toBe(32);
+    expect(STEPS_PER_BAR).toBe(16);
     expect(BPM_MIN).toBe(60);
     expect(BPM_MAX).toBe(180);
     expect(DEFAULT_BPM).toBeGreaterThanOrEqual(BPM_MIN);

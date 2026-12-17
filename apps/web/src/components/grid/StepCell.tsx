@@ -2,7 +2,7 @@ import { motion } from "framer-motion";
 import { memo } from "react";
 import { cx } from "../ui/cx";
 import { MOTION_MAX_S } from "../ui/tokens";
-import { isBeatStart, isOddBeat } from "./gridNav";
+import { isBarStart, isBeatStart, isOddBeat } from "./gridNav";
 
 export interface StepCellProps {
   row: number;
@@ -41,7 +41,11 @@ export const StepCell = memo(function StepCell({
   const pad = variant === "pad";
 
   return (
-    <div role="gridcell" className={cx(pad && isBeatStart(step) && step > 0 && "ml-1.5")}>
+    <div
+      role="gridcell"
+      // Beats get a small gap; the second bar a wider one, so the two bars read apart.
+      className={cx(pad && isBeatStart(step) && step > 0 && (isBarStart(step) ? "ml-4" : "ml-1.5"))}
+    >
       <button
         type="button"
         aria-label={label}
@@ -70,6 +74,7 @@ export const StepCell = memo(function StepCell({
                 "h-[calc(var(--spacing-cell)*0.66)] rounded-none border-r border-b border-black/40",
                 odd ? "bg-surface-700" : "bg-surface-600/70",
                 isBeatStart(step) && "border-l border-l-black/70",
+                isBarStart(step) && "border-l-4",
                 !readOnly && "hover:bg-surface-600",
               ),
           // A sideways swipe paints (usePaintStroke); an up/down swipe still scrolls the page.

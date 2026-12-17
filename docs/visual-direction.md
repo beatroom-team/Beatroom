@@ -90,7 +90,7 @@ Section labels inside panels are small and quiet (`text-sm font-semibold text-in
 ## 4. Space, shape, depth
 
 - Spacing follows Tailwind's 4 px scale. Panels use `p-4`, gaps `gap-3`/`gap-4`. Steps are `size-cell` tall (44 px, a comfortable touch target).
-- **The studio is laid out like a DAW's channel rack and piano roll.** Each drum track is a strip: a status LED (sage while it plays, dark when muted), a raised name plate, then 16 raised pads. Beats alternate between a warm grey (`#3b3733`) and a terracotta-tinted grey (`#4a302a`); the playhead is a brass bar under the current step. The piano roll has a shaded 3D keyboard down its left edge, with black keys drawn between the white rows (the roll is C major, so they have no rows), and notes as short bars on a continuous grid that is two-thirds of a cell tall.
+- **The studio is laid out like a DAW's channel rack and piano roll.** Each drum track is a strip: a status LED (sage while it plays, dark when muted), a raised name plate, then 32 raised pads in two bars: a small gap between beats and a wider one before bar 2. Beats alternate between a warm grey (`#3b3733`) and a terracotta-tinted grey (`#4a302a`); the playhead is a brass bar under the current step. The piano roll has a shaded 3D keyboard down its left edge, with black keys drawn between the white rows (the roll is C major, so they have no rows), and notes as short bars on a continuous grid that is two-thirds of a cell tall.
 - Radius: pads 3 px, steps 4 px (`rounded-cell`), controls 6 px (`rounded-control`), panels 10 px (`rounded-panel`). Avatars and status dots are the only circles.
 - Depth: no drop shadows. `shadow-panel` is a 1 px hairline ring. `shadow-glow` is for lit things only.
 

@@ -241,7 +241,8 @@ describe("SetNoteSchema", () => {
   });
 
   it("rejects steps out of range and missing fields", () => {
-    expect(SetNoteSchema.safeParse({ ...valid, step: 16 }).success).toBe(false);
+    expect(SetNoteSchema.safeParse({ ...valid, step: 32 }).success).toBe(false);
+    expect(SetNoteSchema.safeParse({ ...valid, step: 31 }).success).toBe(true);
     expect(SetNoteSchema.safeParse({ ...valid, step: -1 }).success).toBe(false);
     expect(SetNoteSchema.safeParse({ gridId: "main", step: 1, pitch: 60 }).success).toBe(false);
   });

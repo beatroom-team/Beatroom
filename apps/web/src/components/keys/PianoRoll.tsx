@@ -47,7 +47,7 @@ interface RollRowProps {
   onToggle: (row: number, step: number) => void;
 }
 
-/** One pitch: a 3D white piano key as the header, then 16 cells of the note grid. */
+/** One pitch: a 3D white piano key as the header, then one cell per step of the note grid. */
 const RollRow = memo(function RollRow({
   row,
   pitch,
@@ -110,7 +110,7 @@ const RollRow = memo(function RollRow({
 });
 
 /**
- * The keys piano roll (plan §2.4): C major from B4 at the top to C3 at the bottom, 16 steps,
+ * The keys piano roll (plan §2.4): C major from B4 at the top to C3 at the bottom, 32 steps,
  * styled like the drum grid. Presentational: the room store feeds `notes`, toggles go out
  * through `onToggle`. Keyboard: arrows move, Home/End jump within a row, Space/Enter toggles.
  * Pointer: press and drag paints notes in one stroke, along a pitch or across pitches.

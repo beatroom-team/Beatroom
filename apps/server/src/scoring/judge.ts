@@ -1,5 +1,12 @@
 import Anthropic from "@anthropic-ai/sdk";
-import type { Grid, Score, Side, Theme, TrackId } from "@beatroom/shared";
+import {
+  STEPS,
+  type Grid,
+  type Score,
+  type Side,
+  type Theme,
+  type TrackId,
+} from "@beatroom/shared";
 import type { ServerConfig } from "../config.js";
 import type { Logger } from "../logger.js";
 import { SCORING_CONFIG } from "./config.js";
@@ -20,7 +27,7 @@ export const JUDGE_MAX_CHARS = 280;
 
 /** Anonymous summary of one side's beat: no user ids, names or room code (plan §7). */
 export type PatternSummary = {
-  /** Drum tracks with at least one hit, in track order. Steps are 1-based (1–16). */
+  /** Drum tracks with at least one hit, in track order. Steps are 1-based (1–32). */
   drums: { track: TrackId; hits: number; steps: number[]; muted: boolean }[];
   keys: { notes: number; distinctPitches: number; muted: boolean };
 };
@@ -172,7 +179,7 @@ export function buildJudgePrompt(input: JudgeCommentInput): { system: string; us
 
   const user = [
     `Theme: ${input.theme.title}`,
-    `Tempo: ${input.bpm} BPM (16 steps per bar)`,
+    `Tempo: ${input.bpm} BPM (a ${STEPS}-step loop, two bars of sixteenth notes)`,
     `Winner: Side ${input.winner}`,
     `Side A score: ${describeScore(input.scores.A)}`,
     `Side B score: ${describeScore(input.scores.B)}`,

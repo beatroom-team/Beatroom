@@ -1,4 +1,4 @@
-import type { Note } from "@beatroom/shared";
+import { STEPS, type Note } from "@beatroom/shared";
 import { motion } from "framer-motion";
 import { useEffect, useMemo, useState } from "react";
 import { Grid, type GridTrack } from "../../components/grid";
@@ -76,8 +76,8 @@ export function Reveal({
   const playedSides = new Set<Side>(
     done ? SIDES : playing ? SIDES.slice(0, SIDES.indexOf(playing.side) + 1) : [],
   );
-  const totalSteps = loops * 16;
-  const stepsIn = playing ? (playing.loop - 1) * 16 + playing.step + 1 : 0;
+  const totalSteps = loops * STEPS;
+  const stepsIn = playing ? (playing.loop - 1) * STEPS + playing.step + 1 : 0;
 
   return (
     <div className="flex flex-col gap-4">
@@ -118,7 +118,7 @@ export function Reveal({
         {SIDES.map((side) => {
           const active = playing?.side === side;
           const shown = playedSides.has(side);
-          const beat = active ? Math.floor(((playing.loop - 1) * 16 + playing.step) / 4) : -1;
+          const beat = active ? Math.floor(((playing.loop - 1) * STEPS + playing.step) / 4) : -1;
           return (
             <section
               key={side}

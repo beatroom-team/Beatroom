@@ -34,9 +34,9 @@ describe("expectedStepServerMs", () => {
   });
 
   it("finds the grid line of a late join's step in the right loop", () => {
-    // Joined 3.1 s in: the first step played is step 9 of the second loop.
-    expect(expectedStepServerMs(50_000, 120, 9, 53_126)).toBe(53_125);
-    expect(expectedStepServerMs(50_000, 90, 4, 50_000 + 2_667 + 666)).toBeCloseTo(53_333.33);
+    // Joined 5.1 s in: the first step played is step 9 of the second 4 s loop.
+    expect(expectedStepServerMs(50_000, 120, 9, 55_126)).toBe(55_125);
+    expect(expectedStepServerMs(50_000, 90, 4, 50_000 + 5_333 + 666)).toBeCloseTo(56_000);
   });
 });
 
@@ -48,7 +48,7 @@ describe("measureStep", () => {
       expectedServerMs: 50_000,
       errorMs: 7.5,
     });
-    expect(measureStep(START, 9, 53_122)?.errorMs).toBeCloseTo(-3);
+    expect(measureStep(START, 9, 55_122)?.errorMs).toBeCloseTo(-3);
   });
 
   it("is null when the times are not finite", () => {

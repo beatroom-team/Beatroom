@@ -2,7 +2,7 @@
 
 Real-time collaborative and competitive beat-making in the browser.
 
-Join a room from any device, build a beat together on a 16-step sequencer, and hear every edit instantly with playback in sync across devices. Or go head to head in timed challenges, scored by an algorithm and by spectator votes.
+Join a room from any device, build a beat together on a 32-step (two-bar) sequencer, and hear every edit instantly with playback in sync across devices. Or go head to head in timed challenges, scored by an algorithm and by spectator votes.
 
 > **Status:** planning. The design is complete; the application code starts with the Week 1 scaffold. See the [implementation plan](docs/implementation-plan.md#12-implementation-phases) for the schedule.
 

@@ -600,7 +600,7 @@ describe("in sync across devices (#30)", () => {
   it("joins late exactly on a loop boundary at position 0", async () => {
     const offset = { value: 250 };
     const { engine } = await syncedLoaded(offset);
-    // Server time at the late start is exactly two 2 s bars after startAt.
+    // Server time at the late start is exactly one 4 s (32-step) loop after startAt.
     const serverThen = NOW_MS + offset.value + LATE_JOIN_LEAD_SEC * 1_000;
     engine.startAt(serverThen - 4_000);
     expect(started()).toEqual([10 + LATE_JOIN_LEAD_SEC, 0]);
@@ -609,7 +609,7 @@ describe("in sync across devices (#30)", () => {
   it("joins a room that is already playing at the right position when load() finishes", async () => {
     const offset = { value: -1_000 };
     const { store, engine } = syncedSetup(offset);
-    const startAt = NOW_MS + offset.value - 3_000; // 3 s ago in server time
+    const startAt = NOW_MS + offset.value - 5_000; // 5 s ago: past one 4 s loop
     store.getState().receiveTransportStarted({ startAt, bpm: 120 });
     expect(tone.transport.start).not.toHaveBeenCalled();
 
@@ -721,14 +721,14 @@ describe("sync diagnostics (#31)", () => {
 
   it("records a late join with its loop position", async () => {
     const { engine } = await diagLoaded(-1_000);
-    const startAt = NOW_MS - 1_000 - 3_000; // 3 s ago in server time
+    const startAt = NOW_MS - 1_000 - 5_000; // 5 s ago: past one 4 s loop
     engine.startAt(startAt);
     const { start } = engine.getSyncStats();
     expect(start?.lateJoin).toBe(true);
     expect(start?.positionSec).toBeCloseTo(1.1);
     expect(start?.positionSec).toBe(tone.transport.start.mock.lastCall?.[1]);
     expect(start?.plannedToneSec).toBeCloseTo(10 + LATE_JOIN_LEAD_SEC);
-    expect(start?.plannedServerMs).toBeCloseTo(startAt + 3_100);
+    expect(start?.plannedServerMs).toBeCloseTo(startAt + 5_100);
   });
 
   it("measures only the first step after a start, against the shared grid", async () => {
@@ -750,10 +750,10 @@ describe("sync diagnostics (#31)", () => {
 
   it("compares a late join's first step with its grid line", async () => {
     const { engine, sequence } = await diagLoaded(0);
-    engine.startAt(NOW_MS - 3_000); // position 1.1 s: next step is 9 at 1.125 s
+    engine.startAt(NOW_MS - 5_000); // position 1.1 s: next step is 9 at 1.125 s
     sequence.callback(10 + LATE_JOIN_LEAD_SEC + 0.025, 9);
     const first = engine.getSyncStats().firstStep;
-    expect(first?.expectedServerMs).toBe(NOW_MS - 3_000 + 2_000 + 9 * 125);
+    expect(first?.expectedServerMs).toBe(NOW_MS - 5_000 + 4_000 + 9 * 125);
     expect(first?.errorMs).toBeCloseTo(0);
   });
 
@@ -1250,7 +1250,7 @@ describe("the keys track (#121, plan §2.4)", () => {
 });
 
 describe("playReveal (#40, plan §6.5, §6.6)", () => {
-  /** 120 BPM: a 2 s loop, 0.125 s steps. Tone's clock starts at 10 s (the fake's). */
+  /** 120 BPM: a 4 s (32-step) loop, 0.125 s steps. Tone's clock starts at 10 s (the fake's). */
   const STEP_SEC = 0.125;
 
   /** A revealed grid: the given drum steps, optional muted tracks and keys notes. */
@@ -1345,7 +1345,7 @@ describe("playReveal (#40, plan §6.5, §6.6)", () => {
     expect(tone.transport.start).not.toHaveBeenCalled();
   });
 
-  it.each([1, 2])("sounds on exactly loops × 16 steps (loops = %i)", async (loops) => {
+  it.each([1, 2])("sounds on exactly loops × STEPS steps (loops = %i)", async (loops) => {
     const { engine, player, drive } = await revealSetup();
     engine.playReveal(reveal({ loops }));
     // Four steps before the window (as if the Transport ran early), the window, and after.
@@ -1359,27 +1359,27 @@ describe("playReveal (#40, plan §6.5, §6.6)", () => {
 
   it("joins late in loop 2 and plays only the remaining steps", async () => {
     const { engine, player, drive } = await revealSetup();
-    engine.playReveal(reveal({ startAt: NOW_MS - 2_500 })); // 2.6 s in when it starts
+    engine.playReveal(reveal({ startAt: NOW_MS - 4_500 })); // 4.6 s in when it starts
     expect(tone.transport.start.mock.lastCall?.[0]).toBeCloseTo(10 + LATE_JOIN_LEAD_SEC);
-    expect(tone.transport.start.mock.lastCall?.[1]).toBeCloseTo(2.5 + LATE_JOIN_LEAD_SEC);
+    expect(tone.transport.start.mock.lastCall?.[1]).toBeCloseTo(4.5 + LATE_JOIN_LEAD_SEC);
 
-    // The reveal's step 0 sits at 10.1 - 2.6 = 7.5 s; the next step after 2.6 s is #21.
-    drive(7.5 + 21 * STEP_SEC, 20, { firstStep: 21 % STEPS, draw: true });
-    expect(player("kick").starts).toHaveLength(2 * STEPS - 21);
-    expect(player("kick").starts[0]).toBeCloseTo(7.5 + 21 * STEP_SEC);
+    // The reveal's step 0 sits at 10.1 - 4.6 = 5.5 s; the next step after 4.6 s is #37.
+    drive(5.5 + 37 * STEP_SEC, 30, { firstStep: 37 % STEPS, draw: true });
+    expect(player("kick").starts).toHaveLength(2 * STEPS - 37);
+    expect(player("kick").starts[0]).toBeCloseTo(5.5 + 37 * STEP_SEC);
   });
 
   it("shows loop 2 at the right step after a late join", async () => {
     const { engine, drive } = await revealSetup();
-    engine.playReveal(reveal({ startAt: NOW_MS - 2_500 }));
-    drive(7.5 + 21 * STEP_SEC, 1, { firstStep: 5, draw: true });
+    engine.playReveal(reveal({ startAt: NOW_MS - 4_500 }));
+    drive(5.5 + 37 * STEP_SEC, 1, { firstStep: 5, draw: true });
     expect(engine.getReveal()).toEqual({ side: "A", loop: 2, loops: 2, step: 5 });
     expect(engine.getStep()).toBe(5);
   });
 
   it("plays nothing for a reveal that is already over", async () => {
     const { engine, player, drive } = await revealSetup();
-    engine.playReveal(reveal({ startAt: NOW_MS - 4_000 }));
+    engine.playReveal(reveal({ startAt: NOW_MS - 8_000 }));
     expect(tone.transport.start).not.toHaveBeenCalled();
     expect(tone.transport.stop).not.toHaveBeenCalled();
     drive(10, 4);
@@ -1390,7 +1390,7 @@ describe("playReveal (#40, plan §6.5, §6.6)", () => {
   async function backToBack(loops = 2) {
     const ctx = await revealSetup();
     const a = reveal({ loops });
-    const loopMs = 2_000 * loops;
+    const loopMs = 4_000 * loops;
     const b = reveal({
       side: "B",
       grid: revealGrid({ snare: [...Array(STEPS).keys()] }),
@@ -1410,7 +1410,7 @@ describe("playReveal (#40, plan §6.5, §6.6)", () => {
 
   it("plays side B straight after side A without restarting the Transport", async () => {
     const ctx = await backToBack();
-    // A's first 3.7 s of steps are scheduled before B arrives.
+    // A's steps up to 300 ms before its end are scheduled before B arrives.
     const beforeB = Math.round((ctx.endA - 0.3 - 10.3) / STEP_SEC);
     ctx.drive(10.3, beforeB);
     ctx.sendB();

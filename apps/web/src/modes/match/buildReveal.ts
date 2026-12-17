@@ -42,7 +42,7 @@ export function constraintChecklist(
   }));
 }
 
-/** One loop of the 16-step grid (one bar of sixteenths) in ms. */
+/** One loop of the 32-step grid (two bars of sixteenths) in ms. */
 export function loopMs(bpm: number, steps = STEPS): number {
   return (steps * 60_000) / bpm / 4;
 }

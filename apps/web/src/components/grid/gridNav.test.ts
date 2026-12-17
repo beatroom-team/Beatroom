@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isBeatStart, isOddBeat, nextCell } from "./gridNav";
+import { isBarStart, isBeatStart, isOddBeat, nextCell } from "./gridNav";
 
 const ROWS = 6;
 const COLS = 16;
@@ -50,5 +50,17 @@ describe("isOddBeat", () => {
     expect(odd.slice(4, 8)).toEqual([true, true, true, true]);
     expect(odd[8]).toBe(false);
     expect(odd[15]).toBe(true);
+  });
+});
+
+describe("isBarStart", () => {
+  it("marks the first step of the second bar only", () => {
+    const starts = Array.from({ length: 32 }, (_, i) => i).filter((i) => isBarStart(i));
+    expect(starts).toEqual([16]);
+  });
+
+  it("follows a custom bar length", () => {
+    expect(isBarStart(8, 8)).toBe(true);
+    expect(isBarStart(0, 8)).toBe(false);
   });
 });
