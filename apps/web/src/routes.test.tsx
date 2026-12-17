@@ -39,7 +39,11 @@ describe("routes", () => {
 
   it("lazy-loads the component gallery at /dev/components", async () => {
     renderAt("/dev/components");
-    expect(await screen.findByRole("heading", { name: "Components" })).toBeInTheDocument();
+    // The gallery is a big lazy chunk (32-step grids and piano rolls): on a busy CI runner
+    // its import and first render can take longer than findBy's default 1 s.
+    expect(
+      await screen.findByRole("heading", { name: "Components" }, { timeout: 5_000 }),
+    ).toBeInTheDocument();
   });
 
   it("renders Not found for unknown paths", () => {
