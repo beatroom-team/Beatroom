@@ -1,8 +1,17 @@
 import type { Note } from "@beatroom/shared";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { LiveCursors, type CursorChannel } from "../../components/cursors";
+import {
+  BUILD_DOCK_TOOLS,
+  DOCK_POSITION_CLASS,
+  ShortcutsPanel,
+  StudioDock,
+  StudioToolPanel,
+  toggleTool,
+  type DockToolId,
+} from "../../components/dock";
 import { Grid, type GridTrack } from "../../components/grid";
-import { KeysSection } from "../../components/keys";
+import { PianoRoll, pitchUnder } from "../../components/keys";
 import { Button } from "../../components/ui/Button";
 import { Countdown } from "../../components/ui/Countdown";
 import { cx } from "../../components/ui/cx";
@@ -53,9 +62,44 @@ export interface BuildPhaseProps {
   transport?: { playing: boolean; step: number | null; onPlay: () => void; onStop: () => void };
 }
 
+/** The theme's constraints: a live checklist against your grid, or plain text for spectators. */
+function ConstraintList({ theme, tracks }: { theme: Theme; tracks?: readonly GridTrack[] }) {
+  const checklist = tracks ? constraintChecklist(theme, tracks) : null;
+  if (theme.constraints.length === 0) {
+    return <p className="text-sm text-ink-subtle">None this round.</p>;
+  }
+  return (
+    <ul className="flex flex-col gap-2">
+      {checklist
+        ? checklist.map((item) => (
+            <li key={item.label} className="flex items-center gap-2 text-sm">
+              <span
+                aria-hidden="true"
+                className={cx(
+                  "grid size-5 place-items-center rounded-full text-xs",
+                  item.met ? "bg-success/20 text-success" : "bg-surface-700 text-ink-subtle",
+                )}
+              >
+                {item.met ? "✓" : "•"}
+              </span>
+              <span className={item.met ? "text-ink" : "text-ink-muted"}>{item.label}</span>
+              <span className="sr-only">{item.met ? "(met)" : "(not met yet)"}</span>
+            </li>
+          ))
+        : theme.constraints.map((c, i) => (
+            <li key={i} className="text-sm text-ink-muted">
+              {describeConstraint(c)}
+            </li>
+          ))}
+    </ul>
+  );
+}
+
 /**
- * Build phase (#43, plan §2.2 phase 3): your side's private grid, the theme's
- * constraints as a live checklist, and the countdown. Locks at time up.
+ * Build phase (#43, plan §2.2 phase 3): the theme and countdown, then your side's private
+ * grid full width with a dock of tools (Constraints, Keys, Shortcuts) under it, like the
+ * Jam studio. Spectators see no grid and get the constraints next to a waiting card.
+ * Locks at time up.
  */
 export function BuildPhase({
   theme,
@@ -77,140 +121,149 @@ export function BuildPhase({
 }: BuildPhaseProps) {
   const locked = useTimeUp(endsAt, now);
   const playheadStep = transport?.playing ? transport.step : null;
-  const checklist = tracks ? constraintChecklist(theme, tracks) : null;
+  const [tool, setTool] = useState<DockToolId | null>("constraints");
+  const toolPanelId = useId();
+  const builder =
+    side && tracks && colorFor && onToggle ? { side, tracks, colorFor, onToggle } : null;
+  const hasKeys = !!(notes && onToggleNote);
+  const tools = hasKeys ? BUILD_DOCK_TOOLS : BUILD_DOCK_TOOLS.filter((t) => t.id !== "keys");
 
-  return (
-    <div className="flex flex-col gap-4">
-      <section
-        aria-label="Theme"
-        className="flex flex-wrap items-center justify-between gap-4 rounded-panel bg-surface-900 p-4 shadow-panel"
-      >
-        <div>
-          <p className="text-xs font-medium tracking-widest text-ink-subtle uppercase">Theme</p>
-          <h2 className="font-display text-2xl font-bold text-accent-strong">{theme.title}</h2>
-          <p className="font-mono text-sm text-ink-muted">{theme.bpm} BPM</p>
-        </div>
-        <Countdown endsAt={endsAt} now={now} label="Build" urgentBelowMs={30_000} />
-      </section>
+  const theTheme = (
+    <section
+      aria-label="Theme"
+      className="flex flex-wrap items-center justify-between gap-4 rounded-panel bg-surface-900 p-4 shadow-panel"
+    >
+      <div>
+        <p className="text-xs font-medium tracking-widest text-ink-subtle uppercase">Theme</p>
+        <h2 className="font-display text-2xl font-bold text-accent-strong">{theme.title}</h2>
+        <p className="font-mono text-sm text-ink-muted">{theme.bpm} BPM</p>
+      </div>
+      <Countdown endsAt={endsAt} now={now} label="Build" urgentBelowMs={30_000} />
+    </section>
+  );
 
-      {locked && (
-        <p
-          role="status"
-          className="rounded-panel bg-warning/15 px-4 py-3 text-center font-medium text-warning"
-        >
-          Time’s up. Grids are locked; the reveal is next.
-        </p>
-      )}
+  const timeUp = locked && (
+    <p
+      role="status"
+      className="rounded-panel bg-warning/15 px-4 py-3 text-center font-medium text-warning"
+    >
+      Time’s up. Grids are locked; the reveal is next.
+    </p>
+  );
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_16rem]">
-        {side && tracks && colorFor && onToggle ? (
-          <div className="flex min-w-0 flex-col gap-4">
-            <section
-              aria-labelledby="build-grid-title"
-              className="flex min-w-0 flex-col gap-3 overflow-x-auto rounded-panel bg-surface-900 p-4 shadow-panel"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 id="build-grid-title" className="text-sm font-semibold text-ink-muted">
-                  <SideTag mode={mode} side={side} /> · only your{" "}
-                  {mode === "team" ? "team" : "side"} can see and hear this
-                </h2>
-                {transport && (
-                  <Button
-                    size="sm"
-                    variant={transport.playing ? "secondary" : "primary"}
-                    aria-pressed={transport.playing}
-                    onClick={transport.playing ? transport.onStop : transport.onPlay}
-                  >
-                    {transport.playing ? "Stop" : "Play my beat"}
-                  </Button>
-                )}
-              </div>
-              {teammates.length > 0 && (
-                <p className="text-sm text-ink-muted">
-                  Sharing this grid with {teammates.join(" & ")}
-                </p>
-              )}
-              {me ? (
-                <LiveCursors channel={cursorChannel} me={me} readOnly={locked}>
-                  <Grid
-                    label={`${sideName(mode, side)} grid`}
-                    tracks={tracks}
-                    colorFor={colorFor}
-                    playheadStep={playheadStep}
-                    onToggle={onToggle}
-                    readOnly={locked}
-                  />
-                </LiveCursors>
-              ) : (
-                <Grid
-                  label={`${sideName(mode, side)} grid`}
-                  tracks={tracks}
-                  colorFor={colorFor}
-                  playheadStep={playheadStep}
-                  onToggle={onToggle}
-                  readOnly={locked}
-                />
-              )}
-            </section>
-            {notes && onToggleNote && (
-              <KeysSection
-                label={`${sideName(mode, side)} keys`}
-                notes={notes}
-                colorFor={colorFor}
-                playheadStep={playheadStep}
-                onToggle={onToggleNote}
-                onPreview={onPreviewNote}
-                readOnly={locked}
-                muted={keysMuted}
-                {...(me ? { cursors: { channel: cursorChannel, me, readOnly: locked } } : {})}
-              />
-            )}
-          </div>
-        ) : (
+  if (!builder) {
+    return (
+      <div className="flex flex-col gap-4">
+        {theTheme}
+        {timeUp}
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_16rem]">
           <section className="flex flex-col items-center justify-center gap-2 rounded-panel bg-surface-900 p-8 text-center shadow-panel">
             <h2 className="font-display text-xl font-semibold">Both sides are building</h2>
             <p className="text-ink-muted">The grids stay secret until the reveal.</p>
           </section>
-        )}
-
-        <section
-          aria-labelledby="constraints-title"
-          className="order-first flex flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel xl:order-none"
-        >
-          <h2 id="constraints-title" className="text-sm font-semibold text-ink-muted">
-            Constraints
-          </h2>
-          {theme.constraints.length === 0 ? (
-            <p className="text-sm text-ink-subtle">None this round.</p>
-          ) : (
-            <ul className="flex flex-col gap-2">
-              {checklist
-                ? checklist.map((item) => (
-                    <li key={item.label} className="flex items-center gap-2 text-sm">
-                      <span
-                        aria-hidden="true"
-                        className={cx(
-                          "grid size-5 place-items-center rounded-full text-xs",
-                          item.met
-                            ? "bg-success/20 text-success"
-                            : "bg-surface-700 text-ink-subtle",
-                        )}
-                      >
-                        {item.met ? "✓" : "•"}
-                      </span>
-                      <span className={item.met ? "text-ink" : "text-ink-muted"}>{item.label}</span>
-                      <span className="sr-only">{item.met ? "(met)" : "(not met yet)"}</span>
-                    </li>
-                  ))
-                : theme.constraints.map((c, i) => (
-                    <li key={i} className="text-sm text-ink-muted">
-                      {describeConstraint(c)}
-                    </li>
-                  ))}
-            </ul>
-          )}
-        </section>
+          <section
+            aria-labelledby="constraints-title"
+            className="order-first flex flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel xl:order-none"
+          >
+            <h2 id="constraints-title" className="text-sm font-semibold text-ink-muted">
+              Constraints
+            </h2>
+            <ConstraintList theme={theme} />
+          </section>
+        </div>
       </div>
+    );
+  }
+
+  const label = sideName(mode, builder.side);
+  const grid = (
+    <Grid
+      label={`${label} grid`}
+      tracks={builder.tracks}
+      colorFor={builder.colorFor}
+      playheadStep={playheadStep}
+      onToggle={builder.onToggle}
+      readOnly={locked}
+    />
+  );
+  const roll = notes && onToggleNote && (
+    <PianoRoll
+      label={`${label} keys`}
+      notes={notes}
+      colorFor={builder.colorFor}
+      playheadStep={playheadStep}
+      onToggle={onToggleNote}
+      onPreview={onPreviewNote}
+      readOnly={locked}
+      muted={keysMuted}
+    />
+  );
+
+  return (
+    <div className="flex flex-col gap-4">
+      {theTheme}
+      {timeUp}
+      <section
+        aria-labelledby="build-grid-title"
+        className="flex min-w-0 flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="build-grid-title" className="text-sm font-semibold text-ink-muted">
+            <SideTag mode={mode} side={builder.side} /> · only your{" "}
+            {mode === "team" ? "team" : "side"} can see and hear this
+          </h2>
+          {transport && (
+            <Button
+              size="sm"
+              variant={transport.playing ? "secondary" : "primary"}
+              aria-pressed={transport.playing}
+              onClick={transport.playing ? transport.onStop : transport.onPlay}
+            >
+              {transport.playing ? "Stop" : "Play my beat"}
+            </Button>
+          )}
+        </div>
+        {teammates.length > 0 && (
+          <p className="text-sm text-ink-muted">Sharing this grid with {teammates.join(" & ")}</p>
+        )}
+        {me ? (
+          <LiveCursors channel={cursorChannel} me={me} readOnly={locked}>
+            {grid}
+          </LiveCursors>
+        ) : (
+          grid
+        )}
+      </section>
+
+      {tool && (
+        <StudioToolPanel id={toolPanelId} tool={tool}>
+          {tool === "constraints" && <ConstraintList theme={theme} tracks={builder.tracks} />}
+          {tool === "keys" &&
+            roll &&
+            (me ? (
+              <LiveCursors
+                channel={cursorChannel}
+                me={me}
+                readOnly={locked}
+                area="keys"
+                pitchAt={pitchUnder}
+              >
+                {roll}
+              </LiveCursors>
+            ) : (
+              roll
+            ))}
+          {tool === "shortcuts" && <ShortcutsPanel />}
+        </StudioToolPanel>
+      )}
+
+      <StudioDock
+        tools={tools}
+        active={tool}
+        onSelect={(clicked) => setTool((open) => toggleTool(open, clicked))}
+        panelId={toolPanelId}
+        className={DOCK_POSITION_CLASS}
+      />
     </div>
   );
 }

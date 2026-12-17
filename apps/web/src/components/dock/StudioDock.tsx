@@ -1,6 +1,6 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { cx } from "../ui/cx";
-import { DOCK_TOOLS, dockScale, nextDockIndex, type DockToolId } from "./dockTools";
+import { dockScale, nextDockIndex, type DockTool, type DockToolId } from "./dockTools";
 
 /** Monochrome line icons, drawn on a 24 px grid in the text color. */
 const ICONS: Record<DockToolId, ReactNode> = {
@@ -20,6 +20,20 @@ const ICONS: Record<DockToolId, ReactNode> = {
     </>
   ),
   visualizer: <path d="M4 20v-5M8 20V9M12 20V4M16 20v-8M20 20v-3" />,
+  constraints: (
+    <>
+      <path d="M4 6.5l1.5 1.5L8 5.5M4 12.5l1.5 1.5L8 11.5M4 18.5l1.5 1.5L8 17.5" />
+      <path d="M11 7h9M11 13h9M11 19h9" />
+    </>
+  ),
+  owners: (
+    <>
+      <circle cx="9" cy="8" r="3" />
+      <path d="M3.5 19c.6-3 2.8-5 5.5-5s4.9 2 5.5 5" />
+      <circle cx="17" cy="9" r="2.25" />
+      <path d="M16 14.2c2.4.1 4 1.9 4.5 4.8" />
+    </>
+  ),
   shortcuts: (
     <>
       <rect x="2.5" y="6" width="19" height="12" rx="1.5" />
@@ -29,6 +43,8 @@ const ICONS: Record<DockToolId, ReactNode> = {
 };
 
 export interface StudioDockProps {
+  /** The tools this screen has, in dock order. */
+  tools: readonly DockTool[];
   /** The open tool, or null when every tool is closed and the grid has the room. */
   active: DockToolId | null;
   onSelect: (tool: DockToolId) => void;
@@ -43,18 +59,18 @@ export interface StudioDockProps {
  * the grid; clicking the open one closes it. A WAI-ARIA toolbar: Tab reaches one icon,
  * arrows move along the dock.
  */
-export function StudioDock({ active, onSelect, panelId, className }: StudioDockProps) {
+export function StudioDock({ tools, active, onSelect, panelId, className }: StudioDockProps) {
   const [hovered, setHovered] = useState<number | null>(null);
   const [focusIndex, setFocusIndex] = useState(() =>
     Math.max(
       0,
-      DOCK_TOOLS.findIndex((t) => t.id === active),
+      tools.findIndex((t) => t.id === active),
     ),
   );
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const next = nextDockIndex(focusIndex, event.key, DOCK_TOOLS.length);
+    const next = nextDockIndex(focusIndex, event.key, tools.length);
     if (next === null) return;
     event.preventDefault();
     setFocusIndex(next);
@@ -74,7 +90,7 @@ export function StudioDock({ active, onSelect, panelId, className }: StudioDockP
         className,
       )}
     >
-      {DOCK_TOOLS.map((tool, index) => {
+      {tools.map((tool, index) => {
         const open = tool.id === active;
         return (
           <button
