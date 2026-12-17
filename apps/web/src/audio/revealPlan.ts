@@ -55,7 +55,7 @@ export function planRevealStart({
 export interface RevealStep {
   /** 1-based. */
   loop: number;
-  /** 0..15. */
+  /** 0..STEPS - 1. */
   step: number;
 }
 

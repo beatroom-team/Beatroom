@@ -17,8 +17,8 @@ describe("chaos events on the keys track (plan §2.4)", () => {
     const result = event("mirror").apply(room, pickKeys, 0);
     expect(result.params).toEqual({ trackId: "keys" });
     expect(room.grids.main!.keys.notes).toEqual([
-      { step: 15, pitch: 60, by: "a" },
-      { step: 10, pitch: 67, by: "b" },
+      { step: 31, pitch: 60, by: "a" },
+      { step: 26, pitch: 67, by: "b" },
     ]);
   });
 
@@ -36,6 +36,6 @@ describe("chaos events on the keys track (plan §2.4)", () => {
     room.grids.main!.tracks[0]!.pattern[0] = "a";
     const result = event("mirror").apply(room, () => 0, 0);
     expect(result.params).toEqual({ trackId: "kick" });
-    expect(room.grids.main!.tracks[0]!.pattern[15]).toBe("a");
+    expect(room.grids.main!.tracks[0]!.pattern[31]).toBe("a");
   });
 });

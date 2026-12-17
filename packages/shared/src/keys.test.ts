@@ -99,11 +99,11 @@ describe("setNote", () => {
 });
 
 describe("mirrorNotes", () => {
-  it("moves step s to 15 - s and keeps pitch and author", () => {
-    expect(mirrorNotes([note(0, 60, "a"), note(15, 62, "b"), note(4, 64, "c")])).toEqual([
-      note(15, 60, "a"),
+  it("moves step s to 31 - s and keeps pitch and author", () => {
+    expect(mirrorNotes([note(0, 60, "a"), note(31, 62, "b"), note(4, 64, "c")])).toEqual([
+      note(31, 60, "a"),
       note(0, 62, "b"),
-      note(11, 64, "c"),
+      note(27, 64, "c"),
     ]);
   });
 

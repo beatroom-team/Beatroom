@@ -43,13 +43,13 @@ describe("Reveal", () => {
     expect(screen.getByRole("heading", { name: "Side A plays in 1…" })).toBeInTheDocument();
     expect(screen.queryByRole("grid")).not.toBeInTheDocument();
 
-    // 120 BPM: a loop is 2 s, a step 125 ms. 2.5 s after the start: loop 2, step 4.
-    advance(1000 + 2500 + 10);
+    // 120 BPM: a loop is 4 s, a step 125 ms. 4.5 s after the start: loop 2, step 4.
+    advance(1000 + 4500 + 10);
     expect(screen.getByRole("heading", { name: "Side A is playing" })).toBeInTheDocument();
     expect(screen.getByText("Loop 2 of 2")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Side A progress" })).toHaveAttribute(
       "aria-valuenow",
-      "21",
+      "37",
     );
     expect(screen.getByRole("region", { name: "Side A" })).toHaveAttribute("aria-current", "true");
     // Side B stays hidden until its turn.
@@ -59,12 +59,12 @@ describe("Reveal", () => {
 
   it("moves to side B, then finishes once", () => {
     const onDone = renderReveal();
-    advance(1000 + 4000 + 10);
+    advance(1000 + 8000 + 10);
     expect(screen.getByRole("heading", { name: "Side B is playing" })).toBeInTheDocument();
     expect(screen.getByText("Loop 1 of 2")).toBeInTheDocument();
     expect(screen.getAllByRole("grid")).toHaveLength(2);
 
-    advance(4000);
+    advance(8000);
     expect(screen.getByRole("heading", { name: "Both beats played" })).toBeInTheDocument();
     advance(1000);
     expect(onDone).toHaveBeenCalledTimes(1);
@@ -93,7 +93,7 @@ describe("Reveal", () => {
       "true",
     );
     // Side B has no notes: no empty roll.
-    advance(4000);
+    advance(8000);
     expect(screen.queryByRole("grid", { name: "Side B keys" })).not.toBeInTheDocument();
   });
 });

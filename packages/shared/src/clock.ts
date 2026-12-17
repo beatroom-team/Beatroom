@@ -1,8 +1,8 @@
 import { REVEAL_LOOPS, REVEAL_MIN_SIDE_MS, STEPS } from "./constants.js";
 
-/** One 16-step bar in 4/4 time contains 4 quarter-note beats (plan §8, §9.1). */
+/** Sixteenth-note steps, 4 to a quarter-note beat: a 32-step loop is 8 beats (plan §8, §9.1). */
 const STEPS_PER_BEAT = 4;
-const BEATS_PER_BAR = STEPS / STEPS_PER_BEAT;
+const BEATS_PER_LOOP = STEPS / STEPS_PER_BEAT;
 const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
 
@@ -63,11 +63,11 @@ export function pickBestSample(samples: readonly ClockSample[]): ClockSample | n
 }
 
 /**
- * Duration of one 16-step (4-beat) loop in seconds at the given BPM (plan §8).
+ * Duration of one 32-step (two-bar, 8-beat) loop in seconds at the given BPM (plan §8).
  */
 export function loopDurationSec(bpm: number): number {
   assertValidBpm(bpm);
-  return (SECONDS_PER_MINUTE / bpm) * BEATS_PER_BAR;
+  return (SECONDS_PER_MINUTE / bpm) * BEATS_PER_LOOP;
 }
 
 /**

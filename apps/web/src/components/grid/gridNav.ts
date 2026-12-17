@@ -1,3 +1,5 @@
+import { STEPS_PER_BAR } from "@beatroom/shared";
+
 export interface CellPos {
   row: number;
   col: number;
@@ -36,7 +38,7 @@ export function nextCell(
   }
 }
 
-/** True for the first step of each beat (steps 1, 5, 9, 13 in a 16-step bar). */
+/** True for the first step of each beat (steps 1, 5, 9, 13, 17… in the 32-step loop). */
 export function isBeatStart(step: number, stepsPerBeat = 4): boolean {
   return step % stepsPerBeat === 0;
 }
@@ -44,4 +46,9 @@ export function isBeatStart(step: number, stepsPerBeat = 4): boolean {
 /** True for steps in the 2nd and 4th beat, which a channel rack shades differently. */
 export function isOddBeat(step: number, stepsPerBeat = 4): boolean {
   return Math.floor(step / stepsPerBeat) % 2 === 1;
+}
+
+/** True for the first step of each bar after the first (step 17 of the 32-step loop). */
+export function isBarStart(step: number, stepsPerBar = STEPS_PER_BAR): boolean {
+  return step > 0 && step % stepsPerBar === 0;
 }

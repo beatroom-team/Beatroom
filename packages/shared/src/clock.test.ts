@@ -76,11 +76,11 @@ describe("pickBestSample", () => {
 });
 
 describe("loopDurationSec", () => {
-  it("returns 4 beats worth of seconds for a 16-step bar", () => {
-    expect(loopDurationSec(60)).toBe(4);
-    expect(loopDurationSec(120)).toBe(2);
-    expect(loopDurationSec(180)).toBeCloseTo(4 / 3, 10);
-    expect(loopDurationSec(85)).toBeCloseTo(240 / 85, 10);
+  it("returns 8 beats worth of seconds for a 32-step (two-bar) loop", () => {
+    expect(loopDurationSec(60)).toBe(8);
+    expect(loopDurationSec(120)).toBe(4);
+    expect(loopDurationSec(180)).toBeCloseTo(8 / 3, 10);
+    expect(loopDurationSec(85)).toBeCloseTo(480 / 85, 10);
   });
 
   it("rejects non-positive or non-finite BPM", () => {
@@ -93,19 +93,19 @@ describe("loopDurationSec", () => {
 
 describe("loopPosition", () => {
   it("computes the position within the first bar", () => {
-    // 120 BPM => 2 s loop; 500 ms elapsed => 0.5 s.
+    // 120 BPM => 4 s loop; 500 ms elapsed => 0.5 s.
     expect(loopPosition(10_500, 10_000, 120)).toBe(0.5);
   });
 
   it("wraps across multiple completed loops", () => {
-    // 5500 ms elapsed at 120 BPM (2000 ms/bar) => 2 full bars + 1.5 s.
-    expect(loopPosition(15_500, 10_000, 120)).toBe(1.5);
+    // 9500 ms elapsed at 120 BPM (4000 ms/loop) => 2 full loops + 1.5 s.
+    expect(loopPosition(19_500, 10_000, 120)).toBe(1.5);
   });
 
   it("returns 0 on exact loop boundaries", () => {
     expect(loopPosition(10_000, 10_000, 120)).toBe(0);
-    expect(loopPosition(12_000, 10_000, 120)).toBe(0);
-    expect(loopPosition(16_000, 10_000, 120)).toBe(0);
+    expect(loopPosition(14_000, 10_000, 120)).toBe(0);
+    expect(loopPosition(22_000, 10_000, 120)).toBe(0);
   });
 
   it("returns 0 for negative elapsed (transport scheduled in the future)", () => {
@@ -116,16 +116,16 @@ describe("loopPosition", () => {
 
 describe("nextBarBoundary", () => {
   it("returns the end of the current bar when mid-bar", () => {
-    // 120 BPM => 2000 ms/bar, startAt = 10_000.
-    expect(nextBarBoundary(10_000, 120, 10_500)).toBe(12_000);
-    expect(nextBarBoundary(10_000, 120, 11_999)).toBe(12_000);
-    expect(nextBarBoundary(10_000, 120, 15_500)).toBe(16_000);
+    // 120 BPM => 4000 ms per 32-step loop, startAt = 10_000.
+    expect(nextBarBoundary(10_000, 120, 10_500)).toBe(14_000);
+    expect(nextBarBoundary(10_000, 120, 13_999)).toBe(14_000);
+    expect(nextBarBoundary(10_000, 120, 15_500)).toBe(18_000);
   });
 
   it("advances to the following bar when nowServer is on an exact boundary", () => {
-    expect(nextBarBoundary(10_000, 120, 10_000)).toBe(12_000);
-    expect(nextBarBoundary(10_000, 120, 12_000)).toBe(14_000);
-    expect(nextBarBoundary(10_000, 120, 16_000)).toBe(18_000);
+    expect(nextBarBoundary(10_000, 120, 10_000)).toBe(14_000);
+    expect(nextBarBoundary(10_000, 120, 14_000)).toBe(18_000);
+    expect(nextBarBoundary(10_000, 120, 18_000)).toBe(22_000);
   });
 
   it("advances strictly past nowServer on non-integer BPM boundaries", () => {
@@ -147,17 +147,17 @@ describe("nextBarBoundary", () => {
 
 describe("revealLoops", () => {
   it("plays whole loops for at least REVEAL_MIN_SIDE_MS per side", () => {
-    // 120 BPM: 2 s loops, 15 s needs 7.5 → 8 loops (16 s).
-    expect(revealLoops(120)).toBe(8);
-    // 90 BPM: 2.667 s loops → 6 loops (16 s).
-    expect(revealLoops(90)).toBe(6);
-    // 60 BPM: 4 s loops → 4 loops (16 s).
-    expect(revealLoops(60)).toBe(4);
+    // 120 BPM: 4 s loops, 15 s needs 3.75 → 4 loops (16 s).
+    expect(revealLoops(120)).toBe(4);
+    // 90 BPM: 5.333 s loops → 3 loops (16 s).
+    expect(revealLoops(90)).toBe(3);
+    // 60 BPM: 8 s loops → 2 loops (16 s).
+    expect(revealLoops(60)).toBe(2);
   });
 
   it("adds no loop when the minimum is an exact multiple", () => {
-    // 96 BPM: 2.5 s loops, exactly 6 of them make 15 s.
-    expect(revealLoops(96)).toBe(6);
+    // 96 BPM: 5 s loops, exactly 3 of them make 15 s.
+    expect(revealLoops(96)).toBe(3);
   });
 
   it("never plays fewer than REVEAL_LOOPS and always lasts the minimum", () => {

@@ -54,14 +54,14 @@ describe("applyStop", () => {
 describe("applySetBpm", () => {
   it("re-anchors at the next bar boundary of the OLD tempo while playing", () => {
     const room = jamRoom();
-    applyPlay(room, 0); // startAt 300; one bar at 120 BPM is 2 000 ms
+    applyPlay(room, 0); // startAt 300; one 32-step loop at 120 BPM is 4 000 ms
     const now = 5_000;
     const change = applySetBpm(room, 90, now);
-    expect(change).toEqual({ bpm: 90, startAt: 6_300, version: 1 });
+    expect(change).toEqual({ bpm: 90, startAt: 8_300, version: 1 });
     expect(change?.startAt).toBe(nextBarBoundary(300, 120, now));
-    expect(loopDurationSec(120)).toBe(2);
+    expect(loopDurationSec(120)).toBe(4);
     expect(room.bpm).toBe(90);
-    expect(room.transport).toEqual({ playing: true, startAt: 6_300 });
+    expect(room.transport).toEqual({ playing: true, startAt: 8_300 });
   });
 
   it("keeps a start that is still scheduled", () => {

@@ -1,3 +1,4 @@
+import { STEPS } from "@beatroom/shared";
 import { motion, useReducedMotion } from "framer-motion";
 import type { DjLook, SleeveDesign } from "./sleeveDesign";
 
@@ -10,7 +11,7 @@ export interface SleeveProps {
   spinning: boolean;
 }
 
-const COLS = 16;
+const COLS = STEPS;
 const GRID_X = 14;
 const GRID_W = 172;
 const CELL = GRID_W / COLS;

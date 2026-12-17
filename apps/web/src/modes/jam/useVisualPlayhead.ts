@@ -1,3 +1,4 @@
+import { STEPS } from "@beatroom/shared";
 import { useEffect, useState } from "react";
 
 /**
@@ -5,7 +6,7 @@ import { useEffect, useState } from "react";
  * PLACEHOLDER until the AudioEngine (#13) exposes its step signal. It makes no
  * sound and is not musical timing; never schedule audio from it.
  */
-export function useVisualPlayhead(running: boolean, bpm: number, steps = 16): number | null {
+export function useVisualPlayhead(running: boolean, bpm: number, steps = STEPS): number | null {
   const [step, setStep] = useState<number | null>(null);
 
   useEffect(() => {

@@ -36,7 +36,7 @@ function Harness({
 const cell = (name: string) => screen.getByRole("button", { name });
 
 describe("PianoRoll", () => {
-  it("draws 14 pitch rows high to low with 16 steps each", () => {
+  it("draws 14 pitch rows high to low with 32 steps each", () => {
     render(<Harness />);
     const grid = screen.getByRole("grid", { name: "Keys" });
     const headers = within(grid)
@@ -45,7 +45,7 @@ describe("PianoRoll", () => {
     expect(headers[0]).toBe("B4");
     expect(headers.at(-1)).toBe("C3");
     expect(headers).toHaveLength(14);
-    expect(within(grid).getAllByRole("button")).toHaveLength(14 * 16);
+    expect(within(grid).getAllByRole("button")).toHaveLength(14 * 32);
   });
 
   it("shows notes by author and the playhead", () => {
@@ -79,7 +79,7 @@ describe("PianoRoll", () => {
     expect(first).toHaveAttribute("tabindex", "-1");
 
     fireEvent.keyDown(document.activeElement!, { key: "End" });
-    expect(document.activeElement).toBe(cell("A4, step 16"));
+    expect(document.activeElement).toBe(cell("A4, step 32"));
   });
 
   it("is navigable but not editable when read-only", () => {

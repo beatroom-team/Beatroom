@@ -201,7 +201,7 @@ function disposeChain(chain: TrackChain): void {
 
 /**
  * The one audio module (guide §7): owns the Transport, each track's chain (player, filter,
- * channel, sends), the shared reverb and delay, and the 16-step Sequence, and follows the
+ * channel, sends), the shared reverb and delay, and the 32-step Sequence, and follows the
  * room store outside React (guide §6.1). Tone nodes are created in `load()`, after the
  * gesture has unlocked audio; until then the engine only listens and keeps the latest mix.
  * Long-lived service, so a class (guide §3).
@@ -442,7 +442,7 @@ export class AudioEngine {
 
   /**
    * Changes the tempo at `atServerMs`, a bar boundary (plan §8), without stopping: the
-   * Transport keeps the old tempo until then, so the 16-step loop stays on the bar.
+   * Transport keeps the old tempo until then, so the 32-step loop stays on the bar.
    */
   scheduleBpm(bpm: number, atServerMs: number): void {
     const clamped = clampTransportBpm(bpm);

@@ -28,8 +28,9 @@ describe("sampleUrls", () => {
 });
 
 describe("STEP_INDICES", () => {
-  it("walks the 16 steps in order", () => {
-    expect(STEP_INDICES).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+  it("walks the 32 steps in order", () => {
+    expect(STEPS).toBe(32);
+    expect(STEP_INDICES).toEqual(Array.from({ length: 32 }, (_, i) => i));
   });
 });
 

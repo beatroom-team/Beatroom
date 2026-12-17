@@ -29,7 +29,7 @@ Beatroom lets people join the same room from different devices and make beats to
 **Spectators** can join any room read-only (via link or QR code). They do not count toward the player limit, they hear the reveal and they vote in challenge modes. This is what makes the final demo interactive: the jury joins as spectators and votes from their phones.
 
 ### 2.1 Jam (2 players)
-- One shared 16-step grid, shared BPM and effects.
+- One shared 32-step grid (two bars of sixteenth notes, `STEPS = 32`), shared BPM and effects. Every grid in every mode has the same 32 steps.
 - Live cursors and color-coded edits (each step remembers who placed it).
 - Steps toggle with a click, Space or Enter. **Press and drag** paints several in one stroke, on every drum grid and piano roll in every mode: starting on an off step turns on every step passed over, starting on an on step turns them off, and steps a fast swipe jumps over are filled in. On touch, a sideways swipe paints and an up/down swipe still scrolls. Each changed step is an ordinary `toggle-step` (`set-note` in the piano roll, where a stroke can run along one pitch or draw a melody across pitches, and each new note is previewed), so nothing changes on the server.
 - Save and export at any time.
@@ -81,12 +81,12 @@ Every finished session ends on one outcome screen that shows what the room made.
 ### 2.4 Keys section (melody, every mode)
 Every grid also has a **keys** track: a piano roll for melodies, shown as a Keys section under the drum grid in the Jam studio, the Build phase, Chaos and (read-only) the Reveal. It is not a separate page.
 
-- **Notes:** 16 steps like the drums, two octaves locked to C major (C3–B4, 14 rows: MIDI 48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71), so random clicks still sound musical. Up to 3 notes per step (simple chords). Each note remembers who placed it, like a drum step.
+- **Notes:** 32 steps like the drums, two octaves locked to C major (C3–B4, 14 rows: MIDI 48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71), so random clicks still sound musical. Up to 3 notes per step (simple chords). Each note remembers who placed it, like a drum step.
 - **Sound:** a soft synth piano voice (`Tone.PolySynth`), no samples. It goes through the same volume, mute, filter, reverb and delay chain as the drum tracks.
 - **Mix:** `keys` is a track for `set-track` (volume, mute, effects), so it shows up in the track controls.
 - **Cursors:** live cursors also show over the piano roll. A cursor names its `area` (`grid` or `keys`, default `grid`) and, over the roll, the hovered `pitch` (a scale pitch), so others see e.g. “Emir · E4”. Positions are fractions of that area's box.
 - **Duel / Team:** keys notes are part of the side's private grid: hidden from the other side until Reveal, played in the Reveal, scored with the rest of the grid (§7).
-- **Chaos:** `keys` is one of the owned tracks (7 tracks over 4 players, so 1–2 each). Freeze and Mute Roulette can pick it, Track Swap rotates it, and Mirror on keys reverses the melody (a note on step `s` moves to `15 - s`).
+- **Chaos:** `keys` is one of the owned tracks (7 tracks over 4 players, so 1–2 each). Freeze and Mute Roulette can pick it, Track Swap rotates it, and Mirror on keys reverses the melody (a note on step `s` moves to `31 - s`).
 
 ---
 
@@ -535,7 +535,7 @@ The score is computed on the server from each side's final pattern. It is determ
 |---|---|---|
 | Groove | 25 | Kick on step 1 and at least one other strong beat (5, 9, 13); snare or clap on 5 and/or 13 |
 | Density balance | 20 | Share of tracks whose note density is in a healthy range (kick 15–40%, snare 10–25%, hi-hat 25–75%, others 10–50%; keys counts as "others") |
-| Syncopation | 15 | Share of notes on offbeat 16ths (steps 2, 4, 6 ... 16; odd indexes in 0-based code); full points between 20% and 50% |
+| Syncopation | 15 | Share of notes on offbeat 16ths (steps 2, 4, 6 ... 32; odd indexes in 0-based code); full points between 20% and 50% |
 | Variety | 20 | Number of active tracks (up to 4 counts fully) and how many tracks have distinct patterns |
 | Theme compliance | 20 | Fraction of the round's constraints satisfied (BPM, track limit, required placement) |
 | **Total** | **100** | |
@@ -572,7 +572,7 @@ Every finished record gets a review on the outcome screen (§2.5): 2–4 sentenc
 | Melody | Keys only. 1 if there are no keys notes; otherwise 1 plus one point each for: 4–24 notes, at least 3 distinct pitches, a range of at least 4 scale steps, an average jump between consecutive notes of 1–3 scale steps, at least one chord or a rest of 2 or more steps between notes (capped at 5) | No melody / a melody that moves, has a shape and leaves space |
 | Energy | Drum hits per step (all drum tracks, 0–1 after dividing by the track count) and tempo: `1 + round(4 * (0.6 * hitsPerStep + 0.4 * (bpm - 60) / 120))` | Calm and sparse / dense and fast. Energy is a level, not a grade: a 1 is not worse than a 5 |
 
-- **Reasons** are generated from the numbers behind each rating, e.g. "Kick on 1 and 9, snare on 5 and 13", "3 of 7 tracks active", "6 notes over 5 pitches, mostly stepwise", "Hi-hat on 14 of 16 steps at 140 BPM".
+- **Reasons** are generated from the numbers behind each rating, e.g. "Kick on 1 and 9, snare on 5 and 13", "3 of 7 tracks active", "6 notes over 5 pitches, mostly stepwise", "Hi-hat on 28 of 32 steps at 140 BPM".
 - **Text:** one sentence praising the highest rating among Groove, Variety and Melody (ties broken in that order), one tip for the lowest (skipped if it is 4 or higher), and one sentence about Energy. Each sentence is picked with `rng` from a phrase bank in `server/src/scoring/review/phrases.ts` with at least 5 phrases per category and band (1–2, 3, 4–5). The phrases are playful but never insulting, and never mention players by name.
 - **Where it travels:** stored on the room's `finished` record and sent with `work-finished` (Open Floor), with `chaos-ended` (Wild Card) and as `reviews` in `match-results` (Face-Off, Tag Team) (§10). The client only renders it.
 
@@ -597,7 +597,8 @@ offset  = ts + rtt / 2 - t1          // serverTime ≈ Date.now() + offset
 - **Starting playback:** `localStartMs = startAt - offset`, then
   `Tone.Transport.start(Tone.now() + (localStartMs - Date.now()) / 1000)`.
 - **Late joiner while playing:** `elapsed = (Date.now() + offset - startAt) / 1000`, `position = elapsed mod loopDuration`, then `Tone.Transport.start(Tone.now() + 0.1, position + 0.1)`.
-- **BPM change while playing** (manual or Chaos Tempo Shift): the server re-anchors `startAt` at the next bar boundary and broadcasts the new `{startAt, bpm}`.
+- **Loop length:** one loop is the 32-step grid, two bars of 4/4: `loopDuration = 60 / bpm * 8` seconds (4 s at 120 BPM).
+- **BPM change while playing** (manual or Chaos Tempo Shift): the server re-anchors `startAt` at the next loop boundary (the start of the next 32-step loop, so step 1 stays on the downbeat) and broadcasts the new `{startAt, bpm}`.
 - **Phase timers** (`buildEndsAt`, `endsAt`) are server timestamps; clients display countdowns using the same offset.
 - **Never use `setTimeout` for musical timing.** All notes are scheduled with `Tone.Transport` / `Tone.Sequence` on the AudioContext clock.
 
@@ -639,12 +640,14 @@ type Grid = {
 type Track = {
   id: string;               // "kick", "snare", "hat", "clap", "bass", "synth"
   sample: string;           // "/samples/kick.wav"
-  pattern: (string | null)[]; // length 16, userId who placed the step or null
+  pattern: (string | null)[]; // length 32 (STEPS), userId who placed the step or null
   volume: number;           // dB, -40–6
   muted: boolean;
   effects: { filterFreq: number; reverbWet: number; delayWet: number }; // filterFreq Hz 80–18000; reverbWet, delayWet 0–1
 };
 ```
+
+Rooms saved while grids had 16 steps load with empty steps added to reach 32 (`withStepCount` in `RoomManager`); keys notes past the last step are dropped.
 
 Storing the `userId` per step (instead of a boolean) lets the UI color each step by its author.
 
@@ -658,7 +661,7 @@ type KeysTrack = {
 };
 
 type Note = {
-  step: number;             // 0–15
+  step: number;             // 0–31
   pitch: number;            // MIDI note on the C major scale, 48–71 (C3–B4)
   by: string;               // userId who placed it
 };
@@ -824,7 +827,7 @@ beatroom/
 | Week | Phase | Deliverables | Owner |
 |---|---|---|---|
 | 1 | Design and setup | Moodboard, design template for all modes; monorepo, lint, CI, empty deploys | All |
-| 2 | Single-player engine | Tone.js sequencer, samples, 16-step grid, play/stop, BPM | Audio |
+| 2 | Single-player engine | Tone.js sequencer, samples, step grid (16 steps, now 32), play/stop, BPM | Audio |
 | 3 | Server foundation | Express + Socket.io, RoomManager, join/leave, roles, room-state, Zod schemas | Backend |
 | 4 | Jam mode | Real-time editing, presence, cursors, playback sync, persistence | Backend + Audio |
 | 5 | Duel mode | Match state machine, private side channels, theme pool, reveal playback, timers | Backend + UI |

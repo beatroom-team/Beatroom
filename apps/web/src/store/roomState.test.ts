@@ -14,13 +14,13 @@ const track = (s: RoomState, id: string, grid: "main" | "A" | "B" = "main") =>
   s.grids[grid]!.tracks.find((t) => t.id === id)!;
 
 describe("createRoomState", () => {
-  it("starts stopped at 120 BPM with six empty 16-step tracks", () => {
+  it("starts stopped at 120 BPM with six empty 32-step tracks", () => {
     const state = jam();
     expect(state).toMatchObject({ bpm: 120, version: 0, users: [] });
     expect(state.transport).toEqual({ playing: false, startAt: null });
     expect(state.grids.main!.tracks.map((t) => t.id)).toEqual([...TRACK_IDS]);
     for (const t of state.grids.main!.tracks) {
-      expect(t.pattern).toEqual(Array(16).fill(null));
+      expect(t.pattern).toEqual(Array(32).fill(null));
     }
   });
 
@@ -76,7 +76,7 @@ describe("roomReducer", () => {
       roomReducer(state, { type: "toggleStep", gridId, trackId, step, userId: "me" });
     expect(toggle("A", "kick", 0)).toBe(state);
     expect(toggle("main", "cowbell", 0)).toBe(state);
-    expect(toggle("main", "kick", 16)).toBe(state);
+    expect(toggle("main", "kick", 32)).toBe(state);
     expect(toggle("main", "kick", -1)).toBe(state);
     expect(toggle("main", "kick", 1.5)).toBe(state);
   });
@@ -168,7 +168,7 @@ describe("roomStateFromPayload", () => {
     expect(tracks[0]!.pattern[2]).toBe("u-ben");
     expect(tracks[4]).toEqual({
       id: "bass",
-      pattern: Array<null>(16).fill(null),
+      pattern: Array<null>(32).fill(null),
       volume: -8,
       muted: false,
       effects: { filterFreq: 18_000, reverbWet: 0.5, delayWet: 0 },
@@ -244,7 +244,7 @@ describe("keys in the room state (#122)", () => {
     }
     for (const action of [
       { step: 0, pitch: 71, on: true },
-      { step: 16, pitch: 60, on: true },
+      { step: 32, pitch: 60, on: true },
       { step: 1, pitch: 60, on: false },
     ]) {
       expect(roomReducer(s, { type: "setNote", gridId: "main", userId: "u", ...action })).toBe(s);

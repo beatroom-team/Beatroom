@@ -5,7 +5,7 @@ import { StepCell } from "./StepCell";
 /** The parts of a track (plan §9.1 `Track`) the grid needs. */
 export interface GridTrack {
   id: string;
-  /** Length 16: the userId who placed each step, or null. */
+  /** Length STEPS (32): the userId who placed each step, or null. */
   pattern: readonly (string | null)[];
   muted?: boolean;
   /** This row only can't be edited (Chaos: someone else's or a frozen track). */

@@ -1,4 +1,11 @@
-import { createEmptyGrid, type Grid, type Theme, type TrackId } from "@beatroom/shared";
+import {
+  createEmptyGrid,
+  STEPS,
+  STEPS_PER_BAR,
+  type Grid,
+  type Theme,
+  type TrackId,
+} from "@beatroom/shared";
 import { describe, expect, it } from "vitest";
 import { scoreDensity } from "./density.js";
 import { scoreGroove } from "./groove.js";
@@ -17,6 +24,9 @@ function withSteps(entries: Partial<Record<TrackId, number[]>>): Grid {
   }
   return grid;
 }
+
+/** The same one-bar steps in both bars of the 32-step loop. */
+const bothBars = (steps: number[]): number[] => [...steps, ...steps.map((s) => s + STEPS_PER_BAR)];
 
 describe("scoring criteria (#44, plan §7)", () => {
   describe("scoreGroove", () => {
@@ -37,18 +47,18 @@ describe("scoring criteria (#44, plan §7)", () => {
 
   describe("scoreDensity", () => {
     it("gives full 20 pts when all active tracks are in healthy density ranges", () => {
-      // kick: 4/16 = 25% (15-40%), snare: 2/16 = 12.5% (10-25%), hat: 8/16 = 50% (25-75%)
+      // kick: 8/32 = 25% (15-40%), snare: 4/32 = 12.5% (10-25%), hat: 16/32 = 50% (25-75%)
       const grid = withSteps({
-        kick: [0, 4, 8, 12],
-        snare: [4, 12],
-        hat: [0, 2, 4, 6, 8, 10, 12, 14],
+        kick: bothBars([0, 4, 8, 12]),
+        snare: bothBars([4, 12]),
+        hat: bothBars([0, 2, 4, 6, 8, 10, 12, 14]),
       });
       expect(scoreDensity(grid)).toBe(20);
     });
 
     it("gives 0 for empty grid or all-overcrowded tracks", () => {
       expect(scoreDensity(createEmptyGrid())).toBe(0);
-      const allSteps = Array.from({ length: 16 }, (_, i) => i);
+      const allSteps = Array.from({ length: STEPS }, (_, i) => i);
       expect(scoreDensity(withSteps({ kick: allSteps, snare: allSteps }))).toBe(0);
     });
   });
@@ -139,18 +149,21 @@ describe("keys in the score (plan §7)", () => {
   };
 
   it("counts keys as an active track for density (others range) and variety", () => {
-    const drums = withSteps({ kick: [0, 4, 8, 12] });
+    const drums = withSteps({ kick: bothBars([0, 4, 8, 12]) });
     // kick 25% healthy, one active track, one distinct pattern.
     expect(scoreDensity(drums)).toBe(20);
     expect(scoreVariety(drums)).toBe(12.5);
 
-    // Keys on 4 of 16 steps (25%, healthy) with a pattern of its own.
-    const withMelody = withKeys(withSteps({ kick: [0, 4, 8, 12] }), [1, 3, 6, 10]);
+    // Keys on 8 of 32 steps (25%, healthy) with a pattern of its own.
+    const withMelody = withKeys(
+      withSteps({ kick: bothBars([0, 4, 8, 12]) }),
+      bothBars([1, 3, 6, 10]),
+    );
     expect(scoreDensity(withMelody)).toBe(20);
     expect(scoreVariety(withMelody)).toBe(15);
 
     // Keys on every step (100%) is outside "others" 10–50%.
-    const busy = withKeys(withSteps({ kick: [0, 4, 8, 12] }), [...Array(16).keys()]);
+    const busy = withKeys(withSteps({ kick: bothBars([0, 4, 8, 12]) }), [...Array(STEPS).keys()]);
     expect(scoreDensity(busy)).toBe(10);
   });
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Outcome } from "../modes/outcome/Outcome";
-import type { Note } from "@beatroom/shared";
+import { STEPS, type Note } from "@beatroom/shared";
 import { Grid, type GridTrack } from "../components/grid";
 import { PianoRoll } from "../components/keys";
 import { Visualizer, createFakeSpectrum } from "../visualizer";
@@ -70,7 +70,7 @@ function demoTracks(): GridTrack[] {
   return DEMO_TRACKS.map((id, row) => ({
     id,
     muted: id === "synth",
-    pattern: Array.from({ length: 16 }, (_, step) => {
+    pattern: Array.from({ length: STEPS }, (_, step) => {
       if (id === "kick" && step % 4 === 0) return "arda";
       if (id === "snare" && step % 8 === 4) return "emir";
       if (id === "hat" && step % 2 === 0) return row % 2 ? "emir" : "arda";

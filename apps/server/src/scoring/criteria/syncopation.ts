@@ -4,7 +4,7 @@ import { activeTracksOf, roundScore } from "./helpers.js";
 
 /**
  * Syncopation criterion (plan §7, max 15 pts):
- * Share of notes on offbeat 16ths (1-based steps 2, 4, 6..16 -> odd 0-based indices).
+ * Share of notes on offbeat 16ths (1-based steps 2, 4, 6..32 -> odd 0-based indices).
  * Full points between 20% and 50% inclusive; linear falloff outside that band.
  */
 export function scoreSyncopation(grid: Grid): number {

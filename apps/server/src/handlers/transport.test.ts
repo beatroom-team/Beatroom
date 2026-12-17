@@ -86,7 +86,7 @@ describe("transport handlers integration (#29)", () => {
     const bpm = [p1, p2, spec].map((c) => waitForEvent(c, EVENTS.BPM_CHANGED));
     p2.emit(EVENTS.SET_BPM, { bpm: 90 });
     const expected = { bpm: 90, startAt: nextBarBoundary(100_300, 120, 105_000), version: 1 };
-    expect(expected.startAt).toBe(106_300);
+    expect(expected.startAt).toBe(108_300);
     for (const ev of await Promise.all(bpm)) expect(ev).toEqual(expected);
     expect(dirty).toEqual([room._id]);
 

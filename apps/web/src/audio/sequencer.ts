@@ -5,7 +5,7 @@ import { BPM_MAX, BPM_MIN, STEPS, TRACK_IDS } from "@beatroom/shared";
 
 export type TrackId = (typeof TRACK_IDS)[number];
 
-/** The values the 16-step Tone.Sequence walks through: 0..15. */
+/** The values the 32-step Tone.Sequence walks through: 0..STEPS - 1. */
 export const STEP_INDICES: readonly number[] = Array.from({ length: STEPS }, (_, i) => i);
 
 /**

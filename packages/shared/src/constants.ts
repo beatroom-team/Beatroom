@@ -1,5 +1,7 @@
-/** Steps per bar in every grid (plan §9.1). */
-export const STEPS = 16;
+/** Steps in one loop: two bars of sixteenth notes (plan §2, §9.1). */
+export const STEPS = 32;
+/** Sixteenth-note steps in one 4/4 bar. */
+export const STEPS_PER_BAR = 16;
 
 /** Allowed tempo range in BPM (plan §9.1). */
 export const BPM_MIN = 60;

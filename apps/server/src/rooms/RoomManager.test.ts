@@ -1,6 +1,6 @@
-import { createEmptyKeysTrack, ERROR_CODES, MAX_PLAYERS, type Grid } from "@beatroom/shared";
+import { createEmptyKeysTrack, ERROR_CODES, MAX_PLAYERS, STEPS, type Grid } from "@beatroom/shared";
 import { describe, expect, it } from "vitest";
-import { RoomManager } from "./RoomManager.js";
+import { RoomManager, withStepCount } from "./RoomManager.js";
 
 describe("RoomManager", () => {
   it("generates 6-char lowercase alphanumeric codes and avoids collisions", () => {
@@ -171,5 +171,50 @@ describe("hydrating rooms saved before the keys track (plan §9.1)", () => {
     expect(loaded.grids.A?.keys).toEqual(createEmptyKeysTrack());
     expect(loaded.grids.B?.keys.notes).toEqual([{ step: 1, pitch: 62, by: "u_1" }]);
     expect(loaded.dirty).toBe(false);
+  });
+});
+
+describe("hydrating rooms saved with 16-step patterns (plan §9.1)", () => {
+  it("pads short patterns to STEPS, keeps their steps and drops notes past the end", () => {
+    const fresh = new RoomManager().createRoom("jam");
+    const main = fresh.grids.main!;
+    const oldPattern = Array<string | null>(16).fill(null);
+    oldPattern[0] = "u_1";
+    oldPattern[15] = "u_2";
+    const oldGrid: Grid = {
+      tracks: main.tracks.map((t) => ({ ...t, pattern: [...oldPattern] })),
+      keys: {
+        ...main.keys,
+        notes: [
+          { step: 3, pitch: 60, by: "u_1" },
+          { step: STEPS, pitch: 62, by: "u_1" },
+        ],
+      },
+    };
+
+    const loaded = new RoomManager().hydrateRoom({
+      _id: fresh._id,
+      mode: "jam",
+      maxPlayers: 2,
+      bpm: fresh.bpm,
+      grids: { main: oldGrid },
+      version: 3,
+      createdAt: fresh.createdAt,
+      updatedAt: fresh.updatedAt,
+    });
+
+    const kick = loaded.grids.main!.tracks[0]!;
+    expect(kick.pattern).toHaveLength(STEPS);
+    expect(kick.pattern[0]).toBe("u_1");
+    expect(kick.pattern[15]).toBe("u_2");
+    expect(kick.pattern.slice(16).every((s) => s === null)).toBe(true);
+    expect(loaded.grids.main!.keys.notes).toEqual([{ step: 3, pitch: 60, by: "u_1" }]);
+    expect(loaded.dirty).toBe(false);
+  });
+
+  it("leaves full-length patterns untouched", () => {
+    const grid = new RoomManager().createRoom("jam").grids.main!;
+    const [out] = Object.values(withStepCount({ main: grid }));
+    expect(out!.tracks[0]).toBe(grid.tracks[0]);
   });
 });
