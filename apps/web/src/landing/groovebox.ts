@@ -57,6 +57,11 @@ export interface Flight {
   viewer: THREE.Vector3;
 }
 
+/** The rear panel's knobs: four, right of the printing, all inside the panel. */
+export const KNOB_X0 = 1.85;
+export const KNOB_PITCH = 0.3;
+export const KNOB_COUNT = 4;
+
 /** How far towards the viewer a key travels at the top of its flight. */
 const FLY_REACH = 0.62;
 
@@ -67,7 +72,7 @@ const noise = (i: number, salt: number) => {
 };
 
 interface Flyer {
-  mesh: THREE.Mesh;
+  mesh: THREE.Object3D;
   rest: THREE.Vector3;
   /** Extra sideways and upward drift, so the parts fan out instead of stacking. */
   drift: THREE.Vector3;
@@ -172,7 +177,11 @@ function platterTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function jogDisk(): { group: THREE.Group; platter: THREE.Group } {
+/**
+ * A jog disk: the well and its light ring stay on the board (`group`); the disc itself
+ * (`platter`) can fly out, and spins inside it (`spinner`), so flight and spin never clash.
+ */
+function jogDisk(): { group: THREE.Group; platter: THREE.Group; spinner: THREE.Group } {
   const group = new THREE.Group();
   const well = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.04, 64), std(PALETTE.rack));
   well.position.y = 0.02;
@@ -185,13 +194,14 @@ function jogDisk(): { group: THREE.Group; platter: THREE.Group } {
   ring.position.y = 0.045;
   group.add(ring);
   const platter = new THREE.Group();
+  const spinner = new THREE.Group();
   const side = std(PALETTE.knob, { metalness: 0.4, roughness: 0.35 });
   const top = new THREE.MeshStandardMaterial({ map: platterTexture(), roughness: 0.45 });
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.62, 0.09, 64), [side, top, side]);
   disc.position.y = 0.09;
-  platter.add(disc);
-  group.add(platter);
-  return { group, platter };
+  spinner.add(disc);
+  platter.add(spinner);
+  return { group, platter, spinner };
 }
 
 function knob(): { group: THREE.Group; cap: THREE.Group } {
@@ -247,7 +257,7 @@ export function buildGroovebox(): Groovebox {
   group.add(riser);
   const riserTop = top + riserH;
 
-  // Top strip: printing, plus five knobs on the right.
+  // Top strip: printing, plus four knobs on the right, all on the panel.
   const strip = new THREE.Mesh(
     new THREE.PlaneGeometry(4.3, 4.3 * (160 / 2048)),
     new THREE.MeshStandardMaterial({ map: stripTexture(), roughness: 0.8 }),
@@ -255,19 +265,22 @@ export function buildGroovebox(): Groovebox {
   strip.rotation.x = -Math.PI / 2;
   strip.position.set(-0.55, riserTop + 0.002, -1.55);
   group.add(strip);
-  const knobs = [0, 1, 2, 3, 4].map((i) => {
+  const knobs = Array.from({ length: KNOB_COUNT }, (_, i) => {
     const k = knob();
-    k.group.position.set(1.95 + i * 0.3, riserTop, -1.55);
+    k.group.position.set(KNOB_X0 + i * KNOB_PITCH, riserTop, -1.55);
     k.cap.rotation.y = -1.2 + i * 0.55;
     group.add(k.group);
     return k;
   });
 
   // Two jog disks, either side of the rack.
+  // The discs sit in the groovebox itself (not in the well's group), so they fly from
+  // the same coordinates as the keys and pads.
   const jogs = [-2.22, 2.22].map((x) => {
     const j = jogDisk();
     j.group.position.set(x, top, -0.3);
-    group.add(j.group);
+    j.platter.position.set(x, top, -0.3);
+    group.add(j.group, j.platter);
     return j;
   });
 
@@ -314,10 +327,10 @@ export function buildGroovebox(): Groovebox {
     emissiveIntensity: 0.35,
     roughness: 0.65,
   });
-  // Everything that flies out on scroll: the keys and the pads.
+  // Everything that flies out on scroll: the keys, the pads and the jog discs.
   const flyers: Flyer[] = [];
   const flyerOf = new Map<THREE.Object3D, Flyer>();
-  const addFlyer = (mesh: THREE.Mesh) => {
+  const addFlyer = (mesh: THREE.Object3D) => {
     const i = flyers.length;
     const f: Flyer = {
       mesh,
@@ -348,7 +361,8 @@ export function buildGroovebox(): Groovebox {
     addFlyer(key);
   }
   for (const pad of pads) addFlyer(pad.mesh);
-  // One wave, left to right across the whole device, pads and keys together.
+  for (const j of jogs) addFlyer(j.platter);
+  // One wave, left to right across the whole device: discs, pads and keys together.
   flyers.sort((a, b) => a.rest.x - b.rest.x);
 
   // Status LED on the front face.
@@ -387,7 +401,8 @@ export function buildGroovebox(): Groovebox {
       mat.emissiveIntensity = pad.lit ? (onHead ? 1.2 : 0.5) : onHead ? 0.14 : 0;
       flyerOf.get(pad.mesh)!.dip = pad.lit && onHead ? -0.01 : 0;
     }
-    for (const [i, j] of jogs.entries()) j.platter.rotation.y = (i === 0 ? -1 : 1) * t * 1.4;
+    // The disc keeps spinning in flight: the spin is on the inner group.
+    for (const [i, j] of jogs.entries()) j.spinner.rotation.y = (i === 0 ? -1 : 1) * t * 1.4;
     knobs[2]!.cap.rotation.y = -0.1 + Math.sin(t * 0.6) * 0.5;
     // Every other step, the next note of the melody goes down.
     const note = MELODY[Math.floor(step / 2) % MELODY.length]!;
