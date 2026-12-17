@@ -6,6 +6,8 @@ export type {
   AudioEngine,
   AudioState,
   AudioStateSignal,
+  RevealPosition,
+  RevealSignal,
   StepListener,
   SyncStatsSignal,
 } from "./AudioEngine";

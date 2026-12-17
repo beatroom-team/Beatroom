@@ -1,7 +1,17 @@
-import { BPM_MAX, BPM_MIN, MIX_TRACK_IDS, STEPS, TRACK_IDS, loopPosition } from "@beatroom/shared";
+import {
+  BPM_MAX,
+  BPM_MIN,
+  MIX_TRACK_IDS,
+  STEPS,
+  TRACK_IDS,
+  createEmptyGrid,
+  loopPosition,
+  type Grid,
+  type RevealPlayPayload,
+} from "@beatroom/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createRoomStore } from "../store/roomStore";
-import { AudioEngine } from "./AudioEngine";
+import { AudioEngine, type RevealPosition } from "./AudioEngine";
 import { KEYS_PREVIEW_SEC } from "./keysVoice";
 import { LATE_JOIN_LEAD_SEC, MIN_START_LEAD_SEC } from "./sequencer";
 import { MIX_RAMP_SEC, eighthNoteSec } from "./trackMix";
@@ -1062,6 +1072,22 @@ describe("resuming the audio context (#32)", () => {
     expect(ctx.engine.getAudioState()).toBe("running");
   });
 
+  it("re-aligns a reveal, not the store's transport, after a resume (#40)", async () => {
+    const ctx = await resumeSetup();
+    ctx.store.getState().receiveTransportStarted({ startAt: NOW_MS - 9_000, bpm: 120 });
+    const startAt = NOW_MS - 1_000;
+    const grid = createEmptyGrid();
+    ctx.engine.playReveal({ side: "B", grid, bpm: 120, startAt, loops: 2 });
+    tone.transport.start.mockClear();
+
+    await hideAndReturn(ctx);
+
+    expect(tone.transport.start).toHaveBeenCalledTimes(1);
+    expect(tone.transport.start.mock.lastCall?.[0]).toBeCloseTo(10 + LATE_JOIN_LEAD_SEC);
+    expect(tone.transport.start.mock.lastCall?.[1]).toBeCloseTo(1 + LATE_JOIN_LEAD_SEC);
+    expect(ctx.engine.getSyncStats().start?.startAtMs).toBe(startAt);
+  });
+
   it("does not restart a stopped room after a resume", async () => {
     const ctx = await resumeSetup();
     await hideAndReturn(ctx);
@@ -1205,5 +1231,304 @@ describe("the keys track (#121, plan §2.4)", () => {
     engine.setTrack("keys", { muted: true });
     engine.previewNote(69);
     expect(synth().triggers).toHaveLength(1);
+  });
+});
+
+describe("playReveal (#40, plan §6.5, §6.6)", () => {
+  /** 120 BPM: a 2 s loop, 0.125 s steps. Tone's clock starts at 10 s (the fake's). */
+  const STEP_SEC = 0.125;
+
+  /** A revealed grid: the given drum steps, optional muted tracks and keys notes. */
+  function revealGrid(
+    steps: Partial<Record<(typeof TRACK_IDS)[number], number[]>>,
+    { muted = [] as string[], notes = [] as { step: number; pitch: number }[] } = {},
+  ): Grid {
+    const grid = createEmptyGrid();
+    for (const track of grid.tracks) {
+      for (const step of steps[track.id] ?? []) track.pattern[step] = "arda";
+      track.muted = muted.includes(track.id);
+    }
+    grid.keys.notes = notes.map((n) => ({ ...n, by: "arda" }));
+    return grid;
+  }
+
+  const reveal = (overrides: Partial<RevealPlayPayload> = {}): RevealPlayPayload => ({
+    side: "A",
+    grid: revealGrid({ kick: [...Array(STEPS).keys()] }),
+    bpm: 120,
+    startAt: NOW_MS + 300,
+    loops: 2,
+    ...overrides,
+  });
+
+  /** A loaded engine on a duel room whose wall and Tone clocks the test moves together. */
+  async function revealSetup(offset = 0) {
+    const clock = { ms: NOW_MS };
+    const store = createRoomStore();
+    store.getState().enterRoom({ code: "abc234", mode: "duel" });
+    const engine = new AudioEngine({ store, now: () => clock.ms, getOffset: () => offset });
+    engine.setActiveGrid("A");
+    await engine.load();
+    const sequence = tone.FakeSequence.all[0]!;
+    const player = (id: string) => tone.FakePlayer.all.find((p) => p.url === `/samples/${id}.wav`)!;
+    /** Moves both clocks forward by `sec`. */
+    const advance = (sec: number) => {
+      clock.ms += sec * 1000;
+      tone.clock.toneNow += sec;
+    };
+    /**
+     * Calls the Sequence for `count` steps from `fromSec`, as the Transport would, flushing
+     * the Draw queue after each step when `draw` is set.
+     */
+    const drive = (fromSec: number, count: number, { firstStep = 0, draw = false } = {}) => {
+      for (let k = 0; k < count; k++) {
+        sequence.callback(fromSec + k * STEP_SEC, (firstStep + k) % STEPS);
+        if (draw) tone.draw.flush();
+      }
+    };
+    return { store, engine, sequence, player, advance, drive };
+  }
+
+  it("does nothing before load()", () => {
+    const { engine } = setup();
+    engine.playReveal(reveal());
+    expect(tone.transport.start).not.toHaveBeenCalled();
+    expect(engine.getReveal()).toBeNull();
+  });
+
+  it("plays the revealed grid, not the store grid", async () => {
+    const { store, player, drive, engine } = await revealSetup();
+    for (let step = 0; step < STEPS; step++) store.getState().toggleStep("A", "kick", step, "me");
+    const grid = revealGrid({ snare: [0, 8] }, { notes: [{ step: 4, pitch: 69 }] });
+
+    engine.playReveal(reveal({ grid, loops: 1 }));
+    drive(10.3, STEPS);
+
+    expect(player("kick").starts).toEqual([]);
+    expect(player("snare").starts).toEqual([10.3, 11.3]);
+    const synth = tone.FakePolySynth.all[0]!;
+    expect(synth.triggers).toEqual([expect.objectContaining({ notes: [440], time: 10.8 })]);
+  });
+
+  it.each([0, 250, -250])(
+    "starts the Transport at the shared moment with offset %i ms, at the reveal's bpm",
+    async (offset) => {
+      const { engine } = await revealSetup(offset);
+      engine.playReveal(reveal({ startAt: NOW_MS + 600, bpm: 95 }));
+      expect(tone.transport.start).toHaveBeenCalledTimes(1);
+      expect(tone.transport.start.mock.lastCall?.[0]).toBeCloseTo(10 + (600 - offset) / 1000);
+      expect(tone.transport.start.mock.lastCall?.[1]).toBeUndefined();
+      expect(tone.transport.bpm.value).toBe(95);
+    },
+  );
+
+  it("ignores a reveal with an invalid bpm or loop count", async () => {
+    const { engine } = await revealSetup();
+    engine.playReveal(reveal({ bpm: Number.NaN }));
+    engine.playReveal(reveal({ loops: 0 }));
+    engine.playReveal(reveal({ loops: 1.5 }));
+    expect(tone.transport.start).not.toHaveBeenCalled();
+  });
+
+  it.each([1, 2])("sounds on exactly loops × 16 steps (loops = %i)", async (loops) => {
+    const { engine, player, drive } = await revealSetup();
+    engine.playReveal(reveal({ loops }));
+    // Four steps before the window (as if the Transport ran early), the window, and after.
+    drive(10.3 - 4 * STEP_SEC, 4 + 2 * loops * STEPS);
+
+    const kicks = player("kick").starts;
+    expect(kicks).toHaveLength(loops * STEPS);
+    expect(kicks[0]).toBeCloseTo(10.3);
+    expect(kicks.at(-1)).toBeCloseTo(10.3 + (loops * STEPS - 1) * STEP_SEC);
+  });
+
+  it("joins late in loop 2 and plays only the remaining steps", async () => {
+    const { engine, player, drive } = await revealSetup();
+    engine.playReveal(reveal({ startAt: NOW_MS - 2_500 })); // 2.6 s in when it starts
+    expect(tone.transport.start.mock.lastCall?.[0]).toBeCloseTo(10 + LATE_JOIN_LEAD_SEC);
+    expect(tone.transport.start.mock.lastCall?.[1]).toBeCloseTo(2.5 + LATE_JOIN_LEAD_SEC);
+
+    // The reveal's step 0 sits at 10.1 - 2.6 = 7.5 s; the next step after 2.6 s is #21.
+    drive(7.5 + 21 * STEP_SEC, 20, { firstStep: 21 % STEPS, draw: true });
+    expect(player("kick").starts).toHaveLength(2 * STEPS - 21);
+    expect(player("kick").starts[0]).toBeCloseTo(7.5 + 21 * STEP_SEC);
+  });
+
+  it("shows loop 2 at the right step after a late join", async () => {
+    const { engine, drive } = await revealSetup();
+    engine.playReveal(reveal({ startAt: NOW_MS - 2_500 }));
+    drive(7.5 + 21 * STEP_SEC, 1, { firstStep: 5, draw: true });
+    expect(engine.getReveal()).toEqual({ side: "A", loop: 2, loops: 2, step: 5 });
+    expect(engine.getStep()).toBe(5);
+  });
+
+  it("plays nothing for a reveal that is already over", async () => {
+    const { engine, player, drive } = await revealSetup();
+    engine.playReveal(reveal({ startAt: NOW_MS - 4_000 }));
+    expect(tone.transport.start).not.toHaveBeenCalled();
+    expect(tone.transport.stop).not.toHaveBeenCalled();
+    drive(10, 4);
+    expect(player("kick").starts).toEqual([]);
+  });
+
+  /** Side A at NOW + 300 ms, side B sent 300 ms before A ends, starting at A's end. */
+  async function backToBack(loops = 2) {
+    const ctx = await revealSetup();
+    const a = reveal({ loops });
+    const loopMs = 2_000 * loops;
+    const b = reveal({
+      side: "B",
+      grid: revealGrid({ snare: [...Array(STEPS).keys()] }),
+      startAt: a.startAt + loopMs,
+      loops,
+    });
+    ctx.engine.playReveal(a);
+    const startsAfterA = tone.transport.start.mock.calls.length;
+    const stopsAfterA = tone.transport.stop.mock.calls.length;
+    /** The server sends B 300 ms before A ends: NOW + loopMs, A having started at NOW + 300. */
+    const sendB = () => {
+      ctx.advance(loopMs / 1000);
+      ctx.engine.playReveal(b);
+    };
+    return { ...ctx, a, b, startsAfterA, stopsAfterA, sendB, endA: 10.3 + loopMs / 1000 };
+  }
+
+  it("plays side B straight after side A without restarting the Transport", async () => {
+    const ctx = await backToBack();
+    // A's first 3.7 s of steps are scheduled before B arrives.
+    const beforeB = Math.round((ctx.endA - 0.3 - 10.3) / STEP_SEC);
+    ctx.drive(10.3, beforeB);
+    ctx.sendB();
+    expect(tone.transport.start).toHaveBeenCalledTimes(ctx.startsAfterA);
+    expect(tone.transport.stop).toHaveBeenCalledTimes(ctx.stopsAfterA);
+
+    ctx.drive(10.3 + beforeB * STEP_SEC, 4 * STEPS - beforeB, { firstStep: beforeB % STEPS });
+
+    const kicks = ctx.player("kick").starts;
+    const snares = ctx.player("snare").starts;
+    expect(kicks).toHaveLength(2 * STEPS);
+    expect(snares).toHaveLength(2 * STEPS);
+    expect(kicks.at(-1)).toBeCloseTo(ctx.endA - STEP_SEC); // A's last step: A's grid
+    expect(snares[0]).toBeCloseTo(ctx.endA); // B's first step: B's grid, at B's startAt
+    expect(tone.transport.start).toHaveBeenCalledTimes(ctx.startsAfterA);
+  });
+
+  it("signals null, A loop 1, A loop 2, B loop 1, B loop 2, null; only on change", async () => {
+    const ctx = await backToBack();
+    const seen: (RevealPosition | null)[] = [];
+    const unsubscribe = ctx.engine.subscribeReveal(() => seen.push(ctx.engine.getReveal()));
+    expect(ctx.engine.getReveal()).toBeNull();
+
+    ctx.drive(10.3, 2 * STEPS - 2, { draw: true });
+    ctx.sendB();
+    // Through both sides and one step past the end, where the cleanup runs.
+    ctx.drive(10.3 + (2 * STEPS - 2) * STEP_SEC, 2 * STEPS + 3, {
+      firstStep: STEPS - 2,
+      draw: true,
+    });
+
+    const labels = seen.map((p) => (p ? `${p.side}${p.loop}/${p.loops}` : "null"));
+    expect(labels.filter((label, i) => label !== labels[i - 1])).toEqual([
+      "A1/2",
+      "A2/2",
+      "B1/2",
+      "B2/2",
+      "null",
+    ]);
+    expect(seen).toHaveLength(4 * STEPS + 1); // one call per step, then the end
+    for (let i = 1; i < seen.length; i++) expect(seen[i]).not.toBe(seen[i - 1]);
+    expect(ctx.engine.getReveal()).toBeNull();
+    expect(ctx.engine.getStep()).toBeNull();
+    expect(tone.transport.stop).toHaveBeenCalledTimes(ctx.stopsAfterA + 1);
+
+    tone.draw.flush(); // nothing new: listeners stay quiet
+    expect(seen).toHaveLength(4 * STEPS + 1);
+
+    unsubscribe();
+    ctx.engine.playReveal(reveal({ startAt: NOW_MS + 10_000 }));
+    ctx.drive(20, 1, { draw: true });
+    expect(seen).toHaveLength(4 * STEPS + 1);
+  });
+
+  it("keeps the same position object until it changes", async () => {
+    const { engine, sequence } = await revealSetup();
+    engine.playReveal(reveal());
+    sequence.callback(10.3, 0);
+    tone.draw.flush();
+    const first = engine.getReveal();
+    expect(engine.getReveal()).toBe(first);
+  });
+
+  it("uses the revealed grid's mix while it plays and restores the active grid's after", async () => {
+    const { engine, store, player, drive } = await revealSetup();
+    const kick = () => chainOf(player("kick")).channel;
+    engine.playReveal(reveal({ grid: revealGrid({ kick: [0] }, { muted: ["kick"] }), loops: 1 }));
+    expect(kick().mute).toBe(true);
+
+    // The active grid's mix changes during the reveal: the reveal's mix stays.
+    store.getState().setTrack("A", "kick", { volume: -10 });
+    expect(kick().mute).toBe(true);
+
+    drive(10.3, STEPS + 1, { draw: true });
+    expect(kick().mute).toBe(false);
+    expect(kick().volume.value).toBe(-10);
+
+    engine.playReveal(
+      reveal({ grid: revealGrid({}, { muted: ["kick"] }), startAt: NOW_MS + 5_000 }),
+    );
+    expect(kick().mute).toBe(true);
+    engine.stop();
+    expect(kick().mute).toBe(false);
+  });
+
+  it("owns the Transport over the store's (Build) transport and does not resume it", async () => {
+    const { engine, store, sequence } = await revealSetup();
+    // Build's loop is still playing in the store when the reveal arrives.
+    store.getState().receiveTransportStarted({ startAt: NOW_MS - 1_000, bpm: 120 });
+    expect(tone.transport.start).toHaveBeenCalledTimes(1);
+
+    engine.playReveal(reveal({ loops: 1, bpm: 100 }));
+    expect(tone.transport.start).toHaveBeenCalledTimes(2);
+    const stops = tone.transport.stop.mock.calls.length;
+
+    store.getState().receiveTransportStarted({ startAt: NOW_MS + 50, bpm: 120 });
+    store.getState().receiveBpmChanged({ bpm: 90, startAt: null, version: 1 });
+    store.getState().receiveTransportStopped();
+    expect(tone.transport.start).toHaveBeenCalledTimes(2);
+    expect(tone.transport.stop).toHaveBeenCalledTimes(stops);
+    expect(tone.transport.bpm.value).toBe(100);
+
+    // Drive the 100 BPM run (0.15 s steps) to one step past its end.
+    const stepSec = 60 / 100 / 4;
+    for (let k = 0; k <= STEPS; k++) {
+      sequence.callback(10.3 + k * stepSec, k % STEPS);
+      tone.draw.flush();
+    }
+    expect(tone.transport.stop).toHaveBeenCalledTimes(stops + 1);
+    expect(tone.transport.start).toHaveBeenCalledTimes(2); // no Build loop again
+    expect(tone.transport.bpm.value).toBe(90); // the room's tempo, kept for later
+    expect(engine.getReveal()).toBeNull();
+  });
+
+  it("stop() and dispose() cancel the reveal", async () => {
+    const { engine, store, player, drive } = await revealSetup();
+    store.getState().toggleStep("A", "hat", 1, "me");
+    engine.playReveal(reveal());
+    drive(10.3, 1, { draw: true });
+    expect(engine.getReveal()).not.toBeNull();
+
+    engine.stop();
+    expect(engine.getReveal()).toBeNull();
+    drive(20, 2); // the Sequence plays the active grid again
+    expect(player("kick").starts).toHaveLength(1);
+    expect(player("hat").starts).toEqual([20 + STEP_SEC]);
+
+    engine.playReveal(reveal({ startAt: NOW_MS + 5_000 }));
+    drive(15.0, 1, { draw: true });
+    const listener = vi.fn();
+    engine.subscribeReveal(listener);
+    engine.dispose();
+    expect(engine.getReveal()).toBeNull();
+    expect(listener).toHaveBeenCalledTimes(1);
   });
 });

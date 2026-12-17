@@ -1,4 +1,12 @@
-import { DEFAULT_BPM, KEYS_TRACK_ID, loopPosition } from "@beatroom/shared";
+import {
+  DEFAULT_BPM,
+  KEYS_TRACK_ID,
+  STEPS,
+  loopDurationSec,
+  loopPosition,
+  type RevealPlayPayload,
+  type Side,
+} from "@beatroom/shared";
 import {
   Channel,
   FeedbackDelay,
@@ -25,6 +33,7 @@ import {
   pitchesToPlay,
   sampleUrls,
   tracksToTrigger,
+  type SequencerGrid,
 } from "./sequencer";
 import {
   KEYS_NOTE_DURATION,
@@ -54,6 +63,13 @@ import {
   type SyncStats,
 } from "./syncStats";
 import { planTransport, type TransportView } from "./transportPlan";
+import {
+  planRevealStart,
+  revealDurationSec,
+  revealStepAt,
+  stepsBetween,
+  type RevealStart,
+} from "./revealPlan";
 import {
   startAudioResume,
   type ListenerTarget,
@@ -103,6 +119,34 @@ export interface AudioStateSignal {
 export interface SyncStatsSignal {
   subscribeSyncStats: (listener: () => void) => () => void;
   getSyncStats: () => SyncStats;
+}
+
+/** Where the reveal is, for the reveal UI (#40): side, 1-based loop of `loops`, step. */
+export interface RevealPosition {
+  side: Side;
+  loop: number;
+  loops: number;
+  step: number;
+}
+
+/** Reveal signal for the reveal UI (`useSyncExternalStore`). */
+export interface RevealSignal {
+  subscribeReveal: (listener: () => void) => () => void;
+  getReveal: () => RevealPosition | null;
+}
+
+/** One side's scheduled reveal: what plays from `startSec` until `endSec` (audio seconds). */
+interface RevealWindow {
+  payload: RevealPlayPayload;
+  bpm: number;
+  startSec: number;
+  endSec: number;
+}
+
+/** What a grid's mix is read from: the store's grids and a revealed grid both fit. */
+interface MixGrid {
+  tracks: readonly ({ id: string } & MixPatch)[];
+  keys?: MixPatch;
 }
 
 /**
@@ -187,6 +231,15 @@ export class AudioEngine {
   private readonly doc: VisibilityDoc | undefined;
   private readonly win: ListenerTarget | undefined;
   private readonly unsubscribeStore: () => void;
+  /**
+   * Scheduled reveal windows, in time order (#40). While there is one, the reveal owns the
+   * Transport: store transport and active-grid mix changes leave it alone.
+   */
+  private reveals: RevealWindow[] = [];
+  /** The window whose grid mix is on the channels now. */
+  private revealMix: RevealWindow | null = null;
+  private reveal: RevealPosition | null = null;
+  private readonly revealListeners = new Set<() => void>();
 
   constructor({
     store,
@@ -208,7 +261,7 @@ export class AudioEngine {
     this.applyGridMix();
     this.unsubscribeStore = store.subscribe((state, prev) => {
       const grid = state.grids[this.gridId];
-      if (grid && grid !== prev.grids[this.gridId]) this.followMix(grid);
+      if (grid && grid !== prev.grids[this.gridId] && !this.revealing()) this.followMix(grid);
       if (state.bpm !== prev.bpm || state.transport !== prev.transport) {
         this.followTransport(prev, state);
       }
@@ -323,6 +376,36 @@ export class AudioEngine {
     });
   }
 
+  /**
+   * Plays one side's revealed grid (plan §2.2 phase 4, §6.5) for exactly `loops` loops,
+   * from the shared moment `startAt`, exactly like `startAt` (plan §6.6, §8): takes the
+   * reveal-play payload as the server sends it. Plays `reveal.grid` with its own mix at
+   * `reveal.bpm`, never the store grid; a reveal that already ended plays nothing, one in
+   * progress joins at the right loop and step. A side that starts where the playing one
+   * ends, on its step grid at the same tempo, joins the running Transport, so nothing is
+   * cut between them. Does nothing before `load()` or for an invalid bpm or loop count.
+   */
+  playReveal(reveal: RevealPlayPayload, offsetMs = this.getOffset()): void {
+    if (!this.sequence) return;
+    const bpm = clampTransportBpm(reveal.bpm);
+    const { loops } = reveal;
+    if (bpm === null || !Number.isInteger(loops) || loops < 1) return;
+    const nowMs = this.now();
+    const toneAt = toneNow();
+    const plan = planRevealStart({ startAtMs: reveal.startAt, offsetMs, nowMs, bpm, loops });
+    if (plan.kind === "over") return;
+    const startSec =
+      plan.kind === "future" ? toneAt + plan.delaySec : toneAt + plan.leadSec - plan.positionSec;
+    const window: RevealWindow = {
+      payload: reveal,
+      bpm,
+      startSec,
+      endSec: startSec + revealDurationSec(bpm, loops),
+    };
+    if (this.appendReveal(window)) return;
+    this.startReveal(window, plan, { toneAt, nowMs, offsetMs });
+  }
+
   /** Stops the Transport, rewinds it to the first step and clears the playhead. */
   stop(): void {
     this.measureNextStep = false;
@@ -332,6 +415,7 @@ export class AudioEngine {
       transport.position = 0;
       getDraw().cancel(0); // drop playhead updates already queued for this run
     }
+    this.clearReveal();
     this.emit(null);
   }
 
@@ -366,7 +450,7 @@ export class AudioEngine {
    */
   setActiveGrid(gridId: GridId): void {
     this.gridId = gridId;
-    this.applyGridMix();
+    if (!this.revealing()) this.applyGridMix(); // a reveal restores it when it ends
   }
 
   /**
@@ -438,6 +522,17 @@ export class AudioEngine {
   /** The latest start and its first measured step (same object until they change). */
   readonly getSyncStats = (): SyncStats => this.syncStats;
 
+  /** Reveal signal for the reveal UI. Returns the unsubscribe. */
+  readonly subscribeReveal = (listener: () => void): (() => void) => {
+    this.revealListeners.add(listener);
+    return () => {
+      this.revealListeners.delete(listener);
+    };
+  };
+
+  /** The reveal on screen now, or null; the same object until it moves. */
+  readonly getReveal = (): RevealPosition | null => this.reveal;
+
   /** Audio state signal for the resume banner. Returns the unsubscribe. */
   readonly subscribeAudioState = (listener: () => void): (() => void) => {
     this.audioStateListeners.add(listener);
@@ -484,12 +579,14 @@ export class AudioEngine {
     this.listeners.clear();
     this.syncListeners.clear();
     this.audioStateListeners.clear();
+    this.revealListeners.clear();
   }
 
   /**
    * Resumes Tone's AudioContext when the page comes back (#32, guide §7), once per engine.
    * A suspended context's clock stops, so after a resume a playing room restarts at the
-   * loop position the room is in now, through the late-join path of `startAt`.
+   * loop position the room is in now, through the late-join path of `startAt`; a reveal
+   * re-aligns its own windows instead, through the late-join path of `playReveal`.
    */
   private watchContext(): void {
     if (this.stopResume || !this.doc || !this.win) return;
@@ -500,6 +597,12 @@ export class AudioEngine {
       context,
       isLoaded: () => this.sequence !== null,
       onResumed: () => {
+        if (this.revealing()) {
+          const pending = this.reveals.map((window) => window.payload);
+          this.stop();
+          for (const reveal of pending) this.playReveal(reveal);
+          return;
+        }
         const { transport } = this.store.getState();
         if (transport.playing && transport.startAt !== null) this.startAt(transport.startAt);
       },
@@ -517,7 +620,18 @@ export class AudioEngine {
 
   /** Sequence callback: read the CURRENT pattern and trigger at the callback's `time`. */
   private onStep(time: number, step: number): void {
-    const grid = this.store.getState().grids[this.gridId];
+    if (this.revealing()) {
+      this.onRevealStep(time, step);
+      return;
+    }
+    this.playGridStep(this.store.getState().grids[this.gridId], step, time);
+    if (this.measureNextStep) this.measureFirstStep(time, step);
+    // Draw runs the callback on the animation frame closest to `time`, in step with the audio.
+    getDraw().schedule(() => this.emit(step), time);
+  }
+
+  /** Triggers one step of `grid` (drums and keys) at audio time `time`. */
+  private playGridStep(grid: SequencerGrid | undefined, step: number, time: number): void {
     for (const id of tracksToTrigger(grid, step)) this.chains.get(id)?.player.start(time);
     const pitches = pitchesToPlay(grid, step);
     if (pitches.length > 0) {
@@ -528,9 +642,128 @@ export class AudioEngine {
         KEYS_VELOCITY,
       );
     }
-    if (this.measureNextStep) this.measureFirstStep(time, step);
-    // Draw runs the callback on the animation frame closest to `time`, in step with the audio.
-    getDraw().schedule(() => this.emit(step), time);
+  }
+
+  private revealing(): boolean {
+    return this.reveals.length > 0;
+  }
+
+  /**
+   * A reveal step: the window that contains `time` decides what sounds, so only steps inside
+   * [start, start + loops · loop) play, exactly. The window's mix goes on when its first
+   * step is scheduled (Tone's lookahead, about 0.1 s, before it sounds).
+   *
+   * The end: the first step past the last window queues the cleanup (stop the Transport,
+   * restore the active grid's mix, clear the playhead) on the Draw scheduler at that step's
+   * time, not with a timer. That step is already silent, so the cleanup only stops a quiet
+   * Transport and updates the UI. Unlike `Transport.stop(endTime)`, it can still be called
+   * off: a side appended before it runs makes it a no-op.
+   */
+  private onRevealStep(time: number, sequenceStep: number): void {
+    if (this.measureNextStep) this.measureFirstStep(time, sequenceStep);
+    for (const window of this.reveals) {
+      const { side, loops, grid } = window.payload;
+      const at = revealStepAt(time - window.startSec, window.bpm, loops);
+      if (!at) continue;
+      if (this.revealMix !== window) this.useRevealMix(window);
+      this.playGridStep(grid, at.step, time);
+      const position: RevealPosition = { side, loop: at.loop, loops, step: at.step };
+      getDraw().schedule(() => {
+        this.emit(at.step);
+        this.emitReveal(position);
+      }, time);
+      return;
+    }
+    const last = this.reveals.at(-1);
+    if (last && time > last.startSec) {
+      getDraw().schedule(() => {
+        if (this.reveals.at(-1) === last) this.stop();
+      }, time);
+    }
+  }
+
+  /**
+   * Adds `window` to the running reveal when it starts on the running loop's step grid at the
+   * same tempo, at or after the last window's end (the server sends side B 300 ms before
+   * side A ends). Snaps it onto that grid, so B's first step is exactly A's end.
+   */
+  private appendReveal(window: RevealWindow): boolean {
+    const first = this.reveals[0];
+    const last = this.reveals.at(-1);
+    if (!first || !last || window.bpm !== first.bpm) return false;
+    const steps = stepsBetween(first.startSec, window.startSec, window.bpm);
+    if (steps === null) return false;
+    const stepSec = loopDurationSec(window.bpm) / STEPS;
+    const startSec = first.startSec + steps * stepSec;
+    // Overlapping the last window (by more than float error) is a new run, not a next side.
+    if (startSec < last.endSec - stepSec / 2) return false;
+    const durationSec = window.endSec - window.startSec;
+    this.reveals.push({ ...window, startSec, endSec: startSec + durationSec });
+    return true;
+  }
+
+  /** A fresh reveal run: the reveal takes the Transport over, whatever was playing. */
+  private startReveal(
+    window: RevealWindow,
+    plan: Exclude<RevealStart, { kind: "over" }>,
+    { toneAt, nowMs, offsetMs }: { toneAt: number; nowMs: number; offsetMs: number },
+  ): void {
+    const transport = getTransport();
+    transport.stop();
+    transport.position = 0;
+    getDraw().cancel(0); // drop the old run's queued playhead and cleanup
+    transport.bpm.value = window.bpm;
+    this.effects?.delay.delayTime.rampTo(eighthNoteSec(window.bpm), MIX_RAMP_SEC);
+    this.reveals = [window];
+    this.useRevealMix(window);
+    let plannedToneSec: number;
+    if (plan.kind === "late") {
+      plannedToneSec = toneAt + plan.leadSec;
+      transport.start(plannedToneSec, plan.positionSec);
+    } else {
+      plannedToneSec = toneAt + plan.delaySec;
+      transport.start(plannedToneSec);
+    }
+    this.recordStart({
+      startAtMs: window.payload.startAt,
+      offsetMs,
+      bpm: window.bpm,
+      plannedToneSec,
+      plannedServerMs: audioTimeToServerMs(plannedToneSec, toneAt, nowMs, offsetMs),
+      lateJoin: plan.kind === "late",
+      positionSec: plan.kind === "late" ? plan.positionSec : 0,
+    });
+  }
+
+  private useRevealMix(window: RevealWindow): void {
+    this.revealMix = window;
+    this.applyMixOf(window.payload.grid);
+  }
+
+  /** Ends a reveal (stop, or its end): the room's tempo and active grid's mix come back. */
+  private clearReveal(): void {
+    if (!this.revealing()) return;
+    this.reveals = [];
+    this.revealMix = null;
+    if (this.sequence) getTransport().bpm.value = this.bpm;
+    this.effects?.delay.delayTime.rampTo(eighthNoteSec(this.bpm), MIX_RAMP_SEC);
+    this.applyGridMix();
+    this.emitReveal(null);
+  }
+
+  private emitReveal(next: RevealPosition | null): void {
+    const current = this.reveal;
+    const same =
+      next === current ||
+      (next !== null &&
+        current !== null &&
+        next.side === current.side &&
+        next.loop === current.loop &&
+        next.loops === current.loops &&
+        next.step === current.step);
+    if (same) return;
+    this.reveal = next;
+    this.revealListeners.forEach((listener) => listener());
   }
 
   /** Builds one track's mix nodes with its latest mix (see `MixNodes`). */
@@ -575,13 +808,23 @@ export class AudioEngine {
 
   /** The active grid's whole mix, from the store. */
   private applyGridMix(): void {
-    const grid = this.store.getState().grids[this.gridId];
+    this.applyMixOf(this.store.getState().grids[this.gridId]);
+  }
+
+  /** A grid's whole mix, every track and the keys. */
+  private applyMixOf(grid: MixGrid | undefined): void {
     for (const track of grid?.tracks ?? []) this.setTrack(track.id, track);
     if (grid?.keys) this.setTrack(KEYS_TRACK_ID, grid.keys);
   }
 
   /** Store → transport, through the pure `planTransport` decision. */
   private followTransport(prev: TransportView, next: TransportView): void {
+    if (this.revealing()) {
+      // The reveal owns the Transport (#40): keep the room's tempo for afterwards, play on.
+      // When it ends the engine stays stopped; a later store start starts it again.
+      this.bpm = clampTransportBpm(next.bpm) ?? this.bpm;
+      return;
+    }
     const plan = planTransport(prev, next, this.now() + this.getOffset());
     switch (plan.kind) {
       case "none":
