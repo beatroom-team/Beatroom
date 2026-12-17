@@ -43,6 +43,16 @@ describe("scoring criteria (#44, plan §7)", () => {
       expect(scoreGroove(withSteps({ kick: [0] }))).toBe(6.25);
       expect(scoreGroove(withSteps({ snare: [4] }))).toBe(12.5);
     });
+
+    it("rejects wall-of-noise spam (>50% density) and four-on-the-floor snare copies", () => {
+      const allSteps = Array.from({ length: STEPS }, (_, i) => i);
+      expect(scoreGroove(withSteps({ kick: allSteps, snare: allSteps, clap: allSteps }))).toBe(0);
+
+      // Snare stomping identically on all 4 downbeats [0, 4, 8, 12] earns no backbeat points
+      expect(
+        scoreGroove(withSteps({ kick: bothBars([0, 4, 8, 12]), snare: bothBars([0, 4, 8, 12]) })),
+      ).toBe(12.5);
+    });
   });
 
   describe("scoreDensity", () => {
@@ -64,25 +74,28 @@ describe("scoring criteria (#44, plan §7)", () => {
   });
 
   describe("scoreSyncopation", () => {
-    it("gives full 15 pts at exact 20% and 50% offbeat boundaries", () => {
-      // 10 notes total, 2 on odd indices => exactly 20%
+    it("gives full 15 pts inside the tuned 18%-45% offbeat band", () => {
+      // 10 notes total, 2 on odd indices => 20% (inside 18-45%)
       const at20 = withSteps({ kick: [0, 2, 4, 6, 8, 10, 12, 14, 1, 3] });
       expect(scoreSyncopation(at20)).toBe(15);
 
-      // 4 notes total, 2 on odd indices => exactly 50%
-      const at50 = withSteps({ kick: [0, 1, 4, 5] });
-      expect(scoreSyncopation(at50)).toBe(15);
+      // 9 notes total, 4 on odd indices => 44.4% (inside 18-45%)
+      const at44 = withSteps({ kick: [0, 2, 4, 6, 8, 1, 3, 5, 7] });
+      expect(scoreSyncopation(at44)).toBe(15);
     });
 
-    it("gives 0 for empty grid, 0 for all on-beat, and scales down outside 20%-50%", () => {
+    it("gives 0 for empty, all on-beat, or solid 16th-note spam (>75% density) and scales outside 18%-45%", () => {
       expect(scoreSyncopation(createEmptyGrid())).toBe(0);
       expect(scoreSyncopation(withSteps({ kick: [0, 4, 8, 12] }))).toBe(0);
-      // 10% offbeat => half of 15 = 7.5
+      // 10% offbeat => linear falloff below 18%
       expect(
         scoreSyncopation(withSteps({ kick: [0, 2, 4, 6, 8, 10, 12, 14, 1, 0], snare: [0] })),
       ).toBeGreaterThan(0);
       // 100% offbeat => 0
       expect(scoreSyncopation(withSteps({ kick: [1, 3, 5, 7] }))).toBe(0);
+      // Solid 32-step wall-of-noise spam (>75% density) is excluded from syncopation
+      const allSteps = Array.from({ length: STEPS }, (_, i) => i);
+      expect(scoreSyncopation(withSteps({ kick: allSteps, hat: allSteps }))).toBe(0);
     });
   });
 
@@ -105,8 +118,8 @@ describe("scoring criteria (#44, plan §7)", () => {
         hat: [0, 4],
         clap: [0, 4],
       });
-      // 4 active tracks (10 pts) + 1/4 distinct (2.5 pts) = 12.5
-      expect(scoreVariety(duplicate)).toBe(12.5);
+      // 1 unique pattern / 4 target (2.5 pts) + 1/4 distinct (2.5 pts) = 5
+      expect(scoreVariety(duplicate)).toBe(5);
     });
   });
 
