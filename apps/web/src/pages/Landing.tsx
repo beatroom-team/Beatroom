@@ -14,6 +14,8 @@ import { Input } from "../components/ui/Input";
 import { useToast } from "../components/ui/Toast";
 import { cx } from "../components/ui/cx";
 import { ConsoleScene } from "../landing/ConsoleScene";
+import { Snow } from "../landing/Snow";
+import { StudioBackdrop } from "../landing/StudioBackdrop";
 import { ModePreview } from "../landing/ModePreviews";
 import "../landing/landing.css";
 import { chapterAt, chapterPhase, elementPhase, scrollProgress } from "../landing/scrollStory";
@@ -177,7 +179,10 @@ export function Landing() {
   const active = chapterAt(progress, CHAPTERS.length);
 
   return (
-    <div className="landing-theme min-h-dvh font-sans">
+    <div className="landing-theme relative isolate min-h-dvh font-sans">
+      {/* A blurred studio behind the page, and snow for the winter holidays. */}
+      <StudioBackdrop className="fixed inset-0 -z-20" />
+      <Snow className="fixed inset-0 -z-10" />
       <nav aria-label="Main" className="sticky top-0 z-20 border-b border-ink/5 bg-surface-800/90">
         <div className="mx-auto flex max-w-[1320px] items-center gap-6 px-6 py-3.5 md:px-8">
           <a
