@@ -57,8 +57,11 @@ export const PHASE_DURATIONS_MS = {
   voting: 30_000,
 } as const;
 
-/** Number of loops each side plays during Reveal (plan §2.2, §6.5). */
+/** Fewest loops each side plays during Reveal (plan §2.2, §6.5). */
 export const REVEAL_LOOPS = 2;
+
+/** Each side plays whole loops for at least this long during Reveal (plan §2.2, §6.5). */
+export const REVEAL_MIN_SIDE_MS = 15_000;
 
 /** Grace period before a mid-match disconnect triggers forfeit/reset (plan §6.4, §15). */
 export const RECONNECT_GRACE_MS = 30_000;

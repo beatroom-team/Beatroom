@@ -1,4 +1,4 @@
-import { STEPS } from "./constants.js";
+import { REVEAL_LOOPS, REVEAL_MIN_SIDE_MS, STEPS } from "./constants.js";
 
 /** One 16-step bar in 4/4 time contains 4 quarter-note beats (plan §8, §9.1). */
 const STEPS_PER_BEAT = 4;
@@ -68,6 +68,17 @@ export function pickBestSample(samples: readonly ClockSample[]): ClockSample | n
 export function loopDurationSec(bpm: number): number {
   assertValidBpm(bpm);
   return (SECONDS_PER_MINUTE / bpm) * BEATS_PER_BAR;
+}
+
+/**
+ * Whole loops each side plays during Reveal at `bpm` (plan §2.2, §6.5): enough to last
+ * at least REVEAL_MIN_SIDE_MS, and never fewer than REVEAL_LOOPS.
+ */
+export function revealLoops(bpm: number): number {
+  const loopMs = loopDurationSec(bpm) * MS_PER_SECOND;
+  // Round first so float noise (e.g. 15000 / 2000.0000001) never adds a loop.
+  const needed = Math.ceil(Math.round((REVEAL_MIN_SIDE_MS / loopMs) * 1e6) / 1e6);
+  return Math.max(REVEAL_LOOPS, needed);
 }
 
 /**

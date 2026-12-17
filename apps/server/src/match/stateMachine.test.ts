@@ -7,6 +7,7 @@ const ALL_EVENTS: MatchEvent[] = [
   "THEME_DRAW_ENDED",
   "BUILD_ENDED",
   "REVEAL_ENDED",
+  "REVEAL_ENDED_NO_SPECTATORS",
   "VOTING_ENDED",
   "REMATCH",
   "DISCONNECT_TIMEOUT",
@@ -18,6 +19,7 @@ const ALLOWED: [Phase, MatchEvent, Phase][] = [
   ["build", "BUILD_ENDED", "reveal"],
   ["build", "DISCONNECT_TIMEOUT", "lobby"],
   ["reveal", "REVEAL_ENDED", "voting"],
+  ["reveal", "REVEAL_ENDED_NO_SPECTATORS", "results"],
   ["voting", "VOTING_ENDED", "results"],
   ["results", "REMATCH", "lobby"],
 ];

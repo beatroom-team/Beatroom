@@ -109,6 +109,8 @@ export function MatchView({
   const gridA = useRoomStore(selectGridA);
   const gridB = useRoomStore(selectGridB);
   const [shareOpen, setShareOpen] = useState(false);
+  const transport = useRoomStore(selectTransport);
+  const playheadStep = useEngineStep();
 
   const mySide = spectator ? undefined : users.find((u) => u.id === me.id)?.side;
   const myTracks = useRoomStore(selectTracks(mySide ?? "A"));
@@ -218,6 +220,12 @@ export function MatchView({
                     teammates: teammates.map((u) => u.nickname),
                     cursorChannel: teamCursors,
                     me,
+                    transport: {
+                      playing: transport.playing,
+                      step: playheadStep,
+                      onPlay: sendPlay,
+                      onStop: sendStop,
+                    },
                   }
                 : {})}
             />
@@ -259,6 +267,7 @@ export function MatchView({
               results={results}
               players={players}
               votes={votes}
+              noSpectators={!users.some((u) => u.role === "spectator")}
               spectator={spectator}
               people={users}
               colorFor={colorFor}
@@ -278,6 +287,8 @@ interface MatchResultsProps {
   results: MatchResultsPayload;
   players: Record<Side, string[]>;
   votes: { A: number; B: number };
+  /** Nobody watched, so Voting was skipped (plan §6.4). */
+  noSpectators: boolean;
   spectator: boolean;
   people: readonly RoomUser[];
   colorFor: (userId: string) => string;
@@ -294,6 +305,7 @@ function MatchResults({
   results,
   players,
   votes,
+  noSpectators,
   spectator,
   people,
   colorFor,
@@ -326,6 +338,7 @@ function MatchResults({
         results={results}
         players={players}
         votes={votes}
+        noSpectators={noSpectators}
         canRematch={!spectator}
         onRematch={() => matchStore.getState().rematch()}
         onSeeRecords={() => show("A")}

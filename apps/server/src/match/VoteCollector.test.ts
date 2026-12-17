@@ -1,7 +1,7 @@
 import { ERROR_CODES } from "@beatroom/shared";
 import { describe, expect, it } from "vitest";
 import { RoomManager } from "../rooms/RoomManager.js";
-import { castSpectatorVote, resetVotes } from "./VoteCollector.js";
+import { castSpectatorVote, hasSpectators, resetVotes } from "./VoteCollector.js";
 
 describe("VoteCollector (#46)", () => {
   it("enforces Voting phase, spectator role, one vote per spectator, and early completion", () => {
@@ -69,5 +69,32 @@ describe("VoteCollector (#46)", () => {
     resetVotes(room);
     expect(room.match!.votes).toEqual({ A: 0, B: 0 });
     expect(room.match!.votedBy.size).toBe(0);
+  });
+
+  it("reports whether any spectator is in the room", () => {
+    const rooms = new RoomManager();
+    const room = rooms.createRoom("duel");
+    expect(hasSpectators(room)).toBe(false);
+
+    rooms.addUser({
+      roomCode: room._id,
+      socketId: "sp1",
+      nickname: "Alice",
+      color: "#00ffaa",
+      role: "player",
+    });
+    expect(hasSpectators(room)).toBe(false);
+
+    rooms.addUser({
+      roomCode: room._id,
+      socketId: "sv1",
+      nickname: "Jury1",
+      color: "#ffffff",
+      role: "spectator",
+    });
+    expect(hasSpectators(room)).toBe(true);
+
+    rooms.removeUser("sv1");
+    expect(hasSpectators(room)).toBe(false);
   });
 });

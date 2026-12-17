@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { LiveCursors, type CursorChannel } from "../../components/cursors";
 import { Grid, type GridTrack } from "../../components/grid";
 import { KeysSection } from "../../components/keys";
+import { Button } from "../../components/ui/Button";
 import { Countdown } from "../../components/ui/Countdown";
 import { cx } from "../../components/ui/cx";
 import { constraintChecklist } from "./buildReveal";
@@ -45,6 +46,11 @@ export interface BuildPhaseProps {
   /** Team Battle: teammates' live cursors on the side channel (#34). */
   cursorChannel?: CursorChannel | null;
   me?: { id: string; nickname: string; color: string };
+  /**
+   * Hear your side's beat (plan §2.2): play/stop go to the server, which starts the
+   * transport for your side only. `playing` and `step` come back from the room and engine.
+   */
+  transport?: { playing: boolean; step: number | null; onPlay: () => void; onStop: () => void };
 }
 
 /**
@@ -67,8 +73,10 @@ export function BuildPhase({
   teammates = [],
   cursorChannel = null,
   me,
+  transport,
 }: BuildPhaseProps) {
   const locked = useTimeUp(endsAt, now);
+  const playheadStep = transport?.playing ? transport.step : null;
   const checklist = tracks ? constraintChecklist(theme, tracks) : null;
 
   return (
@@ -101,10 +109,22 @@ export function BuildPhase({
               aria-labelledby="build-grid-title"
               className="flex min-w-0 flex-col gap-3 overflow-x-auto rounded-panel bg-surface-900 p-4 shadow-panel"
             >
-              <h2 id="build-grid-title" className="text-sm font-semibold text-ink-muted">
-                <SideTag mode={mode} side={side} /> · only your {mode === "team" ? "team" : "side"}{" "}
-                can see and hear this
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 id="build-grid-title" className="text-sm font-semibold text-ink-muted">
+                  <SideTag mode={mode} side={side} /> · only your{" "}
+                  {mode === "team" ? "team" : "side"} can see and hear this
+                </h2>
+                {transport && (
+                  <Button
+                    size="sm"
+                    variant={transport.playing ? "secondary" : "primary"}
+                    aria-pressed={transport.playing}
+                    onClick={transport.playing ? transport.onStop : transport.onPlay}
+                  >
+                    {transport.playing ? "Stop" : "Play my beat"}
+                  </Button>
+                )}
+              </div>
               {teammates.length > 0 && (
                 <p className="text-sm text-ink-muted">
                   Sharing this grid with {teammates.join(" & ")}
@@ -116,7 +136,7 @@ export function BuildPhase({
                     label={`${sideName(mode, side)} grid`}
                     tracks={tracks}
                     colorFor={colorFor}
-                    playheadStep={null}
+                    playheadStep={playheadStep}
                     onToggle={onToggle}
                     readOnly={locked}
                   />
@@ -126,7 +146,7 @@ export function BuildPhase({
                   label={`${sideName(mode, side)} grid`}
                   tracks={tracks}
                   colorFor={colorFor}
-                  playheadStep={null}
+                  playheadStep={playheadStep}
                   onToggle={onToggle}
                   readOnly={locked}
                 />
@@ -137,7 +157,7 @@ export function BuildPhase({
                 label={`${sideName(mode, side)} keys`}
                 notes={notes}
                 colorFor={colorFor}
-                playheadStep={null}
+                playheadStep={playheadStep}
                 onToggle={onToggleNote}
                 onPreview={onPreviewNote}
                 readOnly={locked}

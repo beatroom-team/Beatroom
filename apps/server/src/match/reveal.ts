@@ -3,6 +3,7 @@ import {
   loopDurationSec,
   PLAY_SCHEDULE_LEAD_MS,
   REVEAL_LOOPS,
+  revealLoops,
   type RevealPlayPayload,
 } from "@beatroom/shared";
 import { roomChannel } from "../rooms/channels.js";
@@ -28,8 +29,9 @@ export function computeRevealSchedule(
 }
 
 /**
- * Schedules synchronized 2-loop playback of Side A followed by Side B during Reveal,
- * then invokes `onRevealDone` to transition into Voting (plan §6.5, §6.6, §10.3).
+ * Schedules synchronized playback of Side A followed by Side B during Reveal, each for
+ * `revealLoops(bpm)` loops (at least REVEAL_MIN_SIDE_MS), then invokes `onRevealDone`
+ * (plan §6.5, §6.6, §10.3).
  */
 export function startRevealPlayback(
   io: BeatroomIO,
@@ -45,7 +47,8 @@ export function startRevealPlayback(
   const gridB = room.grids.B;
   if (!gridA || !gridB) return;
 
-  const schedule = computeRevealSchedule(now(), room.bpm, REVEAL_LOOPS);
+  const loops = revealLoops(room.bpm);
+  const schedule = computeRevealSchedule(now(), room.bpm, loops);
   match.phaseEndsAt = schedule.endsAt;
 
   const emitSide = (side: "A" | "B", startAt: number) => {
@@ -54,7 +57,7 @@ export function startRevealPlayback(
       grid: side === "A" ? gridA : gridB,
       bpm: room.bpm,
       startAt,
-      loops: REVEAL_LOOPS,
+      loops,
     };
     io.to(roomChannel(room._id)).emit(EVENTS.REVEAL_PLAY, payload);
   };

@@ -59,6 +59,14 @@ export function castSpectatorVote(room: LiveRoom, user: LiveUser, side: Side): C
   };
 }
 
+/** Whether anyone in the room may vote; with no spectators the match skips Voting (plan §6.4). */
+export function hasSpectators(room: LiveRoom): boolean {
+  for (const user of room.users.values()) {
+    if (user.role === "spectator") return true;
+  }
+  return false;
+}
+
 /** Clears vote totals and voter registry at the start of a new Voting phase or rematch. */
 export function resetVotes(room: LiveRoom): void {
   if (!room.match) return;

@@ -8,7 +8,7 @@ import type { JudgeCommentGenerator } from "../scoring/judge.js";
 import { emitMatchResults } from "./results.js";
 import { startRevealPlayback } from "./reveal.js";
 import { transitionPhase, type MatchEvent } from "./stateMachine.js";
-import { resetVotes } from "./VoteCollector.js";
+import { hasSpectators, resetVotes } from "./VoteCollector.js";
 
 export type MatchPhaseHooks = {
   onPhaseEntered?: (room: LiveRoom, phase: Phase) => void;
@@ -135,7 +135,11 @@ export class MatchManager {
         this.io,
         room,
         () => {
-          this.transition(room, "REVEAL_ENDED");
+          // Nobody can vote without spectators: go straight to the results (plan §6.4).
+          this.transition(
+            room,
+            hasSpectators(room) ? "REVEAL_ENDED" : "REVEAL_ENDED_NO_SPECTATORS",
+          );
         },
         this.now,
       );
