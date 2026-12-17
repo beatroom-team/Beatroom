@@ -66,6 +66,42 @@ describe("BuildPhase", () => {
     expect(onToggle).not.toHaveBeenCalled();
   });
 
+  it("plays and stops the side's beat, and moves the playhead while it plays", () => {
+    const onPlay = vi.fn();
+    const onStop = vi.fn();
+    const props = {
+      theme,
+      endsAt: 180_000,
+      now: () => 0,
+      side: "A" as const,
+      tracks,
+      colorFor: () => "#fff",
+      onToggle: vi.fn(),
+    };
+    const { rerender } = render(
+      <BuildPhase {...props} transport={{ playing: false, step: 2, onPlay, onStop }} />,
+    );
+    // Stopped: no playhead, even if the engine still reports a step.
+    expect(screen.getByRole("button", { name: "Kick, step 3" })).not.toHaveAttribute(
+      "aria-current",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Play my beat" }));
+    expect(onPlay).toHaveBeenCalledTimes(1);
+
+    rerender(<BuildPhase {...props} transport={{ playing: true, step: 2, onPlay, onStop }} />);
+    expect(screen.getByRole("button", { name: "Kick, step 3" })).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it("has no play button without a transport (spectators)", () => {
+    render(<BuildPhase theme={theme} endsAt={180_000} now={() => 0} />);
+    expect(screen.queryByRole("button", { name: "Play my beat" })).not.toBeInTheDocument();
+  });
+
   it("shows spectators the theme but no grid", () => {
     render(<BuildPhase theme={theme} endsAt={180_000} now={() => 0} />);
     expect(screen.getByRole("heading", { name: "Both sides are building" })).toBeInTheDocument();

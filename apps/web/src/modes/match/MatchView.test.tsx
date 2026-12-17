@@ -172,6 +172,40 @@ describe("MatchView on the server's match (#41)", () => {
     expect(screen.queryByRole("button", { name: /End the build/ })).not.toBeInTheDocument();
   });
 
+  it("lets a player hear their own beat in the build; Play/Stop wait for the server", () => {
+    server.seat({ side: "B", ready: true }, { B: createEmptyGrid() });
+    renderMatch();
+    act(() => {
+      matchStore.getState().receiveMatchStarted({ theme: THEME, buildEndsAt: LOCAL_NOW + 61_000 });
+      matchStore.getState().receivePhaseChanged({ phase: "build", endsAt: LOCAL_NOW + 61_000 });
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Play my beat" }));
+    expect(roomSent).toEqual([{ kind: "play" }]);
+    // Not optimistic: it plays once transport-started comes back on the side channel.
+    expect(screen.getByRole("button", { name: "Play my beat" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    act(() => roomStore.getState().receiveTransportStarted({ bpm: 85, startAt: 200_000 }));
+    expect(screen.getByRole("button", { name: "Stop" })).toHaveAttribute("aria-pressed", "true");
+
+    // The playhead follows the engine.
+    act(() => fakeAudioEngine.emitStep(3));
+    expect(screen.getByRole("button", { name: "Kick, step 4" })).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(roomSent).toEqual([{ kind: "play" }, { kind: "stop" }]);
+    act(() => {
+      roomStore.getState().receiveTransportStopped();
+      fakeAudioEngine.emitStep(null);
+    });
+    expect(screen.getByRole("button", { name: "Play my beat" })).toBeInTheDocument();
+  });
+
   it("shows spectators the build without any grid", () => {
     roomStore.getState().hydrate({ ...roomState({ role: "spectator" }, {}) });
     renderMatch("spectator");
@@ -263,6 +297,8 @@ describe("MatchView on the server's match (#41)", () => {
     expect(screen.getByRole("heading", { name: "Side B wins!" })).toBeInTheDocument();
     expect(screen.getByText(/B swung harder\./)).toBeInTheDocument();
     expect(screen.queryByText(/Sample scores/)).not.toBeInTheDocument();
+    // Nobody watched, so the server skipped Voting and the vote column says why.
+    expect(screen.getByRole("row", { name: /Votes/ })).toHaveTextContent("No spectators");
 
     fireEvent.click(screen.getByRole("button", { name: "Rematch" }));
     expect(matchSent).toEqual([{ kind: "rematch" }]);

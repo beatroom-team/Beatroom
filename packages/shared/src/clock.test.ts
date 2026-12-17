@@ -5,7 +5,9 @@ import {
   loopPosition,
   nextBarBoundary,
   pickBestSample,
+  revealLoops,
 } from "./clock.js";
+import { BPM_MAX, BPM_MIN, REVEAL_LOOPS, REVEAL_MIN_SIDE_MS } from "./constants.js";
 
 describe("computeOffset", () => {
   it("computes positive offset when client clock is behind server", () => {
@@ -140,5 +142,29 @@ describe("nextBarBoundary", () => {
   it("returns startAt for negative elapsed (before scheduled start)", () => {
     expect(nextBarBoundary(10_000, 120, 9_700)).toBe(10_000);
     expect(nextBarBoundary(10_000, 120, 9_999)).toBe(10_000);
+  });
+});
+
+describe("revealLoops", () => {
+  it("plays whole loops for at least REVEAL_MIN_SIDE_MS per side", () => {
+    // 120 BPM: 2 s loops, 15 s needs 7.5 → 8 loops (16 s).
+    expect(revealLoops(120)).toBe(8);
+    // 90 BPM: 2.667 s loops → 6 loops (16 s).
+    expect(revealLoops(90)).toBe(6);
+    // 60 BPM: 4 s loops → 4 loops (16 s).
+    expect(revealLoops(60)).toBe(4);
+  });
+
+  it("adds no loop when the minimum is an exact multiple", () => {
+    // 96 BPM: 2.5 s loops, exactly 6 of them make 15 s.
+    expect(revealLoops(96)).toBe(6);
+  });
+
+  it("never plays fewer than REVEAL_LOOPS and always lasts the minimum", () => {
+    for (let bpm = BPM_MIN; bpm <= BPM_MAX; bpm++) {
+      const loops = revealLoops(bpm);
+      expect(loops).toBeGreaterThanOrEqual(REVEAL_LOOPS);
+      expect(loops * loopDurationSec(bpm) * 1000).toBeGreaterThanOrEqual(REVEAL_MIN_SIDE_MS - 1e-6);
+    }
   });
 });

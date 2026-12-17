@@ -40,9 +40,9 @@ A match has fixed phases driven by a server-side timer:
 
 1. **Lobby:** players pick a side, press Ready.
 2. **Theme draw:** the server draws a theme and constraints, e.g. *"Lo-fi, 85 BPM, max 4 tracks, clap only on the offbeat"*.
-3. **Build (3 min):** each side edits its own private grid. Opponents cannot see or hear it. In 2v2, teammates share a grid and see each other's cursors.
-4. **Reveal:** each side's loop is played for everyone, in sync, 2 loops each.
-5. **Voting (30 s):** spectators vote for their favorite. Players cannot vote.
+3. **Build (3 min):** each side edits its own private grid. Opponents cannot see or hear it. Players can play and stop their own side's loop ("Play my beat"); it plays on that side's channel only. In 2v2, teammates share a grid and see each other's cursors.
+4. **Reveal:** each side's loop is played for everyone, in sync, as many whole loops as last at least 15 s (`revealLoops(bpm)`, never fewer than 2).
+5. **Voting (30 s):** spectators vote for their favorite. Players cannot vote. With no spectators in the room, Voting is skipped and the match goes straight to Results.
 6. **Results:** algorithmic score + vote score, the breakdown and a short judge comment. Rematch button.
 7. **Outcome (a view, not a server phase):** from Results, anyone can open the outcome screen (§2.5) and switch between the two sides' records. While the match is in Results, players can play and stop the loop for the whole room; BPM changes stay Build-only, and the loop stops when the match leaves Results (rematch). A side's own loop from Build also stops when the match leaves Build, so the Reveal owns the audio and Results starts the loop from a fresh `startAt`.
 
@@ -404,7 +404,8 @@ stateDiagram-v2
     Lobby --> ThemeDraw: all players ready
     ThemeDraw --> Build: 5 s countdown
     Build --> Reveal: 3 min timer ends
-    Reveal --> Voting: both sides played twice
+    Reveal --> Voting: both sides played (15 s+ each), spectators present
+    Reveal --> Results: both sides played, no spectators
     Voting --> Results: 30 s timer ends or all spectators voted
     Results --> Lobby: rematch
     Results --> [*]: leave
@@ -439,8 +440,8 @@ sequenceDiagram
     S-->>A: reveal-play {side A pattern, startAt}
     S-->>B: reveal-play {side A pattern, startAt}
     S-->>V: reveal-play {side A pattern, startAt}
-    Note over A,V: Same for side B after 2 loops
-    S-->>V: phase-changed {voting, endsAt}
+    Note over A,V: Same for side B after side A's loops (15 s+)
+    S-->>V: phase-changed {voting, endsAt} (skipped with no spectators)
     V->>S: cast-vote {side}
     S-->>V: vote-progress {votesA, votesB}
     S->>S: compute algorithmic scores, request judge comment

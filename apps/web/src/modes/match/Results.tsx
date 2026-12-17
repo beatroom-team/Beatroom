@@ -16,6 +16,8 @@ export interface ResultsProps {
   results: MatchResults;
   players: Record<Side, readonly string[]>;
   votes: VoteCounts;
+  /** Nobody watched, so nobody voted: the vote column says so (plan §6.4, §7). */
+  noSpectators?: boolean;
   /** Players can ask for a rematch; spectators only leave. */
   canRematch: boolean;
   onRematch: () => void;
@@ -57,6 +59,7 @@ export function Results({
   results,
   players,
   votes,
+  noSpectators = false,
   canRematch,
   onRematch,
   onSeeRecords,
@@ -172,7 +175,10 @@ export function Results({
                   {SIDES.map((side) => (
                     <td key={side} className="px-3 py-2 text-right tabular-nums text-ink-muted">
                       {formatPoints(scores[side].vote)}
-                      <span className="text-ink-subtle"> · {votesLabel(votes[side])}</span>
+                      <span className="text-ink-subtle">
+                        {" "}
+                        · {noSpectators ? "No spectators" : votesLabel(votes[side])}
+                      </span>
                     </td>
                   ))}
                 </tr>

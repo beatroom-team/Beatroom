@@ -85,6 +85,15 @@ describe("Results", () => {
     expect(row(/Final/)).toHaveTextContent("6670");
   });
 
+  it("says there were no spectators instead of a vote count when nobody watched", () => {
+    renderResults({ votes: { A: 0, B: 0 }, noSpectators: true });
+    const row = within(screen.getByRole("table", { name: "Score breakdown" })).getByRole("row", {
+      name: /Votes/,
+    });
+    expect(row).toHaveTextContent("No spectators");
+    expect(row).not.toHaveTextContent("No votes yet");
+  });
+
   it("shows the judge comment", () => {
     renderResults();
     expect(screen.getByText(/hats danced around the beat/)).toBeInTheDocument();

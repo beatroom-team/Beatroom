@@ -5,6 +5,8 @@ export type MatchEvent =
   | "THEME_DRAW_ENDED"
   | "BUILD_ENDED"
   | "REVEAL_ENDED"
+  /** Reveal ended with no spectator in the room: nobody can vote (plan §6.4). */
+  | "REVEAL_ENDED_NO_SPECTATORS"
   | "VOTING_ENDED"
   | "REMATCH"
   | "DISCONNECT_TIMEOUT";
@@ -22,6 +24,7 @@ const TRANSITIONS: Record<Phase, Partial<Record<MatchEvent, Phase>>> = {
   },
   reveal: {
     REVEAL_ENDED: "voting",
+    REVEAL_ENDED_NO_SPECTATORS: "results",
   },
   voting: {
     VOTING_ENDED: "results",

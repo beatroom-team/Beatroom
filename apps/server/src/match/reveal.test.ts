@@ -3,7 +3,7 @@ import {
   loopDurationSec,
   PHASE_DURATIONS_MS,
   PLAY_SCHEDULE_LEAD_MS,
-  REVEAL_LOOPS,
+  revealLoops,
   type PhaseChangedPayload,
   type RevealPlayPayload,
 } from "@beatroom/shared";
@@ -40,10 +40,17 @@ describe("synced reveal schedule (#39)", () => {
     vi.useRealTimers();
   });
 
-  it("plays Side A for 2 loops, then Side B for 2 loops, then transitions to Voting", () => {
+  it("plays Side A, then Side B, at least 15 s each, then transitions to Voting", () => {
     const rooms = new RoomManager({ now: () => Date.now() });
     const room = rooms.createRoom("duel");
-    room.bpm = 120; // 2 s per loop => 4000 ms per side (2 loops)
+    rooms.addUser({
+      roomCode: room._id,
+      socketId: "s_spec",
+      nickname: "Watcher",
+      color: "#fff",
+      role: "spectator",
+    });
+    room.bpm = 120; // 2 s per loop => 8 loops, 16000 ms per side
     room.grids.A!.tracks[0]!.pattern[0] = "u_a";
     room.grids.B!.tracks[1]!.pattern[4] = "u_b";
 
@@ -64,13 +71,14 @@ describe("synced reveal schedule (#39)", () => {
         .filter((e) => e.event === EVENTS.REVEAL_PLAY)
         .map((e) => e.payload as RevealPlayPayload);
 
-    const slotMs = Math.ceil(loopDurationSec(120) * REVEAL_LOOPS * 1_000);
-    expect(slotMs).toBe(4_000);
+    const loops = revealLoops(120);
+    const slotMs = Math.ceil(loopDurationSec(120) * loops * 1_000);
+    expect(slotMs).toBe(16_000);
     expect(reveals()).toHaveLength(1);
     expect(reveals()[0]).toMatchObject({
       side: "A",
       bpm: 120,
-      loops: REVEAL_LOOPS,
+      loops,
       startAt: revealStartNow + PLAY_SCHEDULE_LEAD_MS,
     });
     expect(reveals()[0]?.grid.tracks[0]?.pattern[0]).toBe("u_a");
@@ -81,7 +89,7 @@ describe("synced reveal schedule (#39)", () => {
     expect(reveals()[1]).toMatchObject({
       side: "B",
       bpm: 120,
-      loops: REVEAL_LOOPS,
+      loops,
       startAt: revealStartNow + PLAY_SCHEDULE_LEAD_MS + slotMs,
     });
     expect(reveals()[1]?.grid.tracks[1]?.pattern[4]).toBe("u_b");
@@ -95,6 +103,37 @@ describe("synced reveal schedule (#39)", () => {
       .filter((e) => e.event === EVENTS.PHASE_CHANGED)
       .map((e) => (e.payload as PhaseChangedPayload).phase);
     expect(phaseEvents).toEqual(["themeDraw", "build", "reveal", "voting"]);
+
+    manager.clearTimers(room);
+  });
+
+  it("goes straight from Reveal to Results when no spectator is in the room", () => {
+    const rooms = new RoomManager({ now: () => Date.now() });
+    const room = rooms.createRoom("duel");
+    rooms.addUser({
+      roomCode: room._id,
+      socketId: "s_a",
+      nickname: "Ada",
+      color: "#fff",
+      role: "player",
+    });
+    room.bpm = 120;
+
+    const { io, emitted } = createMockIO();
+    const manager = new MatchManager(io, { now: () => Date.now(), log: silentLog });
+
+    manager.transition(room, "ALL_READY");
+    vi.advanceTimersByTime(PHASE_DURATIONS_MS.themeDraw + PHASE_DURATIONS_MS.build);
+    expect(room.match?.phase).toBe("reveal");
+
+    const slotMs = Math.ceil(loopDurationSec(120) * revealLoops(120) * 1_000);
+    vi.advanceTimersByTime(2 * slotMs + PLAY_SCHEDULE_LEAD_MS);
+    expect(room.match?.phase).toBe("results");
+
+    const phaseEvents = emitted
+      .filter((e) => e.event === EVENTS.PHASE_CHANGED)
+      .map((e) => (e.payload as PhaseChangedPayload).phase);
+    expect(phaseEvents).toEqual(["themeDraw", "build", "reveal", "results"]);
 
     manager.clearTimers(room);
   });
