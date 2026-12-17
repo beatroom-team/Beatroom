@@ -110,7 +110,8 @@ Mobile-first. The breakpoints are Tailwind's: `sm` 640, `md` 768, `lg` 1024, `xl
 | -------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------- |
 | Landing                          | Create and join stacked                                           | Side by side                                      |
 | Join                             | One column form                                                   | Same, centered, max ~28 rem                       |
-| Jam / Chaos studio               | Header wraps; grid scrolls sideways inside its panel; mixer below | Grid and (Chaos) ownership side by side from `lg` |
+| Jam studio                       | Header wraps; grid scrolls sideways inside its panel; tool dock along the bottom, open tool under the grid | Grid full width (up to `max-w-screen-2xl`); tool dock on the left edge, icons magnify on hover with a name tag |
+| Chaos studio                     | Header wraps; grid scrolls sideways inside its panel; mixer below | Grid and ownership side by side from `lg` |
 | Duel / Team lobby                | Sides stacked                                                     | Sides side by side                                |
 | Build                            | Constraints above the grid                                        | Constraints in a right column from `xl`           |
 | Reveal                           | Grids stacked                                                     | Grids stacked, playing one highlighted            |

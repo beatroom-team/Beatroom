@@ -26,6 +26,12 @@ beforeEach(() => {
 
 afterEach(() => clockStore.setState({ offset: 0, rtt: null, synced: false }));
 
+/** Opens a studio tool from the dock. */
+const openTool = (name: string) =>
+  fireEvent.click(
+    within(screen.getByRole("toolbar", { name: "Studio tools" })).getByRole("button", { name }),
+  );
+
 function setup() {
   render(
     <MemoryRouter>
@@ -37,15 +43,39 @@ function setup() {
 }
 
 describe("JamView", () => {
-  it("composes the transport, the grid and the mixer", () => {
+  it("composes the transport, the 32-step grid, the dock and the keys tool", () => {
     setup();
     expect(screen.getByRole("toolbar", { name: "Transport" })).toBeInTheDocument();
-    expect(screen.getByRole("grid", { name: "Shared grid" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Track controls" })).toBeInTheDocument();
     const grid = screen.getByRole("grid", { name: "Shared grid" });
     expect(within(grid).getAllByRole("row")).toHaveLength(6);
+    expect(screen.getByRole("button", { name: "Kick, step 32" })).toBeInTheDocument();
+    expect(screen.getByRole("toolbar", { name: "Studio tools" })).toBeInTheDocument();
+    // Keys opens first; the other tools wait in the dock.
     expect(screen.getByRole("grid", { name: "Keys" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Track controls" })).not.toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Arda (you)" })).toBeInTheDocument();
+  });
+
+  it("switches tools from the dock and closes the open one", () => {
+    setup();
+    openTool("Mixer");
+    expect(screen.queryByRole("grid", { name: "Keys" })).not.toBeInTheDocument();
+    const kick = within(screen.getByRole("group", { name: "Kick" }));
+    expect(kick.getByRole("slider", { name: "Volume" })).toBeInTheDocument();
+    expect(kick.queryByRole("slider", { name: "Filter" })).not.toBeInTheDocument();
+
+    openTool("Effects");
+    expect(
+      within(screen.getByRole("group", { name: "Kick" })).getByRole("slider", { name: "Filter" }),
+    ).toBeInTheDocument();
+
+    openTool("Shortcuts");
+    expect(screen.getByRole("heading", { name: "Shortcuts" })).toBeInTheDocument();
+
+    openTool("Shortcuts");
+    expect(screen.queryByRole("heading", { name: "Shortcuts" })).not.toBeInTheDocument();
+    // With every tool closed the grid is still there.
+    expect(screen.getByRole("grid", { name: "Shared grid" })).toBeInTheDocument();
   });
 
   it("makes a beat: toggling a step colors it with my color", () => {
@@ -111,6 +141,7 @@ describe("JamView", () => {
     act(() => roomStore.getState().receiveBpmChanged({ bpm: 95, startAt: null, version: 1 }));
     expect(bpm).toHaveValue(95);
 
+    openTool("Mixer");
     const snare = within(screen.getByRole("group", { name: "Snare" }));
     fireEvent.click(snare.getByRole("button", { name: "Mute" }));
     expect(snare.getByRole("button", { name: "Mute" })).toHaveAttribute("aria-pressed", "true");
@@ -152,9 +183,11 @@ describe("JamView", () => {
 
   it("has a Keys strip in the mixer that mutes the roll", () => {
     setup();
+    openTool("Mixer");
     const keys = within(screen.getByRole("group", { name: "Keys" }));
     fireEvent.click(keys.getByRole("button", { name: "Mute" }));
     expect(roomStore.getState().grids.main!.keys.muted).toBe(true);
+    openTool("Keys");
     expect(screen.getByRole("grid", { name: "Keys (muted)" })).toBeInTheDocument();
   });
 
