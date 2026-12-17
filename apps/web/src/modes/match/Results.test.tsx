@@ -2,7 +2,36 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Results, type ResultsProps } from "./Results";
-import { SAMPLE_RESULTS } from "./standInMatch";
+import type { MatchResults } from "./scoreDisplay";
+
+/** Side B wins on votes despite a lower algorithm score (the 60/40 split, plan §7). */
+const RESULTS: MatchResults = {
+  scores: {
+    A: {
+      groove: 22,
+      density: 16,
+      syncopation: 11,
+      variety: 15,
+      theme: 20,
+      algorithm: 84,
+      vote: 40,
+      final: 66.4,
+    },
+    B: {
+      groove: 18,
+      density: 18,
+      syncopation: 13,
+      variety: 18,
+      theme: 10,
+      algorithm: 77,
+      vote: 60,
+      final: 70.2,
+    },
+  },
+  winner: "B",
+  judgeComment:
+    "Side B's hats danced around the beat and the crowd loved it. Side A nailed the theme but played it safe.",
+};
 
 afterEach(() => {
   vi.useRealTimers();
@@ -13,7 +42,7 @@ function renderResults(props: Partial<ResultsProps> = {}) {
   render(
     <MemoryRouter>
       <Results
-        results={SAMPLE_RESULTS}
+        results={RESULTS}
         players={{ A: ["Ana"], B: ["Ben"] }}
         votes={{ A: 2, B: 3 }}
         canRematch

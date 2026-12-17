@@ -3,8 +3,10 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 import type {
   BpmChangedPayload,
   ErrorPayload,
+  Grid,
   NoteChangedPayload,
   RoomStatePayload,
+  Side,
   TransportStartedPayload,
   User,
   WorkFinishedPayload,
@@ -25,6 +27,7 @@ import {
 import {
   createRoomState,
   presenceUser,
+  roomGrid,
   roomStateFromPayload,
   type GridId,
   type RoomInit,
@@ -92,6 +95,10 @@ export interface RoomActions {
   receiveBpmChanged: (event: BpmChangedPayload) => void;
   receiveTransportStarted: (event: TransportStartedPayload) => void;
   receiveTransportStopped: () => void;
+  /** reveal-play (plan §6.5): the side's grid as the server locked it, now shared. */
+  receiveRevealedGrid: (side: Side, grid: Grid) => void;
+  /** match-started: the server set the room's tempo to the theme's (no bpm-changed). */
+  receiveThemeBpm: (bpm: number) => void;
   setConnection: (status: ConnectionStatus) => void;
   /** The server refused join-room (ROOM_FULL, ROOM_NOT_FOUND …). */
   setJoinError: (error: ErrorPayload | null) => void;
@@ -186,6 +193,9 @@ export function createRoomStore({
       receiveTransportStarted: ({ bpm, startAt }) =>
         set({ bpm, transport: { playing: true, startAt } }),
       receiveTransportStopped: () => set({ transport: { playing: false, startAt: null } }),
+      receiveRevealedGrid: (side, grid) =>
+        set((s) => ({ grids: { ...s.grids, [side]: roomGrid(grid) } })),
+      receiveThemeBpm: (bpm) => set({ bpm }),
       setConnection: (connection) => set({ connection }),
       setJoinError: (joinError) => set({ joinError }),
       reset: () => set({ ...fresh(EMPTY_ROOM), joinError: null }),

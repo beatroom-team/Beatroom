@@ -25,11 +25,3 @@ export function votesLabel(count: number): string {
   if (count === 0) return "No votes yet";
   return `${count} vote${count === 1 ? "" : "s"}`;
 }
-
-/**
- * Plan §6.4: voting closes when its timer ends or every spectator has voted.
- * `spectators` counts who may vote; with none, only the timer closes it.
- */
-export function votingClosed(votes: VoteCounts, spectators: number, timeUp: boolean): boolean {
-  return timeUp || (spectators > 0 && votes.A + votes.B >= spectators);
-}

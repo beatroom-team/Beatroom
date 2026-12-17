@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { voteShares, votesLabel, votingClosed } from "./voting";
+import { voteShares, votesLabel } from "./voting";
 
 describe("voting helpers", () => {
   it("splits votes into whole percentages that add up to 100", () => {
@@ -13,12 +13,5 @@ describe("voting helpers", () => {
     expect(votesLabel(0)).toBe("No votes yet");
     expect(votesLabel(1)).toBe("1 vote");
     expect(votesLabel(12)).toBe("12 votes");
-  });
-
-  it("closes at time up or once every spectator voted", () => {
-    expect(votingClosed({ A: 1, B: 1 }, 3, false)).toBe(false);
-    expect(votingClosed({ A: 2, B: 1 }, 3, false)).toBe(true);
-    expect(votingClosed({ A: 0, B: 0 }, 0, false)).toBe(false);
-    expect(votingClosed({ A: 0, B: 0 }, 3, true)).toBe(true);
   });
 });

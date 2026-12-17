@@ -91,8 +91,11 @@ export class MatchManager {
       match.revealTimer = null;
     }
 
-    // Leaving Results ends the outcome loop (plan §2.5), so a rematch starts silent.
-    if (match.phase === "results" && next !== "results" && room.transport.playing) {
+    // Leaving Build ends a side's practice loop, so the reveal owns the audio and Results
+    // starts the outcome loop from a fresh startAt; leaving Results ends the outcome loop,
+    // so a rematch starts silent (plan §2.2, §2.5).
+    const loopPhase = match.phase === "build" || match.phase === "results";
+    if (loopPhase && next !== match.phase && room.transport.playing) {
       this.io.to(roomChannel(room._id)).emit(EVENTS.TRANSPORT_STOPPED, applyStop(room));
     }
 

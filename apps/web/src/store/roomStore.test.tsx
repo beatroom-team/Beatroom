@@ -252,3 +252,36 @@ describe("transport is not optimistic (#29)", () => {
     });
   });
 });
+
+describe("match data from the server (#41)", () => {
+  it("adds a revealed grid and keeps the other grids by reference", () => {
+    const store = createRoomStore();
+    store.getState().enterRoom({ code: "k7x2mq", mode: "duel" });
+    const own = store.getState().grids.A;
+    const grid = createEmptyGrid();
+    grid.tracks[0]!.pattern[0] = "u-ben";
+    grid.keys.notes.push({ step: 2, pitch: 60, by: "u-ben" });
+
+    store.getState().receiveRevealedGrid("B", grid);
+    const b = store.getState().grids.B!;
+    expect(b.tracks[0]!.pattern[0]).toBe("u-ben");
+    expect(b.keys.notes).toEqual([{ step: 2, pitch: 60, by: "u-ben" }]);
+    expect(b.tracks[0]!.pattern).not.toBe(grid.tracks[0]!.pattern);
+    expect(store.getState().grids.A).toBe(own);
+  });
+
+  it("takes the theme's tempo without touching the transport", () => {
+    const store = createRoomStore();
+    store.getState().receiveThemeBpm(85);
+    expect(store.getState()).toMatchObject({
+      bpm: 85,
+      transport: { playing: false, startAt: null },
+    });
+  });
+
+  it("keeps users' seats from user-joined", () => {
+    const store = createRoomStore();
+    store.getState().userJoined({ ...ME, side: "B", ready: false });
+    expect(store.getState().users).toStrictEqual([{ ...ME, side: "B", ready: false }]);
+  });
+});

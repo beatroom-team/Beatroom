@@ -12,6 +12,7 @@ import { io, type Socket } from "socket.io-client";
 import type { StoreApi } from "zustand/vanilla";
 import { getConfig } from "../config";
 import { clockStore, type ClockStore } from "../store/clockStore";
+import { matchStore, type MatchIntent, type MatchStore } from "../store/matchStore";
 import { roomStore, type RoomIntent, type RoomStore } from "../store/roomStore";
 import { createClockSync, type Timer } from "./clockSync";
 
@@ -46,6 +47,8 @@ export interface SocketClientDeps {
   store: StoreApi<RoomStore>;
   /** Where clock sync keeps the offset (#30). */
   clock: StoreApi<ClockStore>;
+  /** Duel and Team Battle state (#41). */
+  match: StoreApi<MatchStore>;
   connect?: (url: string) => ClientSocket;
   /** Network timer for clock sync, injected in tests. */
   timer?: Timer;
@@ -62,16 +65,17 @@ const isMixTrackId = (id: string): id is MixTrackId =>
   (MIX_TRACK_IDS as readonly string[]).includes(id);
 
 /**
- * One typed socket for the app (guide §6.1): server events go into the room store, and the
- * store's intents go out as events. Every handler is registered once, here, never per join
- * or per render. Components never call `emit`; they call store actions.
- * Clock sync (#30) runs on every connect. Not wired yet: cursors (#34), challenge (#41)
- * and chaos events.
+ * One typed socket for the app (guide §6.1): server events go into the room and match
+ * stores, and their intents go out as events. Every handler is registered once, here, never
+ * per join or per render. Components never call `emit`; they call store actions.
+ * Clock sync (#30) runs on every connect. Challenge events (plan §10.3) feed the match store
+ * (#41), never optimistically. Not wired yet: cursors (#34) and chaos events.
  */
 export function createSocketClient({
   url,
   store,
   clock,
+  match,
   connect = ioConnect,
   timer,
   now,
@@ -84,6 +88,7 @@ export function createSocketClient({
     now,
   });
   const actions = () => store.getState();
+  const matchActions = () => match.getState();
   /** Who to join as; null when not in a room. */
   let identity: JoinRoomPayload | null = null;
   /** From join-room until room-state or an error: an error then means the join failed. */
@@ -123,6 +128,7 @@ export function createSocketClient({
   socket.on(EVENTS.ROOM_STATE, (payload) => {
     joining = false;
     actions().hydrate(payload);
+    matchActions().hydrate(payload.match);
   });
   socket.on(EVENTS.USER_JOINED, ({ user }) => actions().userJoined(user));
   socket.on(EVENTS.USER_LEFT, ({ user }) => actions().userLeft(user));
@@ -134,6 +140,21 @@ export function createSocketClient({
   socket.on(EVENTS.TRANSPORT_STARTED, (event) => actions().receiveTransportStarted(event));
   socket.on(EVENTS.TRANSPORT_STOPPED, () => actions().receiveTransportStopped());
   socket.on(EVENTS.WORK_FINISHED, (event) => actions().receiveWorkFinished(event));
+  // Challenge (plan §10.3). Nothing here is optimistic: the match changes only on these.
+  socket.on(EVENTS.MATCH_STARTED, (event) => {
+    // The server set the room to the theme's tempo without a bpm-changed.
+    actions().receiveThemeBpm(event.theme.bpm);
+    matchActions().receiveMatchStarted(event);
+  });
+  socket.on(EVENTS.PHASE_CHANGED, (event) => matchActions().receivePhaseChanged(event));
+  socket.on(EVENTS.REVEAL_PLAY, (event) => {
+    // Both grids are public from the reveal on (plan §6.5): voting, results and the
+    // outcome loop read the room store.
+    actions().receiveRevealedGrid(event.side, event.grid);
+    matchActions().receiveRevealPlay(event);
+  });
+  socket.on(EVENTS.VOTE_PROGRESS, (event) => matchActions().receiveVoteProgress(event));
+  socket.on(EVENTS.MATCH_RESULTS, (event) => matchActions().receiveMatchResults(event));
   socket.on(EVENTS.ERROR, (error) => {
     if (!joining) {
       actions().receiveError(error);
@@ -146,8 +167,9 @@ export function createSocketClient({
   });
 
   // Store → server. Only while in a room: a reconnect's room-state replaces local edits.
+  const inRoom = () => socket.connected && !joining && identity !== null;
   actions().setSender((intent: RoomIntent) => {
-    if (!socket.connected || joining || !identity) return;
+    if (!inRoom()) return;
     switch (intent.kind) {
       case "play":
         socket.emit(EVENTS.PLAY, {});
@@ -178,12 +200,30 @@ export function createSocketClient({
         return;
     }
   });
+  matchActions().setSender((intent: MatchIntent) => {
+    if (!inRoom()) return;
+    switch (intent.kind) {
+      case "chooseSide":
+        socket.emit(EVENTS.CHOOSE_SIDE, { side: intent.side });
+        return;
+      case "setReady":
+        socket.emit(EVENTS.SET_READY, { ready: intent.ready });
+        return;
+      case "castVote":
+        socket.emit(EVENTS.CAST_VOTE, { side: intent.side });
+        return;
+      case "rematch":
+        socket.emit(EVENTS.REMATCH, {});
+        return;
+    }
+  });
 
   return {
     joinRoom(next) {
       identity = { ...next };
       // Never show the previous room while this one loads.
       actions().reset();
+      matchActions().reset();
       if (socket.connected) {
         join();
         return;
@@ -198,6 +238,7 @@ export function createSocketClient({
       clockSync.stop();
       socket.disconnect();
       actions().setConnection("connecting");
+      matchActions().reset();
     },
   };
 }
@@ -210,6 +251,7 @@ export function getSocketClient(): SocketClient {
     url: getConfig().serverUrl,
     store: roomStore,
     clock: clockStore,
+    match: matchStore,
   });
   return appClient;
 }

@@ -374,6 +374,21 @@ describe("AudioEngine.load", () => {
     expect(tone.FakeSequence.all).toHaveLength(1);
   });
 
+  it("says when it is loaded and calls onLoaded once, after a successful load (#41)", async () => {
+    tone.failing.add("/samples/snare.wav");
+    const onLoaded = vi.fn();
+    const engine = new AudioEngine({ store: createRoomStore(), now: () => NOW_MS, onLoaded });
+    await expect(engine.load()).rejects.toThrow();
+    expect(engine.isLoaded()).toBe(false);
+    expect(onLoaded).not.toHaveBeenCalled();
+
+    tone.failing.clear();
+    await engine.load();
+    await engine.load();
+    expect(engine.isLoaded()).toBe(true);
+    expect(onLoaded).toHaveBeenCalledTimes(1);
+  });
+
   it("resolves at once when already loaded", async () => {
     const { engine } = await loaded();
     const progress: number[] = [];

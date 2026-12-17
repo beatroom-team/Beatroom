@@ -1,202 +1,319 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  createEmptyGrid,
+  type MatchResultsPayload,
+  type RoomStatePayload,
+  type Theme,
+  type User,
+} from "@beatroom/shared";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../../components/ui/Toast";
-import { roomStore } from "../../store/roomStore";
+import { fakeAudioEngine } from "../../test/fakeAudioEngine";
+import { createClockStore } from "../../store/clockStore";
+import { matchStore, type MatchIntent } from "../../store/matchStore";
+import { roomStore, type RoomIntent } from "../../store/roomStore";
 import { MatchView } from "./MatchView";
 
-afterEach(() => {
-  vi.useRealTimers();
-});
+vi.mock("../../audio", () => import("../../test/fakeAudioEngine").then((m) => m.fakeAudioModule));
+
+const THEME: Theme = {
+  title: "Lo-fi",
+  bpm: 85,
+  constraints: [{ kind: "maxTracks", value: 4 }],
+};
+const RESULTS: MatchResultsPayload = {
+  scores: {
+    A: {
+      groove: 20,
+      density: 15,
+      syncopation: 10,
+      variety: 15,
+      theme: 20,
+      algorithm: 80,
+      vote: 25,
+      final: 58,
+    },
+    B: {
+      groove: 18,
+      density: 18,
+      syncopation: 12,
+      variety: 16,
+      theme: 10,
+      algorithm: 74,
+      vote: 75,
+      final: 74.4,
+    },
+  },
+  winner: "B",
+  judgeComment: "B swung harder.",
+};
+
+/** This device's clock; the server is OFFSET ms ahead of it. */
+const LOCAL_NOW = 100_000;
+const BEN: User = {
+  id: "u-ben",
+  nickname: "Ben",
+  color: "#4dd4ac",
+  role: "player",
+  side: "A",
+  ready: true,
+};
+
+let matchSent: MatchIntent[] = [];
+let roomSent: RoomIntent[] = [];
+
+/** room-state as the server sends it to "me" in a Duel. */
+function roomState(me: Partial<User>, grids: RoomStatePayload["grids"]): RoomStatePayload {
+  return {
+    code: "k7x2mq",
+    mode: "duel",
+    maxPlayers: 2,
+    bpm: 120,
+    grids,
+    transport: { playing: false, startAt: null },
+    users: [{ id: "me", nickname: "Arda", color: "#fff", role: "player", ...me }, BEN],
+    version: 1,
+    selfId: "me",
+  };
+}
 
 beforeEach(() => {
-  roomStore.getState().enterRoom({ code: "k7x2mq", mode: "duel" });
+  vi.clearAllMocks();
+  matchSent = [];
+  roomSent = [];
+  matchStore.getState().reset();
+  matchStore.getState().setSender((intent) => matchSent.push(intent));
+  roomStore.getState().setSender((intent) => roomSent.push(intent));
+  roomStore.getState().hydrate(roomState({}, { A: createEmptyGrid() }));
 });
 
-function renderMatch(role: "player" | "spectator" = "player", mode: "duel" | "team" = "duel") {
+function renderMatch(role: "player" | "spectator" = "player", offset = 0) {
+  const clock = createClockStore();
+  clock.getState().setSample({ offset, rtt: 20 });
   render(
     <MemoryRouter>
       <ToastProvider>
         <MatchView
           roomCode="k7x2mq"
-          mode={mode}
+          mode="duel"
           me={{ id: "me", nickname: "Arda", color: "#fff", role }}
-          now={Date.now}
-          rng={() => 0}
+          now={() => LOCAL_NOW}
+          clock={clock}
           shuffleMs={0}
-          countdownMs={5000}
-          buildMs={10_000}
-          lockedMs={1000}
-          practiceReadyMs={3000}
-          spectatorBuildMs={4000}
-          votingMs={10_000}
-          practiceVoteMs={1000}
-          closedMs={500}
+          suspenseMs={0}
         />
       </ToastProvider>
     </MemoryRouter>,
   );
 }
 
-/** Advances fake time a second at a time, letting effects re-arm their timers. */
-function tick(seconds: number) {
-  for (let i = 0; i < seconds; i++) {
-    act(() => {
-      vi.advanceTimersByTime(1000);
-    });
-  }
-}
+/** A room-state seating "me", as the socket client would hydrate it. */
+const server = {
+  seat: (me: Partial<User>, grids: RoomStatePayload["grids"] = { A: createEmptyGrid() }) =>
+    act(() => roomStore.getState().hydrate(roomState(me, grids))),
+};
 
-describe("MatchView (local stand-in)", () => {
-  it("goes lobby → Ready → theme draw → build → locked → reveal → voting → results", () => {
-    vi.useFakeTimers();
+describe("MatchView on the server's match (#41)", () => {
+  it("shows the real seats and sends choose-side and set-ready, changing nothing itself", () => {
     renderMatch();
-    expect(screen.getByText("Waiting for a player on side A")).toBeInTheDocument();
+    expect(screen.getByText("Waiting for a player on side B")).toBeInTheDocument();
+    expect(screen.getByText("Ben")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Join side B" }));
+    expect(matchSent).toEqual([{ kind: "chooseSide", side: "B" }]);
+    // Not optimistic: the seat changes only with the server's room-state.
+    expect(screen.getByText("Waiting for a player on side B")).toBeInTheDocument();
+
+    server.seat({ side: "B" }, { B: createEmptyGrid() });
     expect(screen.getByText("Waiting for Arda to get ready")).toBeInTheDocument();
-
     fireEvent.click(screen.getByRole("button", { name: "Ready" }));
+    expect(matchSent.at(-1)).toEqual({ kind: "setReady", ready: true });
+    expect(screen.getByRole("button", { name: "Ready" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it.each([
+    [0, "0:05"],
+    [2_000, "0:03"],
+    [-2_000, "0:07"],
+  ])("counts the theme draw down in server time (offset %i ms)", (offset, shown) => {
+    renderMatch("player", offset);
+    act(() => {
+      matchStore.getState().receiveMatchStarted({ theme: THEME, buildEndsAt: LOCAL_NOW + 185_000 });
+      matchStore.getState().receivePhaseChanged({ phase: "themeDraw", endsAt: LOCAL_NOW + 5_000 });
+    });
     expect(screen.getByRole("heading", { name: "Lo-fi" })).toBeInTheDocument();
-    expect(screen.getByRole("timer", { name: "Build starts in" })).toHaveTextContent("0:05");
+    expect(screen.getByRole("timer", { name: "Build starts in" })).toHaveTextContent(shown);
+  });
 
+  it("lets a player build only their own side, with the theme's tempo and constraints", () => {
+    server.seat({ side: "B", ready: true }, { B: createEmptyGrid() });
+    renderMatch("player", 1_000);
     act(() => {
-      vi.advanceTimersByTime(5000);
+      matchStore.getState().receiveMatchStarted({
+        theme: THEME,
+        constraints: THEME.constraints,
+        buildEndsAt: LOCAL_NOW + 61_000,
+      });
+      matchStore.getState().receivePhaseChanged({ phase: "build", endsAt: LOCAL_NOW + 61_000 });
     });
-    expect(screen.getByRole("timer", { name: "Build" })).toHaveTextContent("0:10");
-    fireEvent.click(screen.getByRole("button", { name: "Kick, step 1" }));
-    expect(screen.getByRole("button", { name: "Kick, step 1" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(screen.getByRole("timer", { name: "Build" })).toHaveTextContent("1:00");
     expect(screen.getByText("Max 4 tracks")).toBeInTheDocument();
+    expect(fakeAudioEngine.setActiveGrid).toHaveBeenLastCalledWith("B");
 
+    fireEvent.click(screen.getByRole("button", { name: "Kick, step 1" }));
+    expect(roomSent).toEqual([
+      { kind: "toggleStep", gridId: "B", trackId: "kick", step: 0, value: true },
+    ]);
+    // The opponent's grid is never in the room before the reveal, so never shown.
+    expect(screen.getByRole("grid", { name: "Side B grid" })).toBeInTheDocument();
+    expect(screen.queryByRole("grid", { name: /Side A/ })).not.toBeInTheDocument();
+    // No practice skip any more: the server ends the build.
+    expect(screen.queryByRole("button", { name: /End the build/ })).not.toBeInTheDocument();
+  });
+
+  it("shows spectators the build without any grid", () => {
+    roomStore.getState().hydrate({ ...roomState({ role: "spectator" }, {}) });
+    renderMatch("spectator");
     act(() => {
-      vi.advanceTimersByTime(10_000);
+      matchStore.getState().receiveMatchStarted({ theme: THEME, buildEndsAt: LOCAL_NOW + 60_000 });
+      matchStore.getState().receivePhaseChanged({ phase: "build", endsAt: LOCAL_NOW + 60_000 });
     });
-    expect(screen.getByText(/Grids are locked/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Kick, step 2" }));
-    expect(screen.getByRole("button", { name: "Kick, step 2" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
+    expect(screen.getByRole("heading", { name: "Both sides are building" })).toBeInTheDocument();
+    expect(screen.queryByRole("grid")).not.toBeInTheDocument();
+  });
 
+  it("draws the reveal from the reveal-play payloads, and never moves the phase itself", () => {
+    server.seat({ side: "B" }, { B: createEmptyGrid() });
+    renderMatch("player", 500);
+    act(() => matchStore.getState().receivePhaseChanged({ phase: "reveal", endsAt: null }));
+    // A late joiner with no payload.
+    expect(screen.getByText("Reveal in progress…")).toBeInTheDocument();
+
+    const grid = createEmptyGrid();
+    grid.tracks[0]!.pattern[0] = "u-ben";
     act(() => {
-      vi.advanceTimersByTime(1000);
+      roomStore.getState().receiveRevealedGrid("A", grid);
+      matchStore.getState().receiveRevealPlay({
+        side: "A",
+        grid,
+        bpm: 85,
+        startAt: LOCAL_NOW + 500 + 2_000,
+        loops: 2,
+      });
     });
     expect(screen.getByRole("heading", { name: "Side A plays in 2…" })).toBeInTheDocument();
+    expect(matchStore.getState().phase).toBe("reveal");
+  });
 
+  it("shows side A's revealed beat while it plays, and side B only once it is revealed", () => {
+    server.seat({ side: "B" }, { B: createEmptyGrid() });
+    renderMatch();
+    const grid = createEmptyGrid();
     act(() => {
-      vi.advanceTimersByTime(2000 + 2 * 2824 + 100);
+      matchStore.getState().receivePhaseChanged({ phase: "reveal", endsAt: null });
+      roomStore.getState().receiveRevealedGrid("A", grid);
+      matchStore.getState().receiveRevealPlay({
+        side: "A",
+        grid,
+        bpm: 85,
+        startAt: LOCAL_NOW - 100,
+        loops: 2,
+      });
     });
-    expect(screen.getByRole("heading", { name: "Side B is playing" })).toBeInTheDocument();
-    // My side's beat, as I built it, is revealed.
-    expect(screen.getByRole("grid", { name: "Side B beat" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Side A is playing" })).toBeInTheDocument();
+    expect(screen.getByRole("grid", { name: "Side A beat" })).toBeInTheDocument();
+    expect(screen.queryByRole("grid", { name: "Side B beat" })).not.toBeInTheDocument();
+  });
 
-    act(() => {
-      vi.advanceTimersByTime(2 * 2824);
-    });
-    // Players watch the vote but can't cast one.
-    expect(screen.getByRole("heading", { name: "Vote" })).toBeInTheDocument();
+  it("lets spectators vote once; the tally changes only on vote-progress", () => {
+    roomStore.getState().hydrate(roomState({ role: "spectator" }, {}));
+    renderMatch("spectator", -1_000);
+    act(() =>
+      matchStore.getState().receivePhaseChanged({ phase: "voting", endsAt: LOCAL_NOW + 29_000 }),
+    );
+    expect(screen.getByRole("timer", { name: "Voting" })).toHaveTextContent("0:30");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Vote for side A/ }));
+    expect(matchSent).toEqual([{ kind: "castVote", side: "A" }]);
+    expect(screen.getByRole("button", { name: /^Vote for side B/ })).toBeDisabled();
+    expect(screen.getByRole("img", { name: "No votes yet" })).toBeInTheDocument();
+
+    act(() => matchStore.getState().receiveVoteProgress({ A: 1, B: 0 }));
+    expect(screen.getByRole("img", { name: /^Side A 1, side B 0/ })).toBeInTheDocument();
+  });
+
+  it("lets players watch the vote but not cast one", () => {
+    server.seat({ side: "B" });
+    renderMatch();
+    act(() =>
+      matchStore.getState().receivePhaseChanged({ phase: "voting", endsAt: LOCAL_NOW + 30_000 }),
+    );
     expect(screen.getByText(/Spectators are voting/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Vote for side A/ })).not.toBeInTheDocument();
+  });
 
-    // Five practice votes, one a second, close the vote early.
-    tick(5);
-    expect(screen.getByRole("img", { name: /^Side A 5, side B 0/ })).toBeInTheDocument();
-    tick(1);
-    expect(screen.getByRole("heading", { name: "And the winner is…" })).toBeInTheDocument();
-    tick(2);
+  it("waits for match-results, then shows the server's scores and sends rematch", () => {
+    server.seat({ side: "B" });
+    renderMatch();
+    act(() => matchStore.getState().receivePhaseChanged({ phase: "results", endsAt: null }));
+    expect(screen.getByText("Counting the scores…")).toBeInTheDocument();
+
+    act(() => matchStore.getState().receiveMatchResults(RESULTS));
     expect(screen.getByRole("heading", { name: "Side B wins!" })).toBeInTheDocument();
-    expect(screen.getByText(/Sample scores/)).toBeInTheDocument();
-    // My side's real vote count sits next to the sample vote score.
-    expect(screen.getByRole("row", { name: /Votes/ })).toHaveTextContent("5 votes");
+    expect(screen.getByText(/B swung harder\./)).toBeInTheDocument();
+    expect(screen.queryByText(/Sample scores/)).not.toBeInTheDocument();
 
-    // The outcome screen (#139): one record per side, the loop starts as it opens.
+    fireEvent.click(screen.getByRole("button", { name: "Rematch" }));
+    expect(matchSent).toEqual([{ kind: "rematch" }]);
+    // The server answers with phase-changed and the lobby snapshot.
+    expect(screen.getByRole("heading", { name: "Side B wins!" })).toBeInTheDocument();
+    act(() => matchStore.getState().receivePhaseChanged({ phase: "lobby", endsAt: null }));
+    expect(screen.getByRole("button", { name: "Ready" })).toBeInTheDocument();
+  });
+
+  it("starts the outcome loop once through play, and Play/Stop wait for the server", () => {
+    server.seat({ side: "B" }, { A: createEmptyGrid(), B: createEmptyGrid() });
+    renderMatch();
+    act(() => {
+      matchStore.getState().receivePhaseChanged({ phase: "results", endsAt: null });
+      matchStore.getState().receiveMatchResults(RESULTS);
+    });
+    // On the scores, the screen hears the winner.
+    expect(fakeAudioEngine.setActiveGrid).toHaveBeenLastCalledWith("B");
+
     fireEvent.click(screen.getByRole("button", { name: "See the records" }));
     expect(
       screen.getByRole("heading", { name: /^Face-Off Session · .* · Side A$/ }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
+    expect(fakeAudioEngine.setActiveGrid).toHaveBeenLastCalledWith("A");
+    expect(roomSent).toEqual([{ kind: "play" }]);
+
+    act(() => roomStore.getState().receiveTransportStarted({ bpm: 85, startAt: 200_000 }));
     fireEvent.click(screen.getByRole("button", { name: "Side B" }));
-    expect(screen.getByRole("button", { name: "Side B" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("heading", { name: /· Side B$/ })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Back to the scores" }));
-    expect(screen.getByRole("heading", { name: "Side B wins!" })).toBeInTheDocument();
+    expect(fakeAudioEngine.setActiveGrid).toHaveBeenLastCalledWith("B");
+    expect(roomSent).toEqual([{ kind: "play" }]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Rematch" }));
-    expect(screen.getByRole("button", { name: "Ready" })).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(roomSent).toEqual([{ kind: "play" }, { kind: "stop" }]);
+    expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
+    act(() => roomStore.getState().receiveTransportStopped());
+    expect(screen.getByRole("button", { name: "Play the loop" })).toBeInTheDocument();
   });
 
-  it("runs a Team Battle with team names and a teammate on the shared grid", () => {
-    vi.useFakeTimers();
-    renderMatch("player", "team");
-    expect(screen.getByRole("heading", { name: "Tag Team lobby" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Join team A" }));
-    expect(screen.getAllByText(/^Practice \d$/)).toHaveLength(3);
-    expect(screen.getByText("Waiting for Arda to get ready")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Ready" }));
-    tick(5);
-    expect(screen.getByText("Sharing this grid with Practice 1")).toBeInTheDocument();
-    const grid = screen.getByRole("grid", { name: "Team A grid" });
-    expect(within(grid).queryAllByRole("button", { pressed: true })).toHaveLength(0);
-
-    // The practice teammate places a step every 4 s on the grid we share.
-    tick(4);
-    expect(within(grid).queryAllByRole("button", { pressed: true })).toHaveLength(1);
-  });
-
-  it("lets spectators watch the lobby and build, then vote once", () => {
-    vi.useFakeTimers();
+  it("gives spectators the records to hear, with no loop controls and no rematch", () => {
+    roomStore
+      .getState()
+      .hydrate(roomState({ role: "spectator" }, { A: createEmptyGrid(), B: createEmptyGrid() }));
     renderMatch("spectator");
-    expect(screen.getByRole("heading", { name: "Face-Off lobby" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Ready" })).not.toBeInTheDocument();
-    expect(screen.getByText("Spectator")).toBeInTheDocument();
-
     act(() => {
-      vi.advanceTimersByTime(3000);
+      matchStore.getState().receivePhaseChanged({ phase: "results", endsAt: null });
+      matchStore.getState().receiveMatchResults(RESULTS);
     });
-    expect(screen.getByRole("heading", { name: "Lo-fi" })).toBeInTheDocument();
-    act(() => {
-      vi.advanceTimersByTime(5000);
-    });
-    expect(screen.getByRole("heading", { name: "Both sides are building" })).toBeInTheDocument();
-    expect(screen.queryByRole("grid")).not.toBeInTheDocument();
-    // No practice skip button for spectators: controls stay hidden.
-    expect(screen.queryByRole("button", { name: /End the build/ })).not.toBeInTheDocument();
-
-    // Build 4 s, locked 1 s, reveal lead-in 2 s, then 4 loops at 85 BPM (~2.8 s each).
-    tick(4 + 1 + 2 + 12);
-    expect(screen.getByRole("heading", { name: "Vote" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /^Vote for side A/ }));
-    expect(screen.getByRole("button", { name: /^Vote for side A/ })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    expect(screen.getByRole("button", { name: /^Vote for side B/ })).toBeDisabled();
-    expect(screen.getByText("You voted for side A. Thanks!")).toBeInTheDocument();
-  });
-
-  it("builds keys on your own side and reveals them with your beat", () => {
-    vi.useFakeTimers();
-    localStorage.clear();
-    renderMatch();
-    fireEvent.click(screen.getByRole("button", { name: "Join side B" }));
-    fireEvent.click(screen.getByRole("button", { name: "Ready" }));
-    act(() => {
-      vi.advanceTimersByTime(5000);
-    });
-    fireEvent.click(screen.getByRole("button", { name: "D4, step 1" }));
-    expect(roomStore.getState().grids.B!.keys.notes).toEqual([{ step: 0, pitch: 62, by: "me" }]);
-    // The opponent's grid stays private: no side A keys before the reveal.
-    expect(screen.queryByRole("grid", { name: "Side A keys" })).not.toBeInTheDocument();
-
-    // Time up, the locked pause, then the reveal's lead-in and side A's two loops.
-    tick(10 + 1 + 2 + 8);
-    expect(screen.getByRole("grid", { name: "Side B keys" })).toHaveAttribute(
-      "aria-readonly",
-      "true",
-    );
+    expect(screen.queryByRole("button", { name: "Rematch" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "See the records" }));
+    expect(screen.queryByRole("button", { name: "Play the loop" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Stop" })).not.toBeInTheDocument();
+    expect(roomSent).toEqual([]);
   });
 });
