@@ -4,6 +4,7 @@ import type { Express } from "express";
 import { Server as SocketIOServer, type Socket } from "socket.io";
 import { createApp } from "./app.js";
 import { ChaosEngine } from "./chaos/ChaosEngine.js";
+import { MatchArchive, MongooseMatchRepository, type MatchRepository } from "./db/MatchArchive.js";
 import {
   MongooseRoomRepository,
   PersistenceService,
@@ -30,6 +31,7 @@ export type BeatroomServerBundle = {
   rooms: RoomManager;
   persistence: PersistenceService;
   matchManager: MatchManager;
+  matchArchive: MatchArchive;
   chaosEngine: ChaosEngine;
 };
 
@@ -37,6 +39,7 @@ export type ServerOptions = {
   clientOrigin: string;
   rooms?: RoomManager;
   roomRepo?: RoomRepository;
+  matchRepo?: MatchRepository;
   drawTheme?: () => Theme;
   hooks?: HandlerDeps["hooks"];
   rng?: () => number;
@@ -54,7 +57,11 @@ export function createBeatroomServer(options: ServerOptions): BeatroomServerBund
   const log = options.log ?? logger;
   const rng = options.rng ?? Math.random;
   const rooms = options.rooms ?? new RoomManager({ now: options.now });
-  const app = createApp({ clientOrigin: options.clientOrigin, rooms });
+  const matchArchive = new MatchArchive(options.matchRepo ?? new MongooseMatchRepository(), {
+    log,
+    now: options.now,
+  });
+  const app = createApp({ clientOrigin: options.clientOrigin, rooms, matchArchive });
   const httpServer = createServer(app);
   const io: BeatroomIO = new SocketIOServer<ClientToServerEvents, ServerToClientEvents>(
     httpServer,
@@ -70,6 +77,12 @@ export function createBeatroomServer(options: ServerOptions): BeatroomServerBund
     now: options.now,
     log,
     generateJudgeComment: options.generateJudgeComment,
+    hooks: {
+      // Plan §6.9: a finished match is inserted once per Results phase.
+      onMatchResults: (room, results) => {
+        void matchArchive.record(room, results);
+      },
+    },
   });
   const repo = options.roomRepo ?? new MongooseRoomRepository();
   const chaosEngine = new ChaosEngine(io, {
@@ -116,5 +129,5 @@ export function createBeatroomServer(options: ServerOptions): BeatroomServerBund
     log,
   });
 
-  return { app, httpServer, io, rooms, persistence, matchManager, chaosEngine };
+  return { app, httpServer, io, rooms, persistence, matchManager, matchArchive, chaosEngine };
 }

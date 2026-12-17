@@ -695,6 +695,8 @@ type Constraint =
   | { kind: "forbidTrack"; trackId: string };
 ```
 
+A match is inserted once per Results phase (a rematch adds a new document). `players` holds the nicknames of the side's players still in the room at Results. A failed insert is logged and not retried.
+
 ### 9.3 In-memory only (never persisted)
 
 ```ts
@@ -729,7 +731,7 @@ type Phase = "lobby" | "themeDraw" | "build" | "reveal" | "voting" | "results";
 |---|---|---|
 | POST | `/api/rooms` | Create a room `{ mode }`, returns `{ code }` |
 | GET | `/api/rooms/:code` | Room metadata (exists, mode, player and spectator counts) |
-| GET | `/api/matches/recent` | Last 20 matches (stretch: leaderboard) |
+| GET | `/api/matches/recent` | Last 20 finished matches, newest first (JSON array of §9.2 documents) |
 | GET | `/api/health` | Health check for hosting |
 
 ### 10.2 Socket.io events — all modes

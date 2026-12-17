@@ -268,6 +268,7 @@ Implement exactly [plan §8](implementation-plan.md#8-clock-synchronization):
 - Mongoose models mirror `Room` and `Match` from `shared/model.ts`. Keep the in-memory-only fields (`users`, `transport`, `match`, `chaos`, `dirty`) out of the schema.
 - Room saves are debounced: mark dirty, save 3 s later, clear dirty. Match documents are inserted once at Results.
 - DB failures are logged and retried on the next dirty cycle; they never crash a live room.
+- Finished matches: `db/models/MatchModel.ts` (grid sub-schemas shared with `RoomModel` via `db/models/gridSchema.ts`) and `db/MatchArchive.ts`. MatchManager's `onMatchResults` hook calls `MatchArchive.record`, which inserts once per Results phase; a failed insert is logged, not retried. Tests use an in-memory fake `MatchRepository`, never a real DB.
 
 ### 5.8 REST
 

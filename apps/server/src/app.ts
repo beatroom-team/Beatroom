@@ -1,13 +1,16 @@
 import cors from "cors";
 import express from "express";
 import type { ErrorRequestHandler, Express } from "express";
+import { MatchArchive, MongooseMatchRepository } from "./db/MatchArchive.js";
 import { RoomManager } from "./rooms/RoomManager.js";
 import { healthRouter } from "./routes/health.js";
+import { createMatchesRouter } from "./routes/matches.js";
 import { createRoomsRouter } from "./routes/rooms.js";
 
 export type AppOptions = {
   clientOrigin?: string;
   rooms?: RoomManager;
+  matchArchive?: MatchArchive;
 };
 
 /**
@@ -17,6 +20,7 @@ export type AppOptions = {
 export function createApp(options: AppOptions = {}): Express {
   const app = express();
   const rooms = options.rooms ?? new RoomManager();
+  const matchArchive = options.matchArchive ?? new MatchArchive(new MongooseMatchRepository());
 
   app.disable("x-powered-by");
 
@@ -29,6 +33,7 @@ export function createApp(options: AppOptions = {}): Express {
   // REST routes (plan §10.1)
   app.use("/api/health", healthRouter);
   app.use("/api/rooms", createRoomsRouter(rooms));
+  app.use("/api/matches", createMatchesRouter(matchArchive));
 
   // Fallback for unknown endpoints
   app.use((_req, res) => {
