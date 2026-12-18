@@ -1,5 +1,6 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { SLOW_CREATE_MS } from "../landing/useDelayedFlag";
 import { RoomsApiError, createLocalRoomsApi, type RoomsApi } from "../net/roomsApi";
 import { renderApp } from "../test/renderApp";
 
@@ -33,6 +34,58 @@ describe("Landing", () => {
 
     expect(await screen.findByText("Can't reach the Beatroom server.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Create room" })).toBeEnabled();
+  });
+
+  it("explains a slow creation as a waking server, then opens the room (#169)", async () => {
+    vi.useFakeTimers();
+    try {
+      let answer: (value: { code: string }) => void = () => {};
+      const api: RoomsApi = {
+        createRoom: () => new Promise((resolve) => (answer = resolve)),
+        getRoom: () => Promise.resolve(null),
+      };
+      const router = renderApp("/", api);
+      fireEvent.click(screen.getByRole("button", { name: "Create room" }));
+
+      expect(screen.getByRole("button", { name: "Creating…" })).toBeDisabled();
+      expect(screen.queryByText(/naps when nobody is around/)).not.toBeInTheDocument();
+
+      await act(() => vi.advanceTimersByTimeAsync(SLOW_CREATE_MS));
+      expect(screen.getByRole("button", { name: "Waking up the server…" })).toBeDisabled();
+      expect(screen.getByText(/naps when nobody is around/)).toHaveAttribute("role", "status");
+
+      await act(async () => {
+        answer({ code: "k7x2mq" });
+        await vi.runOnlyPendingTimersAsync();
+      });
+      expect(router.state.location.pathname).toBe("/room/k7x2mq");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("drops the waking message when creation fails, so the user can retry", async () => {
+    vi.useFakeTimers();
+    try {
+      let fail: (error: Error) => void = () => {};
+      const api: RoomsApi = {
+        createRoom: () => new Promise((_resolve, reject) => (fail = reject)),
+        getRoom: () => Promise.resolve(null),
+      };
+      renderApp("/", api);
+      fireEvent.click(screen.getByRole("button", { name: "Create room" }));
+      await act(() => vi.advanceTimersByTimeAsync(SLOW_CREATE_MS));
+      expect(screen.getByRole("button", { name: "Waking up the server…" })).toBeInTheDocument();
+
+      await act(async () => {
+        fail(new RoomsApiError("The Beatroom server took too long to answer. Try again."));
+        await vi.runOnlyPendingTimersAsync();
+      });
+      expect(screen.getByRole("button", { name: "Create room" })).toBeEnabled();
+      expect(screen.queryByText(/naps when nobody is around/)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("joins by code or pasted link", async () => {

@@ -43,11 +43,32 @@ const RoomResponse = z.object({
 
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 
-async function request(fetchFn: FetchFn, url: string, init?: RequestInit): Promise<Response> {
+/**
+ * How long a rooms request may wait for the server's answer. Longer than a Render free-tier
+ * cold start (30–60 s, #168), so a waking server still answers, but a stalled request ends
+ * and the user can try again (#169).
+ */
+export const ROOMS_REQUEST_TIMEOUT_MS = 70_000;
+
+async function request(
+  fetchFn: FetchFn,
+  url: string,
+  timeoutMs: number,
+  init?: RequestInit,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetchFn(url, init);
+    return await fetchFn(url, { ...init, signal: controller.signal });
   } catch (cause) {
+    if (controller.signal.aborted) {
+      throw new RoomsApiError("The Beatroom server took too long to answer. Try again.", {
+        cause,
+      });
+    }
     throw new RoomsApiError("Can't reach the Beatroom server. Check your connection.", { cause });
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -58,11 +79,15 @@ async function parseJson<T>(response: Response, schema: z.ZodType<T>): Promise<T
 }
 
 /** The real client for `POST /api/rooms` and `GET /api/rooms/:code`. */
-export function createHttpRoomsApi(baseUrl: string, fetchFn: FetchFn = fetch): RoomsApi {
+export function createHttpRoomsApi(
+  baseUrl: string,
+  fetchFn: FetchFn = fetch,
+  timeoutMs: number = ROOMS_REQUEST_TIMEOUT_MS,
+): RoomsApi {
   const base = baseUrl.replace(/\/+$/, "");
   return {
     async createRoom(mode) {
-      const response = await request(fetchFn, `${base}/api/rooms`, {
+      const response = await request(fetchFn, `${base}/api/rooms`, timeoutMs, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mode }),
@@ -73,7 +98,11 @@ export function createHttpRoomsApi(baseUrl: string, fetchFn: FetchFn = fetch): R
       return parseJson(response, CreateResponse);
     },
     async getRoom(code) {
-      const response = await request(fetchFn, `${base}/api/rooms/${encodeURIComponent(code)}`);
+      const response = await request(
+        fetchFn,
+        `${base}/api/rooms/${encodeURIComponent(code)}`,
+        timeoutMs,
+      );
       if (response.status === 404) return null;
       if (!response.ok) {
         throw new RoomsApiError(`Couldn't load the room (HTTP ${response.status}).`);

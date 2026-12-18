@@ -889,7 +889,7 @@ flowchart LR
 | Opponent grid leaks | Cheating | Server filters snapshots and uses side channels; never send the other grid before Reveal |
 | LLM slow or down | Results screen hangs | 3 s timeout, template fallback |
 | Safari / iOS audio quirks | Silent on iPhone | Test early; resume AudioContext on visibility change |
-| Server sleeps on free tier | Slow first join in demo | Warm up before the demo |
+| Server sleeps on free tier | Slow first join in demo | Warm up before the demo; after 2 s the landing page says the server is waking up, and rooms requests give up after 70 s so the user can retry (#169) |
 | Scope creep | Unfinished MVP | Jam + Duel first; Team Battle next; Chaos last |
 
 ---

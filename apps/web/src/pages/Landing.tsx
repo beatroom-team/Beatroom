@@ -16,6 +16,7 @@ import { cx } from "../components/ui/cx";
 import { ConsoleScene } from "../landing/ConsoleScene";
 import { Snow } from "../landing/Snow";
 import { StudioBackdrop } from "../landing/StudioBackdrop";
+import { SLOW_CREATE_MS, useDelayedFlag } from "../landing/useDelayedFlag";
 import { ModePreview } from "../landing/ModePreviews";
 import "../landing/landing.css";
 import { chapterAt, chapterPhase, elementPhase, scrollProgress } from "../landing/scrollStory";
@@ -152,6 +153,8 @@ export function Landing() {
 
   const [mode, setMode] = useState<RoomMode>("jam");
   const [creating, setCreating] = useState(false);
+  // A room is made in ~0.1 s; past this the server is most likely waking up (#168, #169).
+  const slowCreate = useDelayedFlag(creating, SLOW_CREATE_MS);
   const [joinInput, setJoinInput] = useState("");
   const [joinError, setJoinError] = useState<string | null>(null);
 
@@ -378,8 +381,11 @@ export function Landing() {
             </h2>
             <ModePicker value={mode} onChange={setMode} />
             <Button size="lg" disabled={creating} onClick={() => void create()}>
-              {creating ? "Creating…" : "Create room"}
+              {slowCreate ? "Waking up the server…" : creating ? "Creating…" : "Create room"}
             </Button>
+            <p role="status" className="min-h-5 text-sm text-ink-subtle">
+              {slowCreate && "The server naps when nobody is around. This can take up to a minute."}
+            </p>
           </section>
 
           <section aria-labelledby="join-room-title" className={panel}>
