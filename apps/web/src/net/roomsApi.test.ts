@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  ROOMS_REQUEST_TIMEOUT_MS,
   RoomsApiError,
   createHttpRoomsApi,
   createLocalRoomsApi,
@@ -16,11 +17,14 @@ describe("createHttpRoomsApi", () => {
     const api = createHttpRoomsApi("http://server:3001/", fetchFn);
 
     await expect(api.createRoom("duel")).resolves.toEqual({ code: "k7x2mq" });
-    expect(fetchFn).toHaveBeenCalledWith("http://server:3001/api/rooms", {
+    const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("http://server:3001/api/rooms");
+    expect(init).toMatchObject({
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ mode: "duel" }),
     });
+    expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 
   it("GETs room metadata", async () => {
@@ -35,7 +39,9 @@ describe("createHttpRoomsApi", () => {
       players: 1,
       spectators: 3,
     });
-    expect(fetchFn).toHaveBeenCalledWith("http://server:3001/api/rooms/k7x2mq", undefined);
+    const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("http://server:3001/api/rooms/k7x2mq");
+    expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 
   it("returns null for unknown rooms", async () => {
@@ -55,6 +61,48 @@ describe("createHttpRoomsApi", () => {
       Promise.resolve(json(200, { exists: true, mode: "rave" })),
     );
     await expect(weird.getRoom("k7x2mq")).rejects.toThrow(/unexpected response/);
+  });
+
+  describe("timeout (#169)", () => {
+    /** A server that never answers: the request ends only when its signal aborts. */
+    const hangingFetch = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(new DOMException("The operation was aborted.", "AbortError"));
+          });
+        }),
+    );
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("gives up on a request the server never answers, with its own message", async () => {
+      vi.useFakeTimers();
+      const api = createHttpRoomsApi("http://s", hangingFetch, 1_000);
+      const created = api.createRoom("jam");
+      const settled = expect(created).rejects.toThrow(/took too long/);
+
+      await vi.advanceTimersByTimeAsync(999);
+      expect(hangingFetch.mock.calls.at(-1)?.[1]?.signal?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await settled;
+      await expect(created).rejects.toBeInstanceOf(RoomsApiError);
+    });
+
+    it("waits out a server cold start by default", () => {
+      expect(ROOMS_REQUEST_TIMEOUT_MS).toBeGreaterThan(60_000);
+    });
+
+    it("clears the timer once the server answers", async () => {
+      vi.useFakeTimers();
+      const api = createHttpRoomsApi("http://s", () =>
+        Promise.resolve(json(201, { code: "k7x2mq" })),
+      );
+      await expect(api.createRoom("jam")).resolves.toEqual({ code: "k7x2mq" });
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 });
 
