@@ -27,8 +27,8 @@ export function RotatePrompt() {
         Turn your phone sideways
       </h2>
       <p className="max-w-xs text-sm text-ink-muted">
-        The studio is built for landscape: you see more of the pattern at once. Swipe to scroll
-        the grid, tap a pad to toggle it.
+        The studio is built for landscape: you see more of the pattern at once. Swipe to scroll the
+        grid, tap a pad to toggle it.
       </p>
       <Button variant="secondary" onClick={() => setDismissed(true)}>
         Stay upright
