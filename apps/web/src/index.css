@@ -1,6 +1,14 @@
 @import "tailwindcss";
 
 /*
+ * Phones (#151): the studio is made to be used sideways. A phone held upright gets the
+ * rotate prompt (RotatePrompt.tsx); a phone held sideways gets smaller cells so both bars
+ * fit. Matched by screen shape, so a short desktop window counts as a sideways phone.
+ */
+@custom-variant phone-portrait (@media (orientation: portrait) and (max-width: 599px));
+@custom-variant phone-landscape (@media (orientation: landscape) and (max-height: 500px));
+
+/*
  * Design tokens (#10), values from docs/visual-direction.md (#8). Change them here and
  * every component follows. Keep player colors in sync with PLAYER_COLORS in
  * src/components/ui/tokens.ts.
@@ -69,6 +77,13 @@
     color-scheme: dark;
   }
 
+  /* A sideways phone: smaller cells, so a 32-step row needs little or no scrolling. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    :root {
+      --spacing-cell: 1.75rem;
+    }
+  }
+
   body {
     @apply bg-surface-950 font-sans text-ink antialiased;
   }
@@ -89,5 +104,20 @@
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
+  }
+}
+
+/* RotatePrompt: the phone tips over to landscape, waits, and comes back. */
+@keyframes rotate-phone {
+  0%,
+  20% {
+    transform: rotate(0deg);
+  }
+  50%,
+  80% {
+    transform: rotate(90deg);
+  }
+  100% {
+    transform: rotate(0deg);
   }
 }

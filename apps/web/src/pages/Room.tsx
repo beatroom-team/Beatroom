@@ -5,7 +5,7 @@ import { MODE_INFO } from "../components/room/ModePicker";
 import { joinErrorMessage, type JoinIdentity } from "../components/room/join";
 import { getAudioEngine } from "../audio";
 import { SyncDebug } from "../components/debug/SyncDebug";
-import { AudioResumeBanner, StudioGate } from "../components/studio";
+import { AudioResumeBanner, RotatePrompt, StudioGate } from "../components/studio";
 import { Button } from "../components/ui/Button";
 import { JamView } from "../modes/jam/JamView";
 import { ChaosView } from "../modes/chaos/ChaosView";
@@ -152,6 +152,7 @@ export function Room() {
         ) : (
           <ChaosView roomCode={room.code} me={self} />
         )}
+        <RotatePrompt />
       </StudioGate>
       <AudioResumeBanner signal={audio} />
       <SyncDebug />

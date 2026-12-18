@@ -15,6 +15,9 @@ export interface PaintStrokeOptions {
  * the piano roll). Pressing a cell toggles it and starts a stroke (gridPaint.ts); sliding
  * paints every cell passed over, gaps included; releasing anywhere ends it.
  *
+ * Mouse and pen only. A touch never starts a stroke: on a phone a swipe scrolls the grid
+ * and a tap toggles one cell through the button's own click (#151).
+ *
  * The press does the toggle, so the click that follows the same press must be skipped:
  * call `skipClick(row, step)` first in the cells' click handler, and `forgetPress()` on
  * keydown so Space/Enter clicks always count.
@@ -65,7 +68,7 @@ export function usePaintStroke(
   function onPointerDown(event: PointerEvent<HTMLElement>) {
     pressedKey.current = null;
     const { readOnly, cellState, toggle } = latest.current;
-    if (readOnly || event.button !== 0) return;
+    if (readOnly || event.button !== 0 || event.pointerType === "touch") return;
     const cell = cellAt(event.target);
     if (!cell) return;
     const isOn = cellState(cell.row, cell.step);
@@ -83,7 +86,7 @@ export function usePaintStroke(
       stroke.current = null;
       return;
     }
-    // Touch keeps sending events to the pressed button: ask what is under the finger.
+    // Pen pointers can keep sending events to the pressed button: ask what is under the pointer.
     const under =
       typeof document.elementFromPoint === "function"
         ? (document.elementFromPoint(event.clientX, event.clientY) ?? event.target)

@@ -187,4 +187,20 @@ describe("PianoRoll press and drag", () => {
     expect(pressed("E4, step 1")).toBe("false");
     expect(pressed("E4, step 2")).toBe("false");
   });
+
+  it("never paints with a touch, so a swipe can scroll the roll (#151)", () => {
+    const onPreview = vi.fn();
+    render(<Harness onPreview={onPreview} initial={[]} />);
+    const touch = { pointerId: 2, button: 0, pointerType: "touch" };
+    fireEvent.pointerDown(cell("E4, step 1"), touch);
+    fireEvent.pointerMove(cell("E4, step 3"), { ...touch, buttons: 1 });
+    expect(pressed("E4, step 1")).toBe("false");
+    expect(pressed("E4, step 2")).toBe("false");
+    expect(onPreview).not.toHaveBeenCalled();
+
+    fireEvent.pointerUp(cell("E4, step 1"), touch);
+    fireEvent.click(cell("E4, step 1"), { detail: 1 });
+    expect(pressed("E4, step 1")).toBe("true");
+    expect(onPreview).toHaveBeenCalledOnce();
+  });
 });

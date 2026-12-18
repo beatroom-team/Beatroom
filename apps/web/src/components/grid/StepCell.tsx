@@ -77,8 +77,9 @@ export const StepCell = memo(function StepCell({
                 isBarStart(step) && "border-l-4",
                 !readOnly && "hover:bg-surface-600",
               ),
-          // A sideways swipe paints (usePaintStroke); an up/down swipe still scrolls the page.
-          "touch-pan-y",
+          // Touch never paints (usePaintStroke): a swipe in any direction scrolls the grid
+          // or the page, a pinch zooms, and a tap toggles with no double-tap delay.
+          "touch-manipulation",
           readOnly && "cursor-default",
           current && (pad ? "brightness-150" : "bg-surface-600"),
         )}
