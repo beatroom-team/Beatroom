@@ -234,6 +234,22 @@ describe("press and drag", () => {
     expect(pressed("Snare, step 1")).toBe("false");
     expect(pressed("Snare, step 2")).toBe("false");
   });
+
+  it("never paints with a touch: a swipe scrolls, a tap toggles one step (#151)", () => {
+    render(<Harness />);
+    const touch = { pointerId: 2, button: 0, pointerType: "touch" };
+    fireEvent.pointerDown(cell("Snare, step 1"), touch);
+    fireEvent.pointerMove(cell("Snare, step 2"), { ...touch, buttons: 1 });
+    fireEvent.pointerMove(cell("Snare, step 3"), { ...touch, buttons: 1 });
+    expect(pressed("Snare, step 1")).toBe("false");
+    expect(pressed("Snare, step 2")).toBe("false");
+    expect(pressed("Snare, step 3")).toBe("false");
+
+    // The tap's own click is what toggles, exactly once.
+    fireEvent.pointerUp(cell("Snare, step 1"), touch);
+    fireEvent.click(cell("Snare, step 1"), { detail: 1 });
+    expect(pressed("Snare, step 1")).toBe("true");
+  });
 });
 
 describe("per-track state (Chaos)", () => {

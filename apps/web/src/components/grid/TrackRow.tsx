@@ -50,7 +50,7 @@ export const TrackRow = memo(function TrackRow({
         role="rowheader"
         aria-label={rowLabel(name, track)}
         className={cx(
-          "mr-1 flex w-28 shrink-0 items-center gap-2",
+          "mr-1 flex w-28 shrink-0 items-center gap-2 phone-landscape:w-20",
           track.accent && "rounded-l-[2px] border-l-4 pl-1.5",
         )}
         style={track.accent ? { borderLeftColor: track.accent } : undefined}

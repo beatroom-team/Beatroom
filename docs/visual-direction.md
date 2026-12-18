@@ -106,6 +106,8 @@ Section labels inside panels are small and quiet (`text-sm font-semibold text-in
 
 Mobile-first. The breakpoints are Tailwind's: `sm` 640, `md` 768, `lg` 1024, `xl` 1280.
 
+Inside a room, phones are used **sideways** (#151). An upright phone (`phone-portrait`: portrait and under 600 px wide) sees a full-screen prompt to turn it, with a Stay upright way out. A sideways phone (`phone-landscape`: landscape and at most 500 px tall) gets `--spacing-cell` of 1.75 rem and narrower track names, so the grid scrolls sideways much less. Both variants are defined in `index.css`.
+
 | Screen                           | Phone (≥ 360 px)                                                  | Desktop                                           |
 | -------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------- |
 | Landing                          | Create and join stacked                                           | Side by side                                      |
