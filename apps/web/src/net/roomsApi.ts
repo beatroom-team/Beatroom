@@ -23,6 +23,11 @@ export interface RoomsApi {
   createRoom(mode: RoomMode): Promise<{ code: string }>;
   /** Room metadata, or null if the room doesn't exist. */
   getRoom(code: string): Promise<RoomInfo | null>;
+  /**
+   * Fire-and-forget: nudges a sleeping server awake (#168), so it is ready by the time the
+   * user creates a room. Never throws. Optional: stand-ins without a server leave it out.
+   */
+  wake?(): void;
 }
 
 /** Thrown when the server can't be reached or answers with something unexpected. */
@@ -109,6 +114,14 @@ export function createHttpRoomsApi(
       }
       const { exists, ...info } = await parseJson(response, RoomResponse);
       return exists ? { code, ...info } : null;
+    },
+    wake() {
+      // The answer doesn't matter, only that the request reaches the server and boots it.
+      // GET without custom headers is a simple CORS request: one round trip, no preflight.
+      fetchFn(`${base}/api/health`, { cache: "no-store" }).then(
+        () => undefined,
+        () => undefined,
+      );
     },
   };
 }

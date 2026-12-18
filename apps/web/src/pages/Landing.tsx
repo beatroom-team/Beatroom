@@ -153,6 +153,12 @@ export function Landing() {
 
   const [mode, setMode] = useState<RoomMode>("jam");
   const [creating, setCreating] = useState(false);
+  // Wake a sleeping server (Render free tier, #168) while the user reads and picks a mode,
+  // so Create room rarely waits for a cold start. Room links need no ping: the room page
+  // asks for the room at once, which wakes it the same way.
+  useEffect(() => {
+    api.wake?.();
+  }, [api]);
   // A room is made in ~0.1 s; past this the server is most likely waking up (#168, #169).
   const slowCreate = useDelayedFlag(creating, SLOW_CREATE_MS);
   const [joinInput, setJoinInput] = useState("");

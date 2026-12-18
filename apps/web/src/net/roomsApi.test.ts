@@ -63,6 +63,25 @@ describe("createHttpRoomsApi", () => {
     await expect(weird.getRoom("k7x2mq")).rejects.toThrow(/unexpected response/);
   });
 
+  describe("wake (#168)", () => {
+    it("pings the health endpoint once, without caching", () => {
+      const fetchFn = vi.fn(() => Promise.resolve(json(200, { status: "ok" })));
+      createHttpRoomsApi("http://server:3001/", fetchFn).wake?.();
+      expect(fetchFn).toHaveBeenCalledExactlyOnceWith("http://server:3001/api/health", {
+        cache: "no-store",
+      });
+    });
+
+    it("swallows a failed ping: waking is best effort", async () => {
+      const failing = vi.fn(() => Promise.reject(new TypeError("fetch")));
+      const api = createHttpRoomsApi("http://s", failing);
+      expect(() => api.wake?.()).not.toThrow();
+      // Let the rejection settle: an unhandled one would fail the run.
+      await Promise.resolve();
+      expect(failing).toHaveBeenCalledOnce();
+    });
+  });
+
   describe("timeout (#169)", () => {
     /** A server that never answers: the request ends only when its signal aborts. */
     const hangingFetch = vi.fn(

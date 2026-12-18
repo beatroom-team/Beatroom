@@ -17,6 +17,12 @@ describe("Landing", () => {
     expect(createRoom).toHaveBeenCalledWith("duel");
   });
 
+  it("wakes the server as soon as the page opens, before any click (#168)", () => {
+    const wake = vi.fn();
+    renderApp("/", { ...createLocalRoomsApi(), wake });
+    expect(wake).toHaveBeenCalled();
+  });
+
   it("defaults to Open Floor (jam) and lists all four modes", () => {
     renderApp("/", createLocalRoomsApi());
     const modes = screen.getAllByRole("radio");
