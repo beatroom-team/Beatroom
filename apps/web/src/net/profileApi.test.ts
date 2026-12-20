@@ -38,3 +38,31 @@ describe("createHttpProfileApi (#176)", () => {
     ).rejects.toThrow(/Can't reach/);
   });
 });
+
+describe("history calls (#176)", () => {
+  const page = { items: [], page: 1, hasMore: false };
+
+  it("asks for a page of matches and of records", async () => {
+    const fetchFn = vi.fn((_url: string) => json(200, page));
+    const api = createHttpProfileApi("http://srv", fetchFn);
+    await expect(api.matches("kit", 1)).resolves.toEqual(page);
+    await expect(api.records("kit", 1)).resolves.toEqual(page);
+    expect(fetchFn.mock.calls.map((c) => c[0])).toEqual([
+      "http://srv/api/users/kit/matches?page=1",
+      "http://srv/api/users/kit/records?page=1",
+    ]);
+  });
+
+  it("fetches one match and answers null for a 404", async () => {
+    const fetchFn = vi.fn((_url: string) => json(404, { code: "NOT_FOUND" }));
+    await expect(createHttpProfileApi("http://srv", fetchFn).match("m 1")).resolves.toBeNull();
+    expect(fetchFn.mock.calls[0]?.[0]).toBe("http://srv/api/matches/m%201");
+  });
+
+  it("rejects a match without grids", async () => {
+    const bad = { match: { id: "m1" } };
+    await expect(
+      createHttpProfileApi("http://srv", () => json(200, bad)).match("m1"),
+    ).rejects.toThrow(/unexpected/);
+  });
+});

@@ -50,6 +50,12 @@ describe("routes", () => {
     expect(requests).toEqual(["http://localhost:3001/api/users/kit"]);
   });
 
+  it("renders a match at /matches/:id (#176)", async () => {
+    renderAt("/matches/m1");
+    await screen.findByRole("alert"); // the stubbed fetch answers with a room, not a match
+    expect(requests).toEqual(["http://localhost:3001/api/matches/m1"]);
+  });
+
   it("lazy-loads the component gallery at /dev/components", async () => {
     renderAt("/dev/components");
     // The gallery is a big lazy chunk (32-step grids and piano rolls): on a busy CI runner

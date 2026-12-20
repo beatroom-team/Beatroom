@@ -1,4 +1,4 @@
-import type { PublicProfile } from "@beatroom/shared";
+import type { MatchHistoryItem, PublicProfile } from "@beatroom/shared";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it, vi } from "vitest";
@@ -19,7 +19,17 @@ const profile = (over: Partial<PublicProfile> = {}): PublicProfile => ({
   ...over,
 });
 
-async function setup(path: string, api: ProfileApi, signInAs?: string) {
+const empty = { items: [], page: 0, hasMore: false };
+const withDefaults = (api: Partial<ProfileApi>): ProfileApi => ({
+  get: () => Promise.resolve(null),
+  matches: () => Promise.resolve(empty),
+  records: () => Promise.resolve(empty),
+  match: () => Promise.resolve(null),
+  ...api,
+});
+
+async function setup(path: string, partial: Partial<ProfileApi>, signInAs?: string) {
+  const api = withDefaults(partial);
   const authApi = createLocalAuthApi();
   const store = createAuthStore(authApi, memoryStorage());
   if (signInAs) await store.getState().signUp({ username: signInAs, password: "correct horse" });
@@ -121,5 +131,71 @@ describe("/profile (#176)", () => {
   it("sends a signed-in player to their own page", async () => {
     await setup("/profile", { get: () => Promise.resolve(profile()) }, "kit");
     expect(await screen.findByRole("heading", { name: "kit" })).toBeInTheDocument();
+  });
+});
+
+const historyItem = (id: string, over: Partial<MatchHistoryItem> = {}): MatchHistoryItem => ({
+  id,
+  mode: "duel",
+  themeTitle: `Theme ${id}`,
+  playedAt: Date.UTC(2026, 11, 1),
+  side: "A",
+  won: true,
+  finals: { A: 72, B: 58 },
+  ratingChange: 16,
+  sides: {
+    A: { players: ["kit"], accounts: [{ username: "kit", displayName: "kit" }] },
+    B: { players: ["Amy"], accounts: [{ username: "amy", displayName: "Amy" }] },
+  },
+  ...over,
+});
+
+describe("Profile history (#176)", () => {
+  it("lists matches with the result, score and rating change, and loads more", async () => {
+    const matches = vi
+      .fn<ProfileApi["matches"]>()
+      .mockResolvedValueOnce({ items: [historyItem("m2")], page: 0, hasMore: true })
+      .mockResolvedValueOnce({
+        items: [historyItem("m1", { won: false, side: "B", ratingChange: null })],
+        page: 1,
+        hasMore: false,
+      });
+    await setup("/u/kit", { get: () => Promise.resolve(profile()), matches });
+    const first = await screen.findByRole("link", { name: /Won Face-Off, Theme m2/ });
+    expect(first).toHaveAttribute("href", "/matches/m2");
+    expect(first).toHaveTextContent("72–58");
+    expect(first).toHaveTextContent("+16");
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    const second = await screen.findByRole("link", { name: /Lost Face-Off, Theme m1/ });
+    expect(second).toHaveTextContent("58–72");
+    expect(second).toHaveTextContent("Unrated");
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+    expect(matches).toHaveBeenNthCalledWith(2, "kit", 1);
+  });
+
+  it("shows records on their tab, linking to the room", async () => {
+    const records = vi.fn<ProfileApi["records"]>().mockResolvedValue({
+      items: [{ code: "abc123", name: "Night Drive", mode: "chaos", finishedAt: 1 }],
+      page: 0,
+      hasMore: false,
+    });
+    await setup("/u/kit", { get: () => Promise.resolve(profile()), records });
+    expect(await screen.findByText(/No Face-Off or Tag Team matches yet/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Records" }));
+    expect(await screen.findByRole("link", { name: /Night Drive/ })).toHaveAttribute(
+      "href",
+      "/room/abc123",
+    );
+  });
+
+  it("offers a retry when the history fails", async () => {
+    const matches = vi
+      .fn<ProfileApi["matches"]>()
+      .mockRejectedValueOnce(new ProfileApiError("Couldn't load matches (HTTP 500)."))
+      .mockResolvedValue({ items: [historyItem("m1")], page: 0, hasMore: false });
+    await setup("/u/kit", { get: () => Promise.resolve(profile()), matches });
+    expect(await screen.findByText(/Couldn't load matches/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("link", { name: /Theme m1/ })).toBeInTheDocument();
   });
 });
