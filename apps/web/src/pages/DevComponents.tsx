@@ -188,6 +188,8 @@ function OutcomeDemo({ bpm }: { bpm: number }) {
       canControl
       onPlay={() => setPlaying(true)}
       onStop={() => setPlaying(false)}
+      // No audio on this page: an empty WAV stands in for the render.
+      onExportWav={() => Promise.resolve(new Blob([], { type: "audio/wav" }))}
       onExport={() => {}}
       onBack={() => {}}
     >

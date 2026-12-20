@@ -12,6 +12,7 @@ import {
   FeedbackDelay,
   Filter,
   Gain,
+  OfflineContext,
   Player,
   PolySynth,
   Reverb,
@@ -22,6 +23,8 @@ import {
   getTransport,
   now as toneNow,
   start as toneStart,
+  type BaseContext,
+  type ToneAudioBuffer,
 } from "tone";
 import type { GridId, RoomState } from "../store/roomState";
 import {
@@ -63,6 +66,8 @@ import {
   type SyncStats,
 } from "./syncStats";
 import { planTransport, type TransportView } from "./transportPlan";
+import { EXPORT_CHANNELS, EXPORT_SAMPLE_RATE, planExport, type ExportBeat } from "./exportPlan";
+import { encodeWav } from "./wavEncoder";
 import {
   planRevealStart,
   revealDurationSec,
@@ -179,6 +184,105 @@ interface SharedEffects {
   delay: FeedbackDelay;
 }
 
+/** What a step plays on: the live chains, or the export's offline copies of them. */
+interface Instruments {
+  chains: ReadonlyMap<string, TrackChain>;
+  keys: KeysChain | null;
+}
+
+/**
+ * The `context` option for a Tone node: set only for the export's OfflineContext. Passing
+ * `context: undefined` would override Tone's default context with undefined.
+ */
+function inContext(context: BaseContext | undefined): { context?: BaseContext } {
+  return context ? { context } : {};
+}
+
+/** The shared reverb and delay, the delay synced to an eighth note at `bpm`. */
+function buildEffects(bpm: number, context?: BaseContext): SharedEffects {
+  return {
+    reverb: new Reverb({ decay: REVERB_DECAY_SEC, wet: 1, ...inContext(context) }).toDestination(),
+    delay: new FeedbackDelay({
+      delayTime: eighthNoteSec(bpm),
+      feedback: DELAY_FEEDBACK,
+      wet: 1,
+      ...inContext(context),
+    }).toDestination(),
+  };
+}
+
+/** Builds one track's mix nodes with `mix` (see `MixNodes`). */
+function buildMix(mix: MixValues, effects: SharedEffects, context?: BaseContext): MixNodes {
+  const nodes: MixNodes = {
+    filter: new Filter({
+      type: "lowpass",
+      frequency: mix.effects.filterFreq,
+      ...inContext(context),
+    }),
+    channel: new Channel({
+      volume: mix.volume,
+      mute: mix.muted,
+      ...inContext(context),
+    }).toDestination(),
+    reverbSend: new Gain({ gain: mix.effects.reverbWet, ...inContext(context) }).connect(
+      effects.reverb,
+    ),
+    delaySend: new Gain({ gain: mix.effects.delayWet, ...inContext(context) }).connect(
+      effects.delay,
+    ),
+  };
+  nodes.filter.connect(nodes.channel);
+  nodes.channel.connect(nodes.reverbSend);
+  nodes.channel.connect(nodes.delaySend);
+  return nodes;
+}
+
+/** Builds one drum track's chain (see `TrackChain`); the export passes a loaded buffer. */
+function buildChain(
+  mix: MixValues,
+  effects: SharedEffects,
+  context?: BaseContext,
+  buffer?: ToneAudioBuffer,
+): TrackChain {
+  const player = new Player({ ...(buffer ? { url: buffer } : {}), ...inContext(context) });
+  const chain: TrackChain = { player, ...buildMix(mix, effects, context) };
+  chain.player.connect(chain.filter);
+  return chain;
+}
+
+/** Builds the keys chain: a soft PolySynth into the keys mix nodes (see `KeysChain`). */
+function buildKeysChain(mix: MixValues, effects: SharedEffects, context?: BaseContext): KeysChain {
+  const synth = new PolySynth({ voice: Synth, options: KEYS_SYNTH_OPTIONS, ...inContext(context) });
+  synth.volume.value = KEYS_VOICE_DB;
+  const chain: KeysChain = { synth, ...buildMix(mix, effects, context) };
+  chain.synth.connect(chain.filter);
+  return chain;
+}
+
+/** Triggers one step of `grid` (drums and keys) on `instruments` at audio time `time`. */
+function playGridStep(
+  instruments: Instruments,
+  grid: SequencerGrid | undefined,
+  step: number,
+  time: number,
+): void {
+  for (const id of tracksToTrigger(grid, step)) instruments.chains.get(id)?.player.start(time);
+  const pitches = pitchesToPlay(grid, step);
+  if (pitches.length > 0) {
+    instruments.keys?.synth.triggerAttackRelease(
+      pitches.map(midiToHz),
+      KEYS_NOTE_DURATION,
+      time,
+      KEYS_VELOCITY,
+    );
+  }
+}
+
+function disposeEffects(effects: SharedEffects): void {
+  effects.reverb.dispose();
+  effects.delay.dispose();
+}
+
 function disposeMix(chain: MixNodes): void {
   chain.filter.dispose();
   chain.channel.dispose();
@@ -204,7 +308,8 @@ function disposeChain(chain: TrackChain): void {
  * channel, sends), the shared reverb and delay, and the 32-step Sequence, and follows the
  * room store outside React (guide §6.1). Tone nodes are created in `load()`, after the
  * gesture has unlocked audio; until then the engine only listens and keeps the latest mix.
- * Long-lived service, so a class (guide §3).
+ * `exportWav` renders a grid offline in its own OfflineContext, with copies of the same
+ * chains, and never touches the live ones. Long-lived service, so a class (guide §3).
  */
 export class AudioEngine {
   private readonly store: EngineStore;
@@ -243,6 +348,8 @@ export class AudioEngine {
   private revealMix: RevealWindow | null = null;
   private reveal: RevealPosition | null = null;
   private readonly revealListeners = new Set<() => void>();
+  /** True while `exportWav` renders: one render at a time. */
+  private exporting = false;
 
   constructor({
     store,
@@ -288,17 +395,12 @@ export class AudioEngine {
       return;
     }
     onProgress(0);
-    const effects: SharedEffects = {
-      reverb: new Reverb({ decay: REVERB_DECAY_SEC, wet: 1 }).toDestination(),
-      delay: new FeedbackDelay({
-        delayTime: eighthNoteSec(this.bpm),
-        feedback: DELAY_FEEDBACK,
-        wet: 1,
-      }).toDestination(),
-    };
+    const effects = buildEffects(this.bpm);
     const created = new Map<string, TrackChain>();
-    for (const id of this.urls.keys()) created.set(id, this.buildChain(id, effects));
-    const keys = this.buildKeysChain(effects);
+    for (const id of this.urls.keys()) {
+      created.set(id, buildChain(this.mixes.get(id) ?? DEFAULT_MIX, effects));
+    }
+    const keys = buildKeysChain(this.mixes.get(KEYS_TRACK_ID) ?? DEFAULT_MIX, effects);
 
     const errors: Error[] = [];
     let loaded = 0;
@@ -321,8 +423,7 @@ export class AudioEngine {
     if (firstError) {
       created.forEach(disposeChain);
       disposeKeys(keys);
-      effects.reverb.dispose();
-      effects.delay.dispose();
+      disposeEffects(effects);
       throw firstError;
     }
 
@@ -415,6 +516,33 @@ export class AudioEngine {
     };
     if (this.appendReveal(window)) return;
     this.startReveal(window, plan, { toneAt, nowMs, offsetMs });
+  }
+
+  /**
+   * Renders `beat.grid` to a WAV file (#60, plan §2.1, §2.5): `loops` whole loops (default
+   * `revealLoops`) at `beat.bpm` plus a tail for the effects, with that grid's own volumes,
+   * mutes and effects, never the live mix. The caller passes the grid the screen shows.
+   *
+   * Not `Tone.Offline`: it swaps Tone's global context while its async callback runs, so
+   * the live Sequence, stops and starts would hit the offline context mid-loop. Instead every
+   * node of the render gets its own OfflineContext through the `context` option, built by
+   * the same chain builders as the live graph, and the steps come from a Sequence on that
+   * context's Transport (golden rule 5). The players reuse the loaded live buffers.
+   *
+   * Rejects with a readable Error before `load()`, and while another export renders (the
+   * button is disabled meanwhile, so a second call means a different screen asked).
+   */
+  async exportWav(beat: ExportBeat): Promise<Blob> {
+    if (!this.sequence) throw new Error("The sounds are still loading. Try again in a moment.");
+    if (this.exporting) {
+      throw new Error("A WAV export is already running. Try again when it's done.");
+    }
+    this.exporting = true;
+    try {
+      return await this.renderWav(beat);
+    } finally {
+      this.exporting = false;
+    }
   }
 
   /** Stops the Transport, rewinds it to the first step and clears the playhead. */
@@ -582,8 +710,7 @@ export class AudioEngine {
       this.keysChain = null;
     }
     if (this.effects) {
-      this.effects.reverb.dispose();
-      this.effects.delay.dispose();
+      disposeEffects(this.effects);
       this.effects = null;
     }
     this.emit(null);
@@ -629,30 +756,72 @@ export class AudioEngine {
     this.audioStateListeners.forEach((listener) => listener());
   }
 
+  /** The offline render behind `exportWav`; every node it creates is disposed at the end. */
+  private async renderWav(beat: ExportBeat): Promise<Blob> {
+    const plan = planExport(beat);
+    const { grid } = beat;
+    const context = new OfflineContext(EXPORT_CHANNELS, plan.durationSec, EXPORT_SAMPLE_RATE);
+    const effects = buildEffects(plan.bpm, context);
+    const chains = new Map<string, TrackChain>();
+    const instruments: Instruments = { chains, keys: null };
+    let sequence: Sequence<number> | null = null;
+    try {
+      for (const track of grid.tracks) {
+        const live = this.chains.get(track.id);
+        if (!live || chains.has(track.id)) continue;
+        chains.set(
+          track.id,
+          buildChain(clampTrackMix(track), effects, context, live.player.buffer),
+        );
+      }
+      const keysMix = grid.keys ? clampTrackMix(grid.keys) : DEFAULT_MIX;
+      instruments.keys = buildKeysChain(keysMix, effects, context);
+      await effects.reverb.ready;
+
+      // Half a step of slack, so float error on the first step past the end can't sound.
+      const lastStepSec = plan.loopsSec - loopDurationSec(plan.bpm) / STEPS / 2;
+      const { transport } = context;
+      transport.bpm.value = plan.bpm;
+      sequence = new Sequence<number>({
+        callback: (time, step) => {
+          // Only the playing loops sound; the tail lets the effects ring out.
+          if (time < lastStepSec) playGridStep(instruments, grid, step, time);
+        },
+        events: [...STEP_INDICES],
+        subdivision: "16n",
+        context,
+      }).start(0);
+      transport.start(0);
+      transport.stop(plan.loopsSec);
+
+      const rendered = await context.render();
+      const channels = Array.from({ length: rendered.numberOfChannels }, (_, i) =>
+        rendered.getChannelData(i),
+      );
+      return new Blob([encodeWav(channels, rendered.sampleRate)], { type: "audio/wav" });
+    } finally {
+      sequence?.dispose();
+      chains.forEach(disposeChain);
+      if (instruments.keys) disposeKeys(instruments.keys);
+      disposeEffects(effects);
+      context.dispose();
+    }
+  }
+
   /** Sequence callback: read the CURRENT pattern and trigger at the callback's `time`. */
   private onStep(time: number, step: number): void {
     if (this.revealing()) {
       this.onRevealStep(time, step);
       return;
     }
-    this.playGridStep(this.store.getState().grids[this.gridId], step, time);
+    playGridStep(this.instruments(), this.store.getState().grids[this.gridId], step, time);
     if (this.measureNextStep) this.measureFirstStep(time, step);
     // Draw runs the callback on the animation frame closest to `time`, in step with the audio.
     getDraw().schedule(() => this.emit(step), time);
   }
 
-  /** Triggers one step of `grid` (drums and keys) at audio time `time`. */
-  private playGridStep(grid: SequencerGrid | undefined, step: number, time: number): void {
-    for (const id of tracksToTrigger(grid, step)) this.chains.get(id)?.player.start(time);
-    const pitches = pitchesToPlay(grid, step);
-    if (pitches.length > 0) {
-      this.keysChain?.synth.triggerAttackRelease(
-        pitches.map(midiToHz),
-        KEYS_NOTE_DURATION,
-        time,
-        KEYS_VELOCITY,
-      );
-    }
+  private instruments(): Instruments {
+    return { chains: this.chains, keys: this.keysChain };
   }
 
   private revealing(): boolean {
@@ -677,7 +846,7 @@ export class AudioEngine {
       const at = revealStepAt(time - window.startSec, window.bpm, loops);
       if (!at) continue;
       if (this.revealMix !== window) this.useRevealMix(window);
-      this.playGridStep(grid, at.step, time);
+      playGridStep(this.instruments(), grid, at.step, time);
       const position: RevealPosition = { side, loop: at.loop, loops, step: at.step };
       getDraw().schedule(() => {
         this.emit(at.step);
@@ -775,37 +944,6 @@ export class AudioEngine {
     if (same) return;
     this.reveal = next;
     this.revealListeners.forEach((listener) => listener());
-  }
-
-  /** Builds one track's mix nodes with its latest mix (see `MixNodes`). */
-  private buildMix(id: string, effects: SharedEffects): MixNodes {
-    const mix = this.mixes.get(id) ?? DEFAULT_MIX;
-    const nodes: MixNodes = {
-      filter: new Filter({ type: "lowpass", frequency: mix.effects.filterFreq }),
-      channel: new Channel({ volume: mix.volume, mute: mix.muted }).toDestination(),
-      reverbSend: new Gain(mix.effects.reverbWet).connect(effects.reverb),
-      delaySend: new Gain(mix.effects.delayWet).connect(effects.delay),
-    };
-    nodes.filter.connect(nodes.channel);
-    nodes.channel.connect(nodes.reverbSend);
-    nodes.channel.connect(nodes.delaySend);
-    return nodes;
-  }
-
-  /** Builds one drum track's chain (see `TrackChain`). */
-  private buildChain(id: string, effects: SharedEffects): TrackChain {
-    const chain: TrackChain = { player: new Player(), ...this.buildMix(id, effects) };
-    chain.player.connect(chain.filter);
-    return chain;
-  }
-
-  /** Builds the keys chain: a soft PolySynth into the keys mix nodes (see `KeysChain`). */
-  private buildKeysChain(effects: SharedEffects): KeysChain {
-    const synth = new PolySynth(Synth, KEYS_SYNTH_OPTIONS);
-    synth.volume.value = KEYS_VOICE_DB;
-    const chain: KeysChain = { synth, ...this.buildMix(KEYS_TRACK_ID, effects) };
-    chain.synth.connect(chain.filter);
-    return chain;
   }
 
   /** Store → engine: apply only the mix fields that changed on the active grid. */

@@ -2,9 +2,12 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TestProviders } from "../../test/TestProviders";
+import { fakeAudioEngine } from "../../test/fakeAudioEngine";
 import { chaosStore } from "../../store/chaosStore";
 import { roomStore, type RoomIntent } from "../../store/roomStore";
 import { ChaosView } from "./ChaosView";
+
+vi.mock("../../audio", () => import("../../test/fakeAudioEngine").then((m) => m.fakeAudioModule));
 
 const ME = { id: "me", nickname: "Arda", color: "#ff5d73", role: "player" as const };
 
@@ -97,7 +100,12 @@ describe("ChaosView", () => {
     // The outcome screen (#139) takes over: the record, its credits and the final beat.
     const title = screen.getByRole("heading", { name: /^Wild Card Session · / });
     expect(screen.getByRole("region", { name: title.textContent ?? "" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Export beat" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Export JSON" })).toBeInTheDocument();
+    // The end of Chaos exports the final beat as WAV too (#60): the main grid at the room's BPM.
+    fakeAudioEngine.exportWav.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Export WAV" }));
+    const { bpm, grids } = roomStore.getState();
+    expect(fakeAudioEngine.exportWav).toHaveBeenCalledWith({ bpm, grid: grids.main });
     expect(screen.getByRole("grid", { name: `${title.textContent ?? ""}, drums` })).toHaveAttribute(
       "aria-readonly",
       "true",

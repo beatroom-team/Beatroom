@@ -53,6 +53,10 @@ describe("recordFileName", () => {
     );
     expect(recordFileName("  ¡¡  ")).toBe("beatroom-record.json");
   });
+
+  it("names the WAV export the same way (#60)", () => {
+    expect(recordFileName("Night Drive", "wav")).toBe("beatroom-night-drive.wav");
+  });
 });
 
 describe("recordToJson", () => {

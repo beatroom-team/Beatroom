@@ -21,6 +21,7 @@ import {
   type PresenceUser,
 } from "../../components/presence";
 import { ShareDialog } from "../../components/room/ShareDialog";
+import { ExportWavButton } from "../../components/studio/ExportWavButton";
 import { MODE_INFO } from "../../components/room/ModePicker";
 import { TrackControlsPanel, type TrackPatch } from "../../components/tracks";
 import { TransportBar } from "../../components/transport";
@@ -42,6 +43,7 @@ import { Visualizer, createFakeSpectrum } from "../../visualizer";
 import { downloadText } from "../chaos/exportBeat";
 import { FinishWorkDialog } from "../outcome/FinishWorkDialog";
 import { Outcome } from "../outcome/Outcome";
+import { exportRoomWav } from "../outcome/exportRoomWav";
 import { defaultRecordName, recordFileName, recordToJson } from "../outcome/outcomeRules";
 import { useEngineStep } from "./useEngineStep";
 
@@ -181,6 +183,15 @@ export function JamView({
           <Button variant="secondary" size="sm" onClick={() => setShareOpen(true)}>
             Share
           </Button>
+          {/* Everyone, spectators too: the audio is rendered locally (plan §2.1). The
+              outcome screen has its own once the work is finished. */}
+          {!finished && (
+            <ExportWavButton
+              size="sm"
+              fileName={recordFileName(roomCode, "wav")}
+              render={() => exportRoomWav("main")}
+            />
+          )}
           {!readOnly && !finished && (
             <Button size="sm" onClick={() => setFinishOpen(true)}>
               Finish work
@@ -215,6 +226,7 @@ export function JamView({
             const record = { name: finished.name, bpm, tracks, notes: keys?.notes ?? NO_NOTES };
             downloadText(recordFileName(record.name), recordToJson(record));
           }}
+          onExportWav={() => exportRoomWav("main")}
         />
       ) : (
         <>

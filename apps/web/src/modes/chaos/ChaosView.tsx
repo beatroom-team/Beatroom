@@ -49,6 +49,7 @@ import { beatFileName, beatToJson, downloadText } from "./exportBeat";
 import { useChaosStandIn } from "./useChaosStandIn";
 import { FinishWorkDialog } from "../outcome/FinishWorkDialog";
 import { Outcome } from "../outcome/Outcome";
+import { exportRoomWav } from "../outcome/exportRoomWav";
 import { defaultRecordName } from "../outcome/outcomeRules";
 
 export interface ChaosViewProps {
@@ -263,6 +264,7 @@ export function ChaosView({
           onPlay={onPlay}
           onStop={onStop}
           onExport={() => downloadText(beatFileName(roomCode), beatToJson(roomStore.getState()))}
+          onExportWav={() => exportRoomWav("main")}
         >
           {me.role === "player" && !finished && (
             <div className="flex justify-center">

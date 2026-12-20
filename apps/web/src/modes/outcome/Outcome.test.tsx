@@ -34,6 +34,7 @@ function setup(overrides: Partial<OutcomeProps> = {}) {
     onPlay: vi.fn(),
     onStop: vi.fn(),
     onExport: vi.fn(),
+    onExportWav: vi.fn(() => Promise.resolve(new Blob([], { type: "audio/wav" }))),
     ...overrides,
   };
   const view = render(
@@ -120,10 +121,21 @@ describe("Outcome", () => {
   it("exports the beat and goes back to the scores", () => {
     const onBack = vi.fn();
     const { props } = setup({ onBack });
-    fireEvent.click(screen.getByRole("button", { name: "Export beat" }));
+    fireEvent.click(screen.getByRole("button", { name: "Export JSON" }));
     fireEvent.click(screen.getByRole("button", { name: "Back to the scores" }));
     expect(props.onExport).toHaveBeenCalledOnce();
     expect(onBack).toHaveBeenCalledOnce();
+  });
+
+  it("exports a WAV of the record next to the JSON (#60)", async () => {
+    const { props } = setup();
+    const json = screen.getByRole("button", { name: "Export JSON" });
+    const wav = screen.getByRole("button", { name: "Export WAV" });
+    expect(json.nextElementSibling).toBe(wav);
+    fireEvent.click(wav);
+    await screen.findByRole("button", { name: "Export WAV" }); // done rendering
+    expect(props.onExportWav).toHaveBeenCalledOnce();
+    expect(props.onExport).not.toHaveBeenCalled();
   });
 
   it("offers the way home", () => {
@@ -156,6 +168,7 @@ describe("Outcome: New room (#139)", () => {
       onPlay: vi.fn(),
       onStop: vi.fn(),
       onExport: vi.fn(),
+      onExportWav: vi.fn(() => Promise.resolve(new Blob())),
     };
     const router = createMemoryRouter(
       [

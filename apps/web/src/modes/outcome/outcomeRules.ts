@@ -63,13 +63,13 @@ export function defaultRecordName(modeName: string, date: Date): string {
   return `${modeName} Session · ${day}`;
 }
 
-/** "beatroom-wild-card-session-15-dec-2026.json". */
-export function recordFileName(name: string): string {
+/** "beatroom-wild-card-session-15-dec-2026.json", or `.wav` for the audio export (#60). */
+export function recordFileName(name: string, ext: "json" | "wav" = "json"): string {
   const slug = name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  return `beatroom-${slug || "record"}.json`;
+  return `beatroom-${slug || "record"}.${ext}`;
 }
 
 /**

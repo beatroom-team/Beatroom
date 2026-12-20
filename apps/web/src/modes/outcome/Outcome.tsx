@@ -3,12 +3,13 @@ import { Link } from "react-router";
 import { Grid, type GridTrack } from "../../components/grid";
 import { MODE_INFO } from "../../components/room/ModePicker";
 import { PianoRoll } from "../../components/keys";
+import { ExportWavButton } from "../../components/studio/ExportWavButton";
 import { Avatar } from "../../components/ui/Avatar";
 import { Button } from "../../components/ui/Button";
 import { cx } from "../../components/ui/cx";
 import type { RoomMode } from "../../net/roomsApi";
 import { useCreateRoom } from "../../net/useCreateRoom";
-import { contributors, type OutcomeRecord, type Person } from "./outcomeRules";
+import { contributors, recordFileName, type OutcomeRecord, type Person } from "./outcomeRules";
 import { Sleeve } from "./Sleeve";
 import { designSleeve } from "./sleeveDesign";
 
@@ -26,6 +27,8 @@ export interface OutcomeProps {
   onPlay: () => void;
   onStop: () => void;
   onExport: () => void;
+  /** Renders the record as a WAV file in the browser (#60): the engine's `exportWav`. */
+  onExportWav: () => Promise<Blob>;
   /** Face-Off and Tag Team: back to the scores on Results. */
   onBack?: () => void;
   /** Extra controls above the record, e.g. a side switcher. */
@@ -53,6 +56,7 @@ export function Outcome({
   onPlay,
   onStop,
   onExport,
+  onExportWav,
   onBack,
   children,
   className,
@@ -145,8 +149,9 @@ export function Outcome({
               </p>
             )}
             <Button variant="secondary" onClick={onExport}>
-              Export beat
+              Export JSON
             </Button>
+            <ExportWavButton fileName={recordFileName(record.name, "wav")} render={onExportWav} />
             {onBack && (
               <Button variant="secondary" onClick={onBack}>
                 Back to the scores
