@@ -1,4 +1,4 @@
-import { RATING_START, type RatedMode } from "@beatroom/shared";
+import { DEFAULT_AVATAR, RATING_START, type AvatarChoice, type RatedMode } from "@beatroom/shared";
 import mongoose from "mongoose";
 import { UserModel, type ModeStats, type UserDocument } from "../db/models/UserModel.js";
 
@@ -8,6 +8,7 @@ export type Standing = ModeStats & {
   username: string;
   displayName: string;
   color: string;
+  avatar: AvatarChoice;
 };
 
 export type RatingUpdate = { accountId: string; delta: number; won: boolean };
@@ -38,6 +39,7 @@ export function toStanding(user: UserDocument, mode: RatedMode): Standing | null
     username: user.username,
     displayName: user.displayName,
     color: user.color,
+    avatar: user.avatar ?? DEFAULT_AVATAR,
     rating: stats.rating,
     wins: stats.wins,
     losses: stats.losses,

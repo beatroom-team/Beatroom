@@ -2,7 +2,15 @@ import { ERROR_CODES } from "@beatroom/shared";
 import { describe, expect, it, vi } from "vitest";
 import { AuthApiError, authErrorMessage, createHttpAuthApi } from "./authApi";
 
-const account = { id: "a1", username: "kit", displayName: "kit", color: "#e0805f", createdAt: 1 };
+const account = {
+  id: "a1",
+  username: "kit",
+  displayName: "kit",
+  color: "#e0805f",
+  createdAt: 1,
+  avatar: { kind: "initials" as const },
+  bio: "",
+};
 const json = (status: number, body: unknown) =>
   Promise.resolve(new Response(JSON.stringify(body), { status }));
 

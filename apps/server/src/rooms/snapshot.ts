@@ -12,6 +12,7 @@ export function toPublicUser(user: LiveUser): User {
   };
   if (user.side !== undefined) pub.side = user.side;
   if (user.ready !== undefined) pub.ready = user.ready;
+  if (user.avatar !== undefined) pub.avatar = user.avatar;
   return pub;
 }
 

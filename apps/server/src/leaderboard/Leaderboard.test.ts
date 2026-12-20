@@ -8,6 +8,7 @@ const standing = (username: string, rating: number, played = 5, wins = 3): Stand
   username,
   displayName: username,
   color: "#e0805f",
+  avatar: { kind: "initials" },
   rating,
   wins,
   losses: played - wins,

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  AVATAR_SEED_MAX,
+  AvatarChoiceSchema,
+  UpdateProfileSchema,
   AccountSchema,
   CredentialsSchema,
   defaultAccountColor,
@@ -55,6 +58,8 @@ describe("AccountSchema", () => {
       displayName: "kit",
       color: "#e0805f",
       createdAt: 1,
+      avatar: { kind: "initials" },
+      bio: "",
       passwordHash: "secret",
     });
     expect(parsed).not.toHaveProperty("passwordHash");
@@ -73,5 +78,54 @@ describe("defaultAccountColor", () => {
   it("is a player color and stable per username", () => {
     expect(PLAYER_COLORS).toContain(defaultAccountColor("kit"));
     expect(defaultAccountColor("kit")).toBe(defaultAccountColor("kit"));
+  });
+});
+
+describe("AvatarChoiceSchema (#176)", () => {
+  it.each([
+    { kind: "initials" },
+    { kind: "preset", id: "vinyl" },
+    { kind: "generated", seed: 0 },
+    { kind: "generated", seed: AVATAR_SEED_MAX },
+  ])("accepts %j", (choice) => {
+    expect(AvatarChoiceSchema.safeParse(choice).success).toBe(true);
+  });
+
+  it.each([
+    { kind: "photo", url: "https://example.com/a.png" },
+    { kind: "preset", id: "tuba" },
+    { kind: "generated", seed: -1 },
+    { kind: "generated", seed: 1.5 },
+    { kind: "generated", seed: AVATAR_SEED_MAX + 1 },
+    {},
+  ])("rejects %j", (choice) => {
+    expect(AvatarChoiceSchema.safeParse(choice).success).toBe(false);
+  });
+});
+
+describe("UpdateProfileSchema (#176)", () => {
+  it("trims the display name and bio", () => {
+    expect(UpdateProfileSchema.parse({ displayName: "  DJ Kit ", bio: " hi " })).toEqual({
+      displayName: "DJ Kit",
+      bio: "hi",
+    });
+  });
+
+  it("allows an empty bio but not an empty display name", () => {
+    expect(UpdateProfileSchema.safeParse({ bio: "   " }).success).toBe(true);
+    expect(UpdateProfileSchema.safeParse({ displayName: "   " }).success).toBe(false);
+  });
+
+  it("keeps to the limits and the player colors", () => {
+    expect(UpdateProfileSchema.safeParse({ displayName: "x".repeat(25) }).success).toBe(false);
+    expect(UpdateProfileSchema.safeParse({ bio: "x".repeat(141) }).success).toBe(false);
+    expect(UpdateProfileSchema.safeParse({ color: "#000000" }).success).toBe(false);
+    expect(UpdateProfileSchema.safeParse({ color: "#7fb7a4" }).success).toBe(true);
+  });
+
+  it("rejects an empty patch and fields that can't be edited", () => {
+    expect(UpdateProfileSchema.safeParse({}).success).toBe(false);
+    expect(UpdateProfileSchema.safeParse({ username: "boss" }).success).toBe(false);
+    expect(UpdateProfileSchema.safeParse({ bio: "hi", passwordHash: "x" }).success).toBe(false);
   });
 });

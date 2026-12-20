@@ -7,3 +7,4 @@ export * from "./model.js";
 export * from "./schemas.js";
 export * from "./keys.js";
 export * from "./leaderboard.js";
+export * from "./profile.js";

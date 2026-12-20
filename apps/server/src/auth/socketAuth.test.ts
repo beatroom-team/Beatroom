@@ -84,6 +84,8 @@ describe("join-room with an account (plan §2.7)", () => {
     expect(state.selfId).toBe(account.id);
     const seats = () => [...started!.bundle.rooms.getRoom(code)!.users.values()];
     expect(seats().find((u) => u.id === account.id)?.accountId).toBe(account.id);
+    // The seat shows the account's profile picture (#176); guests have none.
+    expect(state.users.find((u) => u.id === account.id)?.avatar).toEqual({ kind: "initials" });
 
     const guest = await started.connect();
     guest.emit(EVENTS.JOIN_ROOM, { ...join, nickname: "Guest" });

@@ -1,4 +1,4 @@
-import type { RatedMode } from "@beatroom/shared";
+import type { AvatarChoice, RatedMode } from "@beatroom/shared";
 import mongoose, { Schema, type Model } from "mongoose";
 
 /** One mode's rating and record (plan §7, §9.4, #175). */
@@ -12,6 +12,9 @@ export type UserDocument = {
   color: string;
   passwordHash: string;
   createdAt: Date;
+  /** Plan §2.8; absent means initials. Validated with AvatarChoiceSchema before it is written. */
+  avatar?: AvatarChoice;
+  bio?: string;
   /** Absent until the account's first rated match in that mode. */
   stats?: Partial<Record<RatedMode, ModeStats>>;
 };
@@ -34,6 +37,8 @@ const UserSchema = new Schema<UserDocument>(
     color: { type: String, required: true },
     passwordHash: { type: String, required: true },
     createdAt: { type: Date, required: true },
+    avatar: { type: Schema.Types.Mixed },
+    bio: { type: String },
     stats: {
       duel: { type: ModeStatsSchema, default: undefined },
       team: { type: ModeStatsSchema, default: undefined },

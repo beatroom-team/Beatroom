@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AvatarChoiceSchema } from "./auth.js";
 
 // Ratings and the leaderboard (plan §7, §10.1, #175).
 
@@ -30,6 +31,8 @@ export const LeaderboardEntrySchema = z.object({
   username: z.string(),
   displayName: z.string(),
   color: z.string(),
+  /** The profile picture (plan §2.8, #176). */
+  avatar: AvatarChoiceSchema,
   rating: z.number().int(),
   wins: z.number().int().min(0),
   losses: z.number().int().min(0),

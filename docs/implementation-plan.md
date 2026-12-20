@@ -89,6 +89,20 @@ An account keeps the same identity across rooms and devices; it is the base for 
 - **Rate limits:** sign-in at most 10 attempts per 15 minutes per IP and 5 per 15 minutes per username; sign-up at most 5 per hour per IP. Over the limit the server answers `429 RATE_LIMITED`.
 - Not in scope yet: social sign-in, email, password reset, deleting an account.
 
+### 2.8 Profiles (#176)
+Every account has a profile page: a picture, a few details, ratings and history. Guests have none and keep today's look.
+
+- **Profile picture.** One of three kinds, stored as a small choice and drawn in the browser, so no image is uploaded or stored:
+  - `{ kind: "initials" }`: today's look, initials on the player color. The default.
+  - `{ kind: "preset", id }`: one of 8 studio glyphs (`kick`, `headphones`, `vinyl`, `cassette`, `keys`, `mic`, `speaker`, `wave`) on the player color.
+  - `{ kind: "generated", seed }`: a 5×5 mirrored pattern drawn from `seed` (an integer 0 to 2³¹−1) in the player color. The same seed always draws the same picture; "Shuffle" picks a new random seed.
+  Photo upload is out of scope (it needs storage, moderation and size limits).
+- **Where it shows:** the presence bar, the lobby, the outcome screen's credits, the leaderboard and the profile. The server copies the account's choice onto its seat (`User.avatar`) when it joins a room. A client can't claim one in `join-room`. Cursors keep their name labels.
+- **Details:** display name (1–24 characters, trimmed, the join screen's default nickname), player color (one of `PLAYER_COLORS`), bio (up to 140 characters, trimmed). The username can't change. A change applies to rooms joined afterwards: a seat keeps what it joined with.
+- **Pages:** `/u/:username` is the public profile (picture, display name, bio, member since, rating, rank and W–L per mode, history, records). `/profile` is the signed-in player's own page, with an Edit button. An unknown username shows a not-found state.
+- **Face-Off history:** the player's Face-Off and Tag Team matches, newest first, 20 per page: date, mode, theme, result, both final scores, the rating change, teammates and opponents (accounts link to their profiles). Each opens a read-only match page with both final grids, keys, the score breakdown and votes. Showing the grids there is fine: the match is over.
+- **Records:** the Open Floor and Wild Card records the player helped finish (§2.6). Finish work stores the accounts that were in the room as players (`finished.accountIds`). Each record links to its room, which opens on the outcome screen.
+
 ### 2.4 Keys section (melody, every mode)
 Every grid also has a **keys** track: a piano roll for melodies, shown as the Keys tool of the studio dock in the Jam studio, the Build phase and Chaos, and (read-only) under each grid in the Reveal. It is not a separate page.
 
@@ -659,7 +673,7 @@ type Room = {
   grids: Record<GridId, Grid>; // jam, chaos: { main }; duel, team: { A, B }
   version: number;
   /** Set once by finish-work (§2.6); the room is locked afterwards. */
-  finished?: { name: string; finishedAt: number; by: string; review: BeatReview };
+  finished?: { name: string; finishedAt: number; by: string; review: BeatReview; accountIds?: string[] }; // accountIds: §2.8, never sent to clients
   createdAt: Date;
   updatedAt: Date;
 };
@@ -778,6 +792,8 @@ type UserAccount = {
   color: string;            // 6-digit hex, the join screen's default color
   passwordHash: string;     // "scrypt$N$r$p$salt$hash", never leaves the server
   createdAt: Date;
+  avatar?: AvatarChoice;    // §2.8, absent means { kind: "initials" }
+  bio?: string;             // §2.8, up to 140 characters
   /** Per challenge mode (§7, #175); absent until the first rated match in that mode. */
   stats?: Partial<Record<"duel" | "team", { rating: number; wins: number; losses: number; played: number }>>;
 };
@@ -790,7 +806,15 @@ type Session = {
 };
 
 /** What the API returns about an account: no hash, no session. */
-type Account = { id: string; username: string; displayName: string; color: string; createdAt: number };
+type Account = {
+  id: string; username: string; displayName: string; color: string; createdAt: number;
+  avatar: AvatarChoice; bio: string;   // §2.8; defaults { kind: "initials" } and ""
+};
+
+type AvatarChoice =
+  | { kind: "initials" }
+  | { kind: "preset"; id: "kick" | "headphones" | "vinyl" | "cassette" | "keys" | "mic" | "speaker" | "wave" }
+  | { kind: "generated"; seed: number };
 ```
 
 ---
@@ -809,6 +833,11 @@ type Account = { id: string; username: string; displayName: string; color: strin
 | POST | `/api/auth/login` | `{ username, password }` → `200 { token, account }`; `401 INVALID_CREDENTIALS` (the same answer for an unknown user and a wrong password), `429 RATE_LIMITED` |
 | POST | `/api/auth/logout` | Bearer token → `204`, deletes the session (also `204` if it was already gone) |
 | GET | `/api/leaderboard?mode=duel\|team&limit=50` | `200 { mode, entries: [{ rank, username, displayName, color, rating, wins, losses, played }], me }`, best first (§7). `limit` 1–100, default 50. `me` is the Bearer caller's `{ rank, entry }`, `{ provisional: true, played }` under 3 matches, or `null` for a guest. `400 INVALID_PAYLOAD` for another mode |
+| GET | `/api/users/:username` | `200 { profile }`: username, display name, color, avatar, bio, `createdAt`, per mode `{ rating, wins, losses, played, rank }` (`rank` null while provisional); `404 NOT_FOUND` (§2.8) |
+| PATCH | `/api/users/me` | Bearer; any of `{ displayName, color, bio, avatar }` → `200 { account }`; `400 INVALID_PAYLOAD`, `401 UNAUTHORIZED` |
+| GET | `/api/users/:username/matches?page=0` | *Planned (#176 part 2).* 20 Face-Off and Tag Team matches the account played, newest first: `{ items, page, hasMore }` (§2.8) |
+| GET | `/api/users/:username/records?page=0` | *Planned (#176 part 2).* 20 finished records the account played on, newest first: `{ items: [{ code, name, mode, finishedAt }], page, hasMore }` |
+| GET | `/api/matches/:id` | *Planned (#176 part 2).* One finished match (§9.2) with each side's accounts as `{ username, displayName }`; `404 NOT_FOUND` |
 | GET | `/api/auth/me` | Bearer token → `200 { account }`; `401 UNAUTHORIZED` if missing, unknown or expired |
 
 The Socket.io handshake may carry `auth: { token }` (§2.7); it changes no event payload.
@@ -819,7 +848,7 @@ The Socket.io handshake may carry `auth: { token }` (§2.7); it changes no event
 |---|---|---|
 | `join-room` | C → S | `{ roomCode, nickname, color, role }` |
 | `room-state` | S → C | Snapshot filtered for that user (opponent grid hidden) |
-| `user-joined` / `user-left` | S → room | `{ user }` |
+| `user-joined` / `user-left` | S → room | `{ user }` (a signed-in seat's `user` also has `avatar`, §2.8) |
 | `toggle-step` | C → S | `{ gridId, trackId, step, value }` |
 | `step-changed` | S → room or side | `{ gridId, trackId, step, value, version, by }` |
 | `set-bpm` | C → S | `{ bpm }` |

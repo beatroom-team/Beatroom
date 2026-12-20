@@ -1,5 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { defaultAccountColor, ERROR_CODES, type Account, type Credentials } from "@beatroom/shared";
+import {
+  DEFAULT_AVATAR,
+  defaultAccountColor,
+  ERROR_CODES,
+  type Account,
+  type Credentials,
+  type UpdateProfile,
+} from "@beatroom/shared";
 import mongoose from "mongoose";
 import { SessionModel, type SessionDocument } from "../db/models/SessionModel.js";
 import { UserModel, type UserDocument } from "../db/models/UserModel.js";
@@ -11,6 +18,8 @@ export interface UserRepository {
   findById(id: string): Promise<UserDocument | null>;
   /** Resolves false when the username is already taken. */
   insert(user: UserDocument): Promise<boolean>;
+  /** Sets the given profile fields; the updated account, or null if it doesn't exist. */
+  updateProfile(id: string, patch: UpdateProfile): Promise<UserDocument | null>;
 }
 
 export interface SessionRepository {
@@ -47,6 +56,13 @@ export class MongooseUserRepository implements UserRepository {
       if ((err as { code?: unknown }).code === DUPLICATE_KEY) return false;
       throw err;
     }
+  }
+
+  async updateProfile(id: string, patch: UpdateProfile): Promise<UserDocument | null> {
+    assertConnected();
+    return UserModel.findByIdAndUpdate(id, { $set: patch }, { new: true })
+      .lean<UserDocument>()
+      .exec();
   }
 }
 
@@ -89,6 +105,8 @@ export function toAccount(user: UserDocument): Account {
     displayName: user.displayName,
     color: user.color,
     createdAt: new Date(user.createdAt).getTime(),
+    avatar: user.avatar ?? DEFAULT_AVATAR,
+    bio: user.bio ?? "",
   };
 }
 
@@ -145,6 +163,12 @@ export class AuthService {
       return { ok: false, code: ERROR_CODES.INVALID_CREDENTIALS };
     }
     return this.startSession(user);
+  }
+
+  /** Edits the account's profile (plan §2.8). Null if the account is gone. */
+  async updateProfile(accountId: string, patch: UpdateProfile): Promise<Account | null> {
+    const user = await this.users.updateProfile(accountId, patch);
+    return user ? toAccount(user) : null;
   }
 
   async logout(token: string): Promise<void> {

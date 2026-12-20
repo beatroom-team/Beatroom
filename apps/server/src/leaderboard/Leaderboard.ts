@@ -13,6 +13,7 @@ function toEntry(standing: Standing, rank: number): LeaderboardEntry {
     username: standing.username,
     displayName: standing.displayName,
     color: standing.color,
+    avatar: standing.avatar,
     rating: standing.rating,
     wins: standing.wins,
     losses: standing.losses,
