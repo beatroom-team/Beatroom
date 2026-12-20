@@ -13,7 +13,14 @@ describe("AuthService.signup", () => {
     if (!result.ok) return;
 
     const { color, ...rest } = result.account;
-    expect(rest).toEqual({ id: "acc_1", username: "kit", displayName: "kit", createdAt: 1_000 });
+    expect(rest).toEqual({
+      id: "acc_1",
+      username: "kit",
+      displayName: "kit",
+      createdAt: 1_000,
+      avatar: { kind: "initials" },
+      bio: "",
+    });
     expect(color).toMatch(/^#[0-9a-f]{6}$/);
     expect(result.account).not.toHaveProperty("passwordHash");
     expect(users.byId.get("acc_1")?.passwordHash).not.toContain("correct horse");
@@ -96,5 +103,27 @@ describe("AuthService sessions", () => {
     if (!result.ok) throw new Error("signup failed");
     users.byId.clear();
     expect(await auth.resolve(result.token)).toBeNull();
+  });
+});
+
+describe("AuthService.updateProfile (#176)", () => {
+  it("changes the given fields and keeps the rest", async () => {
+    const { auth } = createTestAuth();
+    const result = await auth.signup(creds);
+    if (!result.ok) throw new Error("signup failed");
+    const updated = await auth.updateProfile(result.account.id, {
+      avatar: { kind: "generated", seed: 42 },
+    });
+    expect(updated).toMatchObject({
+      username: "kit",
+      displayName: "kit",
+      avatar: { kind: "generated", seed: 42 },
+    });
+    expect((await auth.resolve(result.token))?.avatar).toEqual({ kind: "generated", seed: 42 });
+  });
+
+  it("returns null for an account that is gone", async () => {
+    const { auth } = createTestAuth();
+    expect(await auth.updateProfile("missing", { bio: "hi" })).toBeNull();
   });
 });

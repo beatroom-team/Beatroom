@@ -33,6 +33,7 @@ describe("LeaderboardMeSchema", () => {
       username: "kit",
       displayName: "kit",
       color: "#e0805f",
+      avatar: { kind: "initials" as const },
       rating: 1016,
       wins: 3,
       losses: 1,

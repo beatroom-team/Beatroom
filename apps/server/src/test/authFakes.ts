@@ -1,3 +1,4 @@
+import type { UpdateProfile } from "@beatroom/shared";
 import { AuthService, type SessionRepository, type UserRepository } from "../auth/AuthService.js";
 import { hashPassword } from "../auth/password.js";
 import type { SessionDocument } from "../db/models/SessionModel.js";
@@ -21,6 +22,14 @@ export class MemoryUserRepository implements UserRepository {
     }
     this.byId.set(user._id, user);
     return Promise.resolve(true);
+  }
+
+  updateProfile(id: string, patch: UpdateProfile): Promise<UserDocument | null> {
+    const user = this.byId.get(id);
+    if (!user) return Promise.resolve(null);
+    const updated = { ...user, ...patch };
+    this.byId.set(id, updated);
+    return Promise.resolve(updated);
   }
 }
 

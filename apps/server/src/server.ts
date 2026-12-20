@@ -7,6 +7,7 @@ import {
   AuthService,
   MongooseSessionRepository,
   MongooseUserRepository,
+  type UserRepository,
 } from "./auth/AuthService.js";
 import { createSocketAuth, type BeatroomSocketData } from "./auth/socketAuth.js";
 import { Leaderboard } from "./leaderboard/Leaderboard.js";
@@ -61,6 +62,8 @@ export type ServerOptions = {
   matchRepo?: MatchRepository;
   /** Accounts (plan §2.7). Omitted: MongoDB-backed users and sessions. */
   auth?: AuthService;
+  /** Accounts for public profiles (plan §2.8). Omitted: the MongoDB users. */
+  users?: UserRepository;
   /** Ratings (plan §7, #175). Omitted: on the MongoDB users. */
   ratings?: RatingStore;
   /** For `/api/health`. Omitted: the Mongoose connection state. */
@@ -88,13 +91,15 @@ export function createBeatroomServer(options: ServerOptions): BeatroomServerBund
     now: options.now,
     ratings,
   });
-  const auth =
-    options.auth ?? new AuthService(new MongooseUserRepository(), new MongooseSessionRepository());
+  const users = options.users ?? new MongooseUserRepository();
+  const auth = options.auth ?? new AuthService(users, new MongooseSessionRepository());
   const app = createApp({
     clientOrigins: options.clientOrigins,
     rooms,
     matchArchive,
     auth,
+    users,
+    ratings,
     leaderboard: new Leaderboard(ratings),
     isDbConnected: options.isDbConnected,
   });

@@ -13,6 +13,7 @@ const entry = (rank: number, username: string, rating: number): LeaderboardEntry
   username,
   displayName: username,
   color: "#e0805f",
+  avatar: { kind: "initials" },
   rating,
   wins: 4,
   losses: 1,

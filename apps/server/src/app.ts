@@ -6,15 +6,18 @@ import {
   AuthService,
   MongooseSessionRepository,
   MongooseUserRepository,
+  type UserRepository,
 } from "./auth/AuthService.js";
 import { MatchArchive, MongooseMatchRepository } from "./db/MatchArchive.js";
 import { Leaderboard } from "./leaderboard/Leaderboard.js";
-import { MongooseRatingStore } from "./leaderboard/RatingStore.js";
+import { MongooseRatingStore, type RatingStore } from "./leaderboard/RatingStore.js";
+import { Profiles } from "./profiles/Profiles.js";
 import { RoomManager } from "./rooms/RoomManager.js";
 import { createHealthRouter } from "./routes/health.js";
 import { createAuthRouter, type AuthRateLimits } from "./routes/auth.js";
 import { createLeaderboardRouter } from "./routes/leaderboard.js";
 import { createMatchesRouter } from "./routes/matches.js";
+import { createUsersRouter } from "./routes/users.js";
 import { createRoomsRouter } from "./routes/rooms.js";
 
 export type AppOptions = {
@@ -27,6 +30,10 @@ export type AppOptions = {
   leaderboard?: Leaderboard;
   /** For `/api/health`. Omitted: the Mongoose connection state. */
   isDbConnected?: () => boolean;
+  /** Ratings for the profile's ranks (plan §2.8). */
+  ratings?: RatingStore;
+  /** Accounts for public profiles. Omitted: the MongoDB users. */
+  users?: UserRepository;
 };
 
 /**
@@ -37,10 +44,11 @@ export function createApp(options: AppOptions = {}): Express {
   const app = express();
   const rooms = options.rooms ?? new RoomManager();
   const matchArchive = options.matchArchive ?? new MatchArchive(new MongooseMatchRepository());
-  const auth =
-    options.auth ?? new AuthService(new MongooseUserRepository(), new MongooseSessionRepository());
+  const users = options.users ?? new MongooseUserRepository();
+  const auth = options.auth ?? new AuthService(users, new MongooseSessionRepository());
+  const ratings = options.ratings ?? new MongooseRatingStore();
 
-  const leaderboard = options.leaderboard ?? new Leaderboard(new MongooseRatingStore());
+  const leaderboard = options.leaderboard ?? new Leaderboard(ratings);
 
   const isDbConnected =
     options.isDbConnected ??
@@ -63,6 +71,7 @@ export function createApp(options: AppOptions = {}): Express {
   app.use("/api/matches", createMatchesRouter(matchArchive));
   app.use("/api/auth", createAuthRouter(auth, options.authLimits));
   app.use("/api/leaderboard", createLeaderboardRouter(leaderboard, auth));
+  app.use("/api/users", createUsersRouter(new Profiles(users, ratings), auth));
 
   // Fallback for unknown endpoints
   app.use((_req, res) => {

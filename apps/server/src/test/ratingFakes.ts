@@ -1,7 +1,7 @@
 import { RATING_START, type RatedMode } from "@beatroom/shared";
 import type { RatingStore, RatingUpdate, Standing } from "../leaderboard/RatingStore.js";
 
-type Profile = Pick<Standing, "username" | "displayName" | "color">;
+type Profile = Pick<Standing, "username" | "displayName" | "color" | "avatar">;
 
 /** In-memory RatingStore with the same ordering and rules as the MongoDB one (guide §9). */
 export class MemoryRatingStore implements RatingStore {
@@ -15,6 +15,7 @@ export class MemoryRatingStore implements RatingStore {
       username: profile?.username ?? accountId,
       displayName: profile?.displayName ?? profile?.username ?? accountId,
       color: profile?.color ?? "#e0805f",
+      avatar: profile?.avatar ?? { kind: "initials" },
     };
     this.profiles.set(accountId, full);
     if (mode) {

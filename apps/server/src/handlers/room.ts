@@ -67,6 +67,9 @@ export function registerRoomHandlers(
         }
 
         const { user } = added;
+        // Plan §2.8: an account's seat shows its profile picture. Never from the payload.
+        const account = socket.data.account;
+        if (user.accountId && account) user.avatar = account.avatar;
         await socket.join(roomChannel(room._id));
         if (user.role === "spectator") {
           await socket.join(spectatorsChannel(room._id));

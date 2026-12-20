@@ -104,6 +104,8 @@ describe("JoinScreen", () => {
           displayName: "kit",
           color: PLAYER_COLORS[2],
           createdAt: 0,
+          avatar: { kind: "initials" },
+          bio: "",
         }}
       />,
     );

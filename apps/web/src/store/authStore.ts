@@ -93,6 +93,8 @@ export function createLocalAuthApi(): AuthApi & { accounts: Map<string, string> 
     displayName: username,
     color: "#7fb7a4",
     createdAt: 0,
+    avatar: { kind: "initials" },
+    bio: "",
   });
   const session = (username: string) => {
     const t = `token_${++seq}`;

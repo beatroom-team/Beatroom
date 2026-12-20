@@ -11,6 +11,7 @@ import {
   type ROLES,
   type SIDES,
 } from "./constants.js";
+import type { AvatarChoice } from "./auth.js";
 
 export type Mode = (typeof MODES)[number];
 export type MatchMode = "duel" | "team";
@@ -98,6 +99,8 @@ export type User = {
   role: Role;
   side?: Side;
   ready?: boolean;
+  /** A signed-in seat's profile picture, copied from the account on join (plan §2.8). */
+  avatar?: AvatarChoice;
 };
 
 /** Synchronized playback transport state (plan §8, §9.3). */
