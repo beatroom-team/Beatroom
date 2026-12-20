@@ -1,12 +1,20 @@
 import { Router } from "express";
 
-export const healthRouter: Router = Router();
+/**
+ * Health check for Render and uptime monitors (plan §10.1). Always 200, also without the
+ * database: the server keeps running without it, so the host must not restart it.
+ */
+export function createHealthRouter(isDbConnected: () => boolean): Router {
+  const router = Router();
 
-// Health check for Render and uptime monitors (plan §10.1).
-healthRouter.get("/", (_req, res) => {
-  res.status(200).json({
-    status: "ok",
-    service: "beatroom-server",
-    timestamp: new Date().toISOString(),
+  router.get("/", (_req, res) => {
+    res.status(200).json({
+      status: "ok",
+      service: "beatroom-server",
+      db: isDbConnected() ? "connected" : "disconnected",
+      timestamp: new Date().toISOString(),
+    });
   });
-});
+
+  return router;
+}

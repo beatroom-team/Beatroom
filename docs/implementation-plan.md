@@ -791,7 +791,7 @@ type Account = { id: string; username: string; displayName: string; color: strin
 | POST | `/api/rooms` | Create a room `{ mode }`, returns `{ code }` |
 | GET | `/api/rooms/:code` | Room metadata (exists, mode, player and spectator counts) |
 | GET | `/api/matches/recent` | Last 20 finished matches, newest first (JSON array of §9.2 documents) |
-| GET | `/api/health` | Health check for hosting |
+| GET | `/api/health` | Health check for hosting: always `200 { status: "ok", service, db: "connected" \| "disconnected", timestamp }`, also without the database |
 | POST | `/api/auth/signup` | `{ username, password }` → `201 { token, account }`; `409 USERNAME_TAKEN`, `400 INVALID_PAYLOAD`, `429 RATE_LIMITED` (§2.7) |
 | POST | `/api/auth/login` | `{ username, password }` → `200 { token, account }`; `401 INVALID_CREDENTIALS` (the same answer for an unknown user and a wrong password), `429 RATE_LIMITED` |
 | POST | `/api/auth/logout` | Bearer token → `204`, deletes the session (also `204` if it was already gone) |
@@ -932,9 +932,10 @@ flowchart LR
     V -- "VITE_SERVER_URL" --> R
 ```
 
-- Server environment variables: `MONGODB_URI`, `CLIENT_ORIGIN` (CORS), `LLM_API_KEY` (optional).
+- Server environment variables: `MONGODB_URI`, `CLIENT_ORIGIN` (CORS; can list several exact origins, separated by commas), `LLM_API_KEY` (optional).
 - Web environment variable: `VITE_SERVER_URL`.
 - Free-tier servers sleep when idle: wake the server a few minutes before the demo.
+- Smoke test: `pnpm smoke` ([development setup](development-setup.md#8-smoke-testing-a-deploy)).
 
 ---
 

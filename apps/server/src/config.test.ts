@@ -13,7 +13,7 @@ describe("parseEnv", () => {
     expect(parseEnv(VALID_ENV)).toEqual({
       port: 4000,
       mongodbUri: VALID_ENV.MONGODB_URI,
-      clientOrigin: VALID_ENV.CLIENT_ORIGIN,
+      clientOrigins: [VALID_ENV.CLIENT_ORIGIN],
       llmApiKey: VALID_ENV.LLM_API_KEY,
     });
   });
@@ -59,5 +59,50 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ ...VALID_ENV, CLIENT_ORIGIN: "localhost:5173" })).toThrow(
       /CLIENT_ORIGIN/,
     );
+  });
+
+  it("parses a CLIENT_ORIGIN list: trimmed, normalized, in order, without duplicates", () => {
+    const origins = (value: string) =>
+      parseEnv({ ...VALID_ENV, CLIENT_ORIGIN: value }).clientOrigins;
+    expect(origins(" https://x.vercel.app , http://192.168.1.32:5173 ,")).toEqual([
+      "https://x.vercel.app",
+      "http://192.168.1.32:5173",
+    ]);
+    expect(origins("https://x.vercel.app/")).toEqual(["https://x.vercel.app"]);
+    expect(origins("https://b.app,https://a.app,https://b.app/")).toEqual([
+      "https://b.app",
+      "https://a.app",
+    ]);
+  });
+
+  it.each(["", " ", ",,"])("rejects a CLIENT_ORIGIN without any origin (%j)", (value) => {
+    expect(() => parseEnv({ ...VALID_ENV, CLIENT_ORIGIN: value })).toThrow(/CLIENT_ORIGIN/);
+  });
+
+  it.each([
+    "https://x.vercel.app/room",
+    "https://x.vercel.app/?a=1",
+    "https://x.vercel.app/#top",
+    "*",
+    "https://*.vercel.app",
+    "ftp://x.vercel.app",
+    "x.vercel.app",
+  ])("rejects %s and names it in the CLIENT_ORIGIN error", (bad) => {
+    const parse = () => parseEnv({ ...VALID_ENV, CLIENT_ORIGIN: `https://good.app,${bad}` });
+    expect(parse).toThrow(/CLIENT_ORIGIN/);
+    expect(parse).toThrow(`"${bad}"`);
+  });
+
+  it("rejects credentials in CLIENT_ORIGIN without printing them", () => {
+    for (const bad of ["https://user:hunter2@x.app", "mongodb+srv://user:hunter2@db.example/x"]) {
+      let message = "";
+      try {
+        parseEnv({ ...VALID_ENV, CLIENT_ORIGIN: bad });
+      } catch (err) {
+        message = String(err);
+      }
+      expect(message).toContain("CLIENT_ORIGIN");
+      expect(message).not.toContain("hunter2");
+    }
   });
 });

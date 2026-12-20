@@ -4,11 +4,11 @@ import { io as createClient, type Socket } from "socket.io-client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createBeatroomServer } from "./server.js";
 import { createMemoryMatchRepo, finishedDuelRoom } from "./test/matchFixtures.js";
-import { silentLogger } from "./test/socketTestUtils.js";
+import { silentLogger, startTestServer, type StartedTestServer } from "./test/socketTestUtils.js";
 
 describe("createBeatroomServer", () => {
   const clientOrigin = "http://localhost:5173";
-  const bundle = createBeatroomServer({ clientOrigin });
+  const bundle = createBeatroomServer({ clientOrigins: [clientOrigin] });
   let baseUrl = "";
 
   beforeAll(async () => {
@@ -50,12 +50,78 @@ describe("createBeatroomServer", () => {
   });
 });
 
+describe("createBeatroomServer CORS with several origins", () => {
+  const allowed = ["https://beatroom.example", "http://192.168.1.32:5173"];
+  const notAllowed = "https://not-allowed.invalid";
+  let server: StartedTestServer;
+
+  beforeAll(async () => {
+    server = await startTestServer({ clientOrigins: allowed });
+  });
+
+  afterAll(() => server.close());
+
+  const allowOrigin = (res: Response) => res.headers.get("access-control-allow-origin");
+
+  it.each(allowed)("echoes %s on REST requests and preflights", async (origin) => {
+    const get = await fetch(`${server.baseUrl}/api/health`, { headers: { Origin: origin } });
+    expect(allowOrigin(get)).toBe(origin);
+    expect(get.headers.get("access-control-allow-credentials")).toBe("true");
+
+    const preflight = await fetch(`${server.baseUrl}/api/rooms`, {
+      method: "OPTIONS",
+      headers: {
+        Origin: origin,
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type",
+      },
+    });
+    expect(preflight.ok).toBe(true);
+    expect(allowOrigin(preflight)).toBe(origin);
+    expect(preflight.headers.get("access-control-allow-methods")).toContain("POST");
+  });
+
+  it("sends no allow-origin header to an origin that is not listed", async () => {
+    const res = await fetch(`${server.baseUrl}/api/health`, { headers: { Origin: notAllowed } });
+    expect(allowOrigin(res)).toBeNull();
+  });
+
+  // Socket.io applies CORS to HTTP polling only; it never rejects a WebSocket by its Origin.
+  // So the allow list is asserted on the polling handshake, where browsers enforce it.
+  it("applies the same list to the Socket.io polling handshake", async () => {
+    const handshake = (origin: string) =>
+      fetch(`${server.baseUrl}/socket.io/?EIO=4&transport=polling`, {
+        headers: { Origin: origin },
+      });
+    for (const origin of allowed) {
+      expect(allowOrigin(await handshake(origin))).toBe(origin);
+    }
+    expect(allowOrigin(await handshake(notAllowed))).toBeNull();
+  });
+
+  it.each(["polling", "websocket"])("connects a client from a listed origin over %s", async (t) => {
+    const client: Socket<ServerToClientEvents, ClientToServerEvents> = createClient(
+      server.baseUrl,
+      { transports: [t], forceNew: true, extraHeaders: { origin: allowed[1]! } },
+    );
+    try {
+      await new Promise<void>((resolve, reject) => {
+        client.once("connect", resolve);
+        client.once("connect_error", reject);
+      });
+      expect(client.connected).toBe(true);
+    } finally {
+      client.disconnect();
+    }
+  });
+});
+
 describe("createBeatroomServer judge wiring", () => {
   it("passes generateJudgeComment through to match results", async () => {
     const generateJudgeComment = vi.fn(() => "Wired judge.");
     const onMatchResults = vi.fn();
     const bundle = createBeatroomServer({
-      clientOrigin: "http://localhost:5173",
+      clientOrigins: ["http://localhost:5173"],
       log: silentLogger,
       generateJudgeComment,
     });
@@ -81,7 +147,7 @@ describe("createBeatroomServer match persistence wiring", () => {
   it("inserts one match document when a match reaches Results", async () => {
     const memory = createMemoryMatchRepo();
     const bundle = createBeatroomServer({
-      clientOrigin: "http://localhost:5173",
+      clientOrigins: ["http://localhost:5173"],
       log: silentLogger,
       matchRepo: memory.repo,
     });

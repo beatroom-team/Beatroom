@@ -36,7 +36,7 @@ Then fill in the `.env` files (see below). Never commit `.env` files; only the `
 |---|---|---|---|
 | `PORT` | No | `3001` | HTTP + Socket.io port |
 | `MONGODB_URI` | Yes | `mongodb://localhost:27017/beatroom` | Rooms and matches storage |
-| `CLIENT_ORIGIN` | Yes | `http://localhost:5173` | CORS origin allowed for REST and sockets |
+| `CLIENT_ORIGIN` | Yes | `http://localhost:5173` | Origins allowed by CORS for REST and sockets: one, or a comma-separated list of exact origins (`https://<app>.vercel.app,http://192.168.1.32:5173`). A trailing slash is removed; a path, query or wildcard stops the server at startup |
 | `LLM_API_KEY` | No | *(empty)* | Anthropic API key (console.anthropic.com) for the optional AI judge comment. Leave empty to use the template fallback |
 
 ### `apps/web/.env`
@@ -77,10 +77,10 @@ Add `?debug=sync` to a room URL in dev (`http://localhost:5173/room/<code>?debug
 
 "Actual" is computed from the time the audio was scheduled, not heard through a microphone, so it can't see output latency or a device that plays late. The recorded test below is the real proof ([plan §13](implementation-plan.md#13-testing-plan)).
 
-**Two phones and a laptop on the LAN.** The server accepts one `CLIENT_ORIGIN`, so every device, the laptop included, must open the app through the LAN address, never `localhost`:
+**Two phones and a laptop on the LAN.** Every device, the laptop included, must open the app through the LAN address, because `VITE_SERVER_URL` points there. `CLIENT_ORIGIN` takes a list, so `localhost` can stay next to the LAN address:
 
 1. Find the laptop's LAN IP (macOS: `ipconfig getifaddr en0`; Windows: `ipconfig`; Linux: `hostname -I`). All devices must be on the same Wi-Fi.
-2. In `apps/web/.env` set `VITE_SERVER_URL=http://<LAN-IP>:3001`; in `apps/server/.env` set `CLIENT_ORIGIN=http://<LAN-IP>:5173`. Put `localhost` back when you're done.
+2. In `apps/web/.env` set `VITE_SERVER_URL=http://<LAN-IP>:3001`; in `apps/server/.env` set `CLIENT_ORIGIN=http://localhost:5173,http://<LAN-IP>:5173`. Put `localhost` back in `VITE_SERVER_URL` when you're done.
 3. Run `pnpm dev:server` and, in a second terminal, `pnpm --filter @beatroom/web dev --host`. Allow incoming connections if the OS firewall asks. `http://<LAN-IP>` is not a secure context (only https and `localhost` are), so APIs such as `crypto.randomUUID()` and `navigator.clipboard` are missing there: app code must not rely on them (#153).
 4. Open `http://<LAN-IP>:5173/room/<code>?debug=sync` on every device, join, and press **Enter studio** on each.
 5. Program only a kick on steps 1, 5, 9 and 13, press **Play**, and record 20–30 s with a third phone held between the devices. In an audio editor (e.g. Audacity), measure the gap between the devices' kicks.
@@ -114,6 +114,7 @@ All scripts run from the repository root and act on every workspace.
 | `pnpm typecheck` | `tsc --noEmit` on all workspaces | Yes |
 | `pnpm test` | Vitest unit + integration tests | Yes |
 | `pnpm test:watch` | Vitest in watch mode | No |
+| `pnpm smoke` | Checks a running server by URL ([§8](#8-smoke-testing-a-deploy)) | No |
 
 `pnpm build` builds `packages/shared` first because the apps depend on it. During development you do not need to build `shared`: `pnpm dev`, `pnpm typecheck`, `pnpm lint` and `pnpm test` read its TypeScript source directly (see [implementation guide §2](implementation-guide.md#2-monorepo-layout-and-dependency-direction)).
 
@@ -125,10 +126,82 @@ All scripts run from the repository root and act on every workspace.
 
 1. Import the GitHub repository as a new project.
 2. Set **Root Directory** to `apps/web` and keep "Include files outside the root directory" on (the app imports `packages/shared`).
-3. Add `VITE_SERVER_URL` for Production and Preview, pointing at the deployed server.
+3. Add `VITE_SERVER_URL` for Production and Preview: the Render URL with `https` and no trailing slash, e.g. `https://<service>.onrender.com`. Vite bakes it in at build time, so a change needs a redeploy.
 4. Keep the Git integration on: `main` deploys to production, and every PR gets a preview link.
 
-## 7. Troubleshooting
+Preview URLs are not in the server's `CLIENT_ORIGIN`, so a preview shows the UI but cannot create or join rooms on the production server unless you add that exact preview origin. This is intentional: CORS with credentials must never use a wildcard.
+
+## 7. Deploying the server (Render)
+
+Create a Web Service from the GitHub repository with the settings below. Dashboard labels may differ slightly: these are the settings, not click paths.
+
+| Setting | Value |
+|---|---|
+| Branch | `main` |
+| Root Directory | *(empty: the repository root)* |
+| Build Command | `corepack enable && pnpm install --frozen-lockfile && pnpm --filter @beatroom/server... build` |
+| Start Command | `pnpm --filter @beatroom/server start` |
+| Health Check Path | `/api/health` |
+| Node version | From `.nvmrc`, or set `NODE_VERSION` |
+
+The three dots in `@beatroom/server...` also build `packages/shared`, first; the server needs its `dist` in production.
+
+| Variable | Value |
+|---|---|
+| `MONGODB_URI` | The Atlas SRV string. Atlas **Network Access** must allow Render, e.g. `0.0.0.0/0` on the free tier |
+| `CLIENT_ORIGIN` | The Vercel production origin, e.g. `https://<app>.vercel.app`, optionally more, separated by commas |
+| `LLM_API_KEY` | Optional |
+
+Render sets `PORT`; do not set it. Do not set `NODE_ENV=production` either: the install would skip TypeScript and the build would fail.
+
+After a deploy the log shows "Listening on port" and "Connected to MongoDB". `/api/health` answers 200 even without the database, so Render does not restart a server that still works; its `db` field tells you the state. The free tier sleeps after about 15 minutes idle and takes up to a minute to wake ([plan §15](implementation-plan.md#15-risks-and-mitigations), #168).
+
+## 8. Smoke-testing a deploy
+
+### Server checks
+
+From any clone with `pnpm install` done (no `.env` needed):
+
+```bash
+pnpm smoke --server https://<service>.onrender.com --origin https://<app>.vercel.app
+```
+
+`SMOKE_SERVER_URL` and `SMOKE_WEB_ORIGIN` work in place of the flags. It prints one line per check and exits with 1 if any failed. Each run creates one empty Jam room, which is saved in the database.
+
+| Check | If it fails |
+|---|---|
+| `health` (waits up to 70 s for a sleeping server) | Timeout or HTTP error: the server is asleep or crashed, read the Render log. `db disconnected`: wrong `MONGODB_URI`, or Atlas Network Access blocks Render. The other checks are skipped |
+| `cors: web origin allowed` | `CLIENT_ORIGIN` must contain the exact Vercel origin |
+| `cors: other origins refused` | The server or a proxy in front of it allows any origin |
+| `create room`, `look up room` | Read the Render log |
+| `socket join` | The host blocks WebSockets, or the join failed: read the Render log. Not a CORS problem: only browsers enforce CORS, and only on Socket.io's polling requests, which use the same list as the CORS checks |
+| `recent matches` | Read the Render log |
+
+### Device checklist
+
+Run this by hand on the live URL, and note the devices and browsers used.
+
+1. **Jam on two devices** (laptop and phone, different networks are fine)
+   - [ ] Create a room and open the share link or QR code on the phone
+   - [ ] Press **Enter studio** on both
+   - [ ] Toggle steps on each device; they show on the other within ~100 ms
+   - [ ] Play together, then change the BPM
+   - [ ] Reload one device; the room restores
+2. **Full Face-Off** (two players and at least one phone spectator)
+   - [ ] Lobby, then the theme draw
+   - [ ] Build: the opponent's grid is hidden
+   - [ ] Reveal plays both beats in sync on every device
+   - [ ] Spectators vote
+   - [ ] Results show the score breakdown and the judge comment
+   - [ ] `/api/matches/recent` on the server lists the match
+
+| Device | Browser | Flow | Result | Notes |
+|---|---|---|---|---|
+| | | Jam | | |
+| | | Face-Off, player | | |
+| | | Face-Off, spectator | | |
+
+## 9. Troubleshooting
 
 | Symptom | Cause | Fix |
 |---|---|---|
@@ -136,5 +209,7 @@ All scripts run from the repository root and act on every workspace.
 | Silent on iPhone | iOS ringer/silent switch, or AudioContext suspended after the tab was hidden | Turn the silent switch off: it still mutes Web Audio. The app resumes the context on `visibilitychange` and `pageshow`; if iOS refuses without a gesture, an "Audio paused. Tap to resume." banner appears and one tap fixes it |
 | Silent in Safari after switching tabs or apps | Safari suspended the AudioContext while the page was hidden | The app resumes it when the tab is visible again and re-joins the room's loop position; if the "Tap to resume" banner appears, tap it. `?debug=sync` shows the context state |
 | Socket connects then drops immediately | `CLIENT_ORIGIN` does not match the page origin | Make `CLIENT_ORIGIN` match exactly, including the port |
+| CORS error in the browser console on the deployed site | The page's origin is not in the server's `CLIENT_ORIGIN` | Add the exact origin from the address bar: `https`, not `http`, and the right subdomain. A trailing slash is fine, a path is not. Preview URLs are not allowed by default (§6) |
+| Health shows `db: "disconnected"` | Wrong `MONGODB_URI`, or Atlas blocks the server | Check the URI in the host's settings and Atlas Network Access, then restart the server: it only tries the first connection at startup |
 | Two devices play out of sync | Clock sync has not finished, or a device is throttling the tab | Check the measured offset in the debug overlay; keep both tabs in the foreground |
 | `pnpm install` uses the wrong pnpm | Corepack not enabled | `corepack enable`, then reinstall |

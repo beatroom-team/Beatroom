@@ -31,11 +31,35 @@ describe("Express app", () => {
     const body = (await res.json()) as {
       status: string;
       service: string;
+      db: string;
       timestamp: string;
     };
     expect(body.status).toBe("ok");
     expect(body.service).toBe("beatroom-server");
+    // No database in tests: the default check reads the Mongoose connection state.
+    expect(body.db).toBe("disconnected");
     expect(Number.isNaN(Date.parse(body.timestamp))).toBe(false);
+  });
+
+  it.each([
+    [true, "connected"],
+    [false, "disconnected"],
+  ])("reports the database in /api/health, always with 200 (connected: %s)", async (up, db) => {
+    const healthServer = createServer(createApp({ isDbConnected: () => up }));
+    await new Promise<void>((resolve) => healthServer.listen(0, "127.0.0.1", resolve));
+    try {
+      const { port } = healthServer.address() as AddressInfo;
+      const res = await fetch(`http://127.0.0.1:${port}/api/health`);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        status: "ok",
+        service: "beatroom-server",
+        db,
+        timestamp: expect.any(String) as string,
+      });
+    } finally {
+      await new Promise((resolve) => healthServer.close(resolve));
+    }
   });
 
   it("returns 404 JSON for unknown routes", async () => {

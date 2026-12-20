@@ -54,7 +54,8 @@ export type BeatroomServerBundle = {
 };
 
 export type ServerOptions = {
-  clientOrigin: string;
+  /** Exact origins allowed by CORS, for REST and Socket.io. */
+  clientOrigins: readonly string[];
   rooms?: RoomManager;
   roomRepo?: RoomRepository;
   matchRepo?: MatchRepository;
@@ -62,6 +63,8 @@ export type ServerOptions = {
   auth?: AuthService;
   /** Ratings (plan §7, #175). Omitted: on the MongoDB users. */
   ratings?: RatingStore;
+  /** For `/api/health`. Omitted: the Mongoose connection state. */
+  isDbConnected?: () => boolean;
   drawTheme?: () => Theme;
   hooks?: HandlerDeps["hooks"];
   rng?: () => number;
@@ -88,11 +91,12 @@ export function createBeatroomServer(options: ServerOptions): BeatroomServerBund
   const auth =
     options.auth ?? new AuthService(new MongooseUserRepository(), new MongooseSessionRepository());
   const app = createApp({
-    clientOrigin: options.clientOrigin,
+    clientOrigins: options.clientOrigins,
     rooms,
     matchArchive,
     auth,
     leaderboard: new Leaderboard(ratings),
+    isDbConnected: options.isDbConnected,
   });
   const httpServer = createServer(app);
   const io: BeatroomIO = new SocketIOServer<
@@ -102,7 +106,7 @@ export function createBeatroomServer(options: ServerOptions): BeatroomServerBund
     BeatroomSocketData
   >(httpServer, {
     cors: {
-      origin: options.clientOrigin,
+      origin: [...options.clientOrigins],
       credentials: true,
     },
   });

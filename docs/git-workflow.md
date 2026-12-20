@@ -238,6 +238,8 @@ git tag -a v1.0.0 -m "Final demo build"
 git push origin v1.0.0
 ```
 
+  For the Week 6 MVP: `git tag -a v0.6.0-week6 -m "Week 6 MVP deploy"`, then `git push origin v0.6.0-week6`.
+
 - Freeze `main` the day before the demo: only `fix:` PRs merge after the freeze.
 
 ---
