@@ -1,11 +1,12 @@
 import type { RouteObject } from "react-router";
 import { AppLayout } from "./pages/AppLayout";
 import { Landing } from "./pages/Landing";
+import { Leaderboard } from "./pages/Leaderboard";
 import { NotFound } from "./pages/NotFound";
 import { Room } from "./pages/Room";
 
 /**
- * App routes (plan §6.1): Landing at `/`, a room at `/room/:code`. Every page sits in
+ * App routes (plan §6.1): Landing at `/`, a room at `/room/:code`, the leaderboard (#175). Every page sits in
  * AppLayout (app-wide toasts). `/dev/components` is the UI kit gallery (#10),
  * lazy-loaded so it stays out of the main bundle.
  */
@@ -15,6 +16,7 @@ export const routes: RouteObject[] = [
     children: [
       { path: "/", element: <Landing /> },
       { path: "/room/:code", element: <Room /> },
+      { path: "/leaderboard", element: <Leaderboard /> },
       {
         path: "/dev/components",
         lazy: async () => {
