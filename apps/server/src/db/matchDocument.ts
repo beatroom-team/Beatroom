@@ -11,6 +11,15 @@ function playersOnSide(room: LiveRoom, side: Side): string[] {
   return names.sort();
 }
 
+/** Account ids of the signed-in players on a side still in the room, sorted (plan §9.2). */
+function accountsOnSide(room: LiveRoom, side: Side): string[] {
+  const ids: string[] = [];
+  for (const user of room.users.values()) {
+    if (user.role === "player" && user.side === side && user.accountId) ids.push(user.accountId);
+  }
+  return ids.sort();
+}
+
 /**
  * Builds the plain Match document (plan §9.2) saved when a match reaches Results.
  * Scores, winner and judge comment come only from the already-emitted results payload.
@@ -34,11 +43,13 @@ export function buildMatchDocument(
     sides: {
       A: {
         players: playersOnSide(room, "A"),
+        accountIds: accountsOnSide(room, "A"),
         finalGrid: structuredClone(gridA),
         score: { ...results.scores.A },
       },
       B: {
         players: playersOnSide(room, "B"),
+        accountIds: accountsOnSide(room, "B"),
         finalGrid: structuredClone(gridB),
         score: { ...results.scores.B },
       },

@@ -7,9 +7,12 @@ import {
   MongooseUserRepository,
 } from "./auth/AuthService.js";
 import { MatchArchive, MongooseMatchRepository } from "./db/MatchArchive.js";
+import { Leaderboard } from "./leaderboard/Leaderboard.js";
+import { MongooseRatingStore } from "./leaderboard/RatingStore.js";
 import { RoomManager } from "./rooms/RoomManager.js";
 import { healthRouter } from "./routes/health.js";
 import { createAuthRouter, type AuthRateLimits } from "./routes/auth.js";
+import { createLeaderboardRouter } from "./routes/leaderboard.js";
 import { createMatchesRouter } from "./routes/matches.js";
 import { createRoomsRouter } from "./routes/rooms.js";
 
@@ -19,6 +22,7 @@ export type AppOptions = {
   matchArchive?: MatchArchive;
   auth?: AuthService;
   authLimits?: AuthRateLimits;
+  leaderboard?: Leaderboard;
 };
 
 /**
@@ -31,6 +35,8 @@ export function createApp(options: AppOptions = {}): Express {
   const matchArchive = options.matchArchive ?? new MatchArchive(new MongooseMatchRepository());
   const auth =
     options.auth ?? new AuthService(new MongooseUserRepository(), new MongooseSessionRepository());
+
+  const leaderboard = options.leaderboard ?? new Leaderboard(new MongooseRatingStore());
 
   app.disable("x-powered-by");
   // Render puts one proxy in front of the server: trust it so req.ip is the client's
@@ -48,6 +54,7 @@ export function createApp(options: AppOptions = {}): Express {
   app.use("/api/rooms", createRoomsRouter(rooms));
   app.use("/api/matches", createMatchesRouter(matchArchive));
   app.use("/api/auth", createAuthRouter(auth, options.authLimits));
+  app.use("/api/leaderboard", createLeaderboardRouter(leaderboard, auth));
 
   // Fallback for unknown endpoints
   app.use((_req, res) => {

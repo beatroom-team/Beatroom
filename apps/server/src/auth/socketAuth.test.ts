@@ -82,6 +82,8 @@ describe("join-room with an account (plan §2.7)", () => {
     signedIn.emit(EVENTS.JOIN_ROOM, { ...join, nickname: "Kit" });
     const state = await waitForEvent(signedIn, EVENTS.ROOM_STATE);
     expect(state.selfId).toBe(account.id);
+    const seats = () => [...started!.bundle.rooms.getRoom(code)!.users.values()];
+    expect(seats().find((u) => u.id === account.id)?.accountId).toBe(account.id);
 
     const guest = await started.connect();
     guest.emit(EVENTS.JOIN_ROOM, { ...join, nickname: "Guest" });
@@ -93,6 +95,12 @@ describe("join-room with an account (plan §2.7)", () => {
     const tabState = await waitForEvent(secondTab, EVENTS.ROOM_STATE);
     expect(tabState.selfId).not.toBe(account.id);
     expect(new Set([state.selfId, guestState.selfId, tabState.selfId]).size).toBe(3);
+    // Only the first seat counts for the account (#175): guests and a second tab don't.
+    expect(
+      seats()
+        .filter((u) => u.accountId)
+        .map((u) => u.id),
+    ).toEqual([account.id]);
   });
 
   it("keeps the account id when the same socket joins again", async () => {

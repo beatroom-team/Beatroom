@@ -30,6 +30,8 @@ export type AddUserInput = {
   roomCode: string;
   socketId: string;
   userId?: string;
+  /** The seat's account (plan §2.7, #175). Its id is also the userId. */
+  accountId?: string;
   nickname: string;
   color: string;
   role: Role;
@@ -216,12 +218,13 @@ export class RoomManager {
 
     this.userSeq += 1;
     const user: LiveUser = {
-      id: input.userId ?? `u_${this.userSeq}`,
+      id: input.accountId ?? input.userId ?? `u_${this.userSeq}`,
       socketId: input.socketId,
       nickname: input.nickname,
       color: input.color,
       role: input.role,
     };
+    if (input.accountId) user.accountId = input.accountId;
 
     room.users.set(input.socketId, user);
     room.lastActivity = this.now();

@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
-import type { Match, MatchResultsPayload } from "@beatroom/shared";
+import { RATING_START, SIDES, type Match, type MatchResultsPayload } from "@beatroom/shared";
 import mongoose from "mongoose";
+import type { RatingStore, RatingUpdate } from "../leaderboard/RatingStore.js";
+import { rateMatch } from "../leaderboard/ratings.js";
 import { logger, type Logger } from "../logger.js";
 import type { LiveMatchState, LiveRoom } from "../rooms/types.js";
 import { buildMatchDocument } from "./matchDocument.js";
@@ -35,6 +37,8 @@ export type MatchArchiveOptions = {
   log?: Logger;
   now?: () => number;
   newId?: () => string;
+  /** Where ratings live (plan §7, #175). Omitted: matches are saved but never rated. */
+  ratings?: RatingStore;
 };
 
 /**
@@ -45,6 +49,7 @@ export class MatchArchive {
   private readonly log: Logger;
   private readonly now: () => number;
   private readonly newId: () => string;
+  private readonly ratings: RatingStore | undefined;
   /** Last saved phaseId per match state (the state object is reused across rematches). */
   private readonly savedPhase = new WeakMap<LiveMatchState, number>();
 
@@ -55,6 +60,7 @@ export class MatchArchive {
     this.log = options.log ?? logger;
     this.now = options.now ?? Date.now;
     this.newId = options.newId ?? randomUUID;
+    this.ratings = options.ratings;
   }
 
   /** Inserts the finished match once per Results phase. Resolves true only when it saved. */
@@ -70,14 +76,52 @@ export class MatchArchive {
 
     // Mark before awaiting so an overlapping call cannot insert the same match twice.
     this.savedPhase.set(match, match.phaseId);
+    const updates = await this.rate(room._id, doc);
     try {
       await this.repo.insert(doc);
       this.log.info(room._id, "Saved finished match", { matchId: doc._id, winner: doc.winner });
-      return true;
     } catch (err) {
       this.log.error(room._id, "Failed to save finished match; not retried", err);
       return false;
     }
+    // Ratings change only once the match is saved, so a rating never points at a lost match.
+    if (updates.length > 0) {
+      try {
+        await this.ratings?.apply(doc.mode, updates);
+      } catch (err) {
+        this.log.error(room._id, "Failed to update ratings; not retried", err);
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Rates the match (plan §7): writes each side's `ratingChange` on the document and returns
+   * the per-account updates. Nothing when it isn't rated or the ratings can't be read.
+   */
+  private async rate(roomCode: string, doc: Match): Promise<RatingUpdate[]> {
+    if (!this.ratings) return [];
+    const accountIds = { A: doc.sides.A.accountIds ?? [], B: doc.sides.B.accountIds ?? [] };
+    let current: Map<string, number>;
+    try {
+      current = await this.ratings.ratingsOf(doc.mode, [...accountIds.A, ...accountIds.B]);
+    } catch (err) {
+      this.log.error(roomCode, "Failed to read ratings; match saved unrated", err);
+      return [];
+    }
+    const change = rateMatch(
+      { accountIds, winner: doc.winner },
+      (id) => current.get(id) ?? RATING_START,
+    );
+    if (!change) return [];
+    return SIDES.flatMap((side) => {
+      doc.sides[side].ratingChange = change[side];
+      return accountIds[side].map((accountId) => ({
+        accountId,
+        delta: change[side],
+        won: doc.winner === side,
+      }));
+    });
   }
 
   /** The most recent finished matches, newest first. Repository errors propagate. */

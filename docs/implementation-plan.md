@@ -574,6 +574,18 @@ If there are no spectators, `finalScore = algorithmScore`. Ties go to the side w
 - The call has a 3 s timeout (`AbortController`, no retries), so Results waits at most about 3 s. With no key, or on an error, timeout, refusal or empty reply, a template comment is built from the breakdown instead (e.g. "Side A takes the round with standout groove (78 pts), while Side B's hi-hats never took a breath.").
 - The API key (`LLM_API_KEY`) lives only on the server. Without it the app works the same, with template comments.
 
+**Ratings and the leaderboard (#175)**
+
+Signed-in players (§2.7) get an Elo rating per challenge mode: one for Face-Off (`duel`) and one for Tag Team (`team`). Open Floor and Wild Card have no winner and are not rated. Ratings never change a score, a winner or a vote; they are computed from the result after it is final.
+
+- **When:** once per archived match (§9.2), right after the match document is saved. A match abandoned in Build (the 30 s grace runs out, §6.4) goes back to the Lobby and is never archived, so it counts for nobody. There is no forfeit result.
+- **Who:** only seats held by an account (`accountIds` on each side). A match is rated only if both sides have at least one account, so beating a guest earns nothing. In Tag Team a side's guests simply aren't rated.
+- **Start:** 1000. A player's first match in a mode starts there.
+- **Change:** `E_A = 1 / (1 + 10^((R_B − R_A) / 400))`, where `R_A` and `R_B` are the average ratings of each side's accounts. `Δ = round(32 · (S_A − E_A))` with `S_A = 1` if A won, else 0. Every account on A gets `+Δ`, every account on B gets `−Δ`. Each side's `ratingChange` is stored on the match for the history (#176).
+- **Applied atomically:** the rating, wins, losses and played count change with one `$inc` per account, so two matches finishing at once can't overwrite each other. `MatchArchive` already saves each Results phase once, so a match is never rated twice.
+- **Leaderboard:** players with at least 3 rated matches in that mode, by rating (ties share a rank: rank is 1 + the number of qualified players with a higher rating), then wins, then username. Players with fewer than 3 are provisional and not listed. A signed-in caller also gets their own rank, or a note that they are still provisional.
+- Not in scope: seasons or resets, anti-boosting between two accounts of one person, a combined rating across modes.
+
 **Beat review (feedback only, #141)**
 
 Every finished record gets a review on the outcome screen (§2.5): 2–4 sentences plus four ratings from 1 to 5, each with a one-line reason. It is built by a pure function on the server, `reviewBeat(grid, bpm, rng)`, from the same pattern features as the score. No LLM is involved: no API key, no network call, no timeout and no loading state.
@@ -717,6 +729,8 @@ type Constraint =
 
 A match is inserted once per Results phase (a rematch adds a new document). `players` holds the nicknames of the side's players still in the room at Results. A failed insert is logged and not retried.
 
+Since #175 each side also has `accountIds: string[]` (the account ids of those players who were signed in, sorted; empty for guests) and `ratingChange?: number` (the Elo change every account on that side got, §7; absent when the match was not rated). Matches saved before #175 have neither and are never rated.
+
 ### 9.3 In-memory only (never persisted)
 
 ```ts
@@ -751,6 +765,8 @@ type UserAccount = {
   color: string;            // 6-digit hex, the join screen's default color
   passwordHash: string;     // "scrypt$N$r$p$salt$hash", never leaves the server
   createdAt: Date;
+  /** Per challenge mode (§7, #175); absent until the first rated match in that mode. */
+  stats?: Partial<Record<"duel" | "team", { rating: number; wins: number; losses: number; played: number }>>;
 };
 
 type Session = {
@@ -779,6 +795,7 @@ type Account = { id: string; username: string; displayName: string; color: strin
 | POST | `/api/auth/signup` | `{ username, password }` → `201 { token, account }`; `409 USERNAME_TAKEN`, `400 INVALID_PAYLOAD`, `429 RATE_LIMITED` (§2.7) |
 | POST | `/api/auth/login` | `{ username, password }` → `200 { token, account }`; `401 INVALID_CREDENTIALS` (the same answer for an unknown user and a wrong password), `429 RATE_LIMITED` |
 | POST | `/api/auth/logout` | Bearer token → `204`, deletes the session (also `204` if it was already gone) |
+| GET | `/api/leaderboard?mode=duel\|team&limit=50` | `200 { mode, entries: [{ rank, username, displayName, color, rating, wins, losses, played }], me }`, best first (§7). `limit` 1–100, default 50. `me` is the Bearer caller's `{ rank, entry }`, `{ provisional: true, played }` under 3 matches, or `null` for a guest. `400 INVALID_PAYLOAD` for another mode |
 | GET | `/api/auth/me` | Bearer token → `200 { account }`; `401 UNAUTHORIZED` if missing, unknown or expired |
 
 The Socket.io handshake may carry `auth: { token }` (§2.7); it changes no event payload.
