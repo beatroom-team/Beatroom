@@ -9,6 +9,8 @@ import {
   MongooseUserRepository,
 } from "./auth/AuthService.js";
 import { createSocketAuth, type BeatroomSocketData } from "./auth/socketAuth.js";
+import { Leaderboard } from "./leaderboard/Leaderboard.js";
+import { MongooseRatingStore, type RatingStore } from "./leaderboard/RatingStore.js";
 import { ChaosEngine } from "./chaos/ChaosEngine.js";
 import { MatchArchive, MongooseMatchRepository, type MatchRepository } from "./db/MatchArchive.js";
 import {
@@ -58,6 +60,8 @@ export type ServerOptions = {
   matchRepo?: MatchRepository;
   /** Accounts (plan §2.7). Omitted: MongoDB-backed users and sessions. */
   auth?: AuthService;
+  /** Ratings (plan §7, #175). Omitted: on the MongoDB users. */
+  ratings?: RatingStore;
   drawTheme?: () => Theme;
   hooks?: HandlerDeps["hooks"];
   rng?: () => number;
@@ -75,13 +79,21 @@ export function createBeatroomServer(options: ServerOptions): BeatroomServerBund
   const log = options.log ?? logger;
   const rng = options.rng ?? Math.random;
   const rooms = options.rooms ?? new RoomManager({ now: options.now });
+  const ratings = options.ratings ?? new MongooseRatingStore();
   const matchArchive = new MatchArchive(options.matchRepo ?? new MongooseMatchRepository(), {
     log,
     now: options.now,
+    ratings,
   });
   const auth =
     options.auth ?? new AuthService(new MongooseUserRepository(), new MongooseSessionRepository());
-  const app = createApp({ clientOrigin: options.clientOrigin, rooms, matchArchive, auth });
+  const app = createApp({
+    clientOrigin: options.clientOrigin,
+    rooms,
+    matchArchive,
+    auth,
+    leaderboard: new Leaderboard(ratings),
+  });
   const httpServer = createServer(app);
   const io: BeatroomIO = new SocketIOServer<
     ClientToServerEvents,

@@ -21,6 +21,9 @@ const MatchSideSchema = new Schema(
     players: { type: [String], required: true },
     finalGrid: { type: GridSchema, required: true },
     score: { type: ScoreSchema, required: true },
+    // #175: absent on matches saved before accounts existed.
+    accountIds: { type: [String], default: undefined },
+    ratingChange: { type: Number },
   },
   { _id: false },
 );

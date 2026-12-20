@@ -12,6 +12,8 @@ import type {
 /** Server-side user entry keyed by socketId inside a LiveRoom (plan §9.3). */
 export type LiveUser = User & {
   socketId: string;
+  /** Set when this seat is a signed-in account (plan §2.7); then it equals `id`. Server only. */
+  accountId?: string;
 };
 
 /** In-memory match state (never persisted to MongoDB, plan §9.3). */

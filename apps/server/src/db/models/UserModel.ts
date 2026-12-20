@@ -1,4 +1,8 @@
+import type { RatedMode } from "@beatroom/shared";
 import mongoose, { Schema, type Model } from "mongoose";
+
+/** One mode's rating and record (plan §7, §9.4, #175). */
+export type ModeStats = { rating: number; wins: number; losses: number; played: number };
 
 /** Account document (plan §9.4). `passwordHash` never leaves the server. */
 export type UserDocument = {
@@ -8,7 +12,19 @@ export type UserDocument = {
   color: string;
   passwordHash: string;
   createdAt: Date;
+  /** Absent until the account's first rated match in that mode. */
+  stats?: Partial<Record<RatedMode, ModeStats>>;
 };
+
+const ModeStatsSchema = new Schema<ModeStats>(
+  {
+    rating: { type: Number, required: true },
+    wins: { type: Number, required: true },
+    losses: { type: Number, required: true },
+    played: { type: Number, required: true },
+  },
+  { _id: false },
+);
 
 const UserSchema = new Schema<UserDocument>(
   {
@@ -18,9 +34,17 @@ const UserSchema = new Schema<UserDocument>(
     color: { type: String, required: true },
     passwordHash: { type: String, required: true },
     createdAt: { type: Date, required: true },
+    stats: {
+      duel: { type: ModeStatsSchema, default: undefined },
+      team: { type: ModeStatsSchema, default: undefined },
+    },
   },
   { versionKey: false, collection: "users" },
 );
+
+// The leaderboard reads qualified players by rating (plan §7).
+UserSchema.index({ "stats.duel.played": 1, "stats.duel.rating": -1 });
+UserSchema.index({ "stats.team.played": 1, "stats.team.rating": -1 });
 
 export const UserModel: Model<UserDocument> =
   (mongoose.models.User as Model<UserDocument> | undefined) ??

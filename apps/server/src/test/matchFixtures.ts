@@ -27,10 +27,22 @@ export const SAMPLE_RESULTS: MatchResultsPayload = {
  * A duel room in Results with players Zed (A) and Amy (B), spectator Sam, a theme,
  * a kick on step 0 of grid A and votes 2-1.
  */
-export function finishedDuelRoom(rooms: RoomManager = new RoomManager()): LiveRoom {
+export function finishedDuelRoom(
+  rooms: RoomManager = new RoomManager(),
+  /** Account ids for the players on A (Zed) and B (Amy); guests when left out (#175). */
+  accounts: Partial<Record<Side, string>> = {},
+): LiveRoom {
   const room = rooms.createRoom("duel");
   const join = (socketId: string, nickname: string, role: "player" | "spectator", side?: Side) => {
-    const res = rooms.addUser({ roomCode: room._id, socketId, nickname, color: "#fff", role });
+    const accountId = side ? accounts[side] : undefined;
+    const res = rooms.addUser({
+      roomCode: room._id,
+      socketId,
+      nickname,
+      color: "#fff",
+      role,
+      ...(accountId ? { accountId } : {}),
+    });
     if (!res.ok) throw new Error(res.message);
     if (side) res.user.side = side;
   };

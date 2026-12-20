@@ -144,6 +144,10 @@ export type MatchSideResult = {
   players: string[];
   finalGrid: Grid;
   score: Score;
+  /** Account ids of the side's signed-in players, sorted (plan §9.2, #175). Missing on older matches. */
+  accountIds?: string[];
+  /** The Elo change each account on this side got (plan §7). Absent when the match was not rated. */
+  ratingChange?: number;
 };
 
 /** Persisted completed match document (MongoDB `matches`, plan §9.2). */

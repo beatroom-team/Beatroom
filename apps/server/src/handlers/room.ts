@@ -55,7 +55,7 @@ export function registerRoomHandlers(
         const added = rooms.addUser({
           roomCode: room._id,
           socketId: socket.id,
-          userId: accountUserId(room, socket),
+          accountId: accountUserId(room, socket),
           nickname,
           color,
           role,

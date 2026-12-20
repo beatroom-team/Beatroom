@@ -17,8 +17,18 @@ describe("buildMatchDocument", () => {
       mode: "duel",
       theme: room.match!.theme,
       sides: {
-        A: { players: ["Zed"], finalGrid: room.grids.A, score: SAMPLE_RESULTS.scores.A },
-        B: { players: ["Amy"], finalGrid: room.grids.B, score: SAMPLE_RESULTS.scores.B },
+        A: {
+          players: ["Zed"],
+          accountIds: [],
+          finalGrid: room.grids.A,
+          score: SAMPLE_RESULTS.scores.A,
+        },
+        B: {
+          players: ["Amy"],
+          accountIds: [],
+          finalGrid: room.grids.B,
+          score: SAMPLE_RESULTS.scores.B,
+        },
       },
       votes: { A: 2, B: 1 },
       winner: "A",
@@ -38,6 +48,13 @@ describe("buildMatchDocument", () => {
         "winner",
       ].sort(),
     );
+  });
+
+  it("records the account ids of signed-in players only (#175)", () => {
+    const room = finishedDuelRoom(new RoomManager(), { A: "acc_zed" });
+    const doc = buildMatchDocument(room, SAMPLE_RESULTS, OPTS)!;
+    expect(doc.sides.A.accountIds).toEqual(["acc_zed"]);
+    expect(doc.sides.B.accountIds).toEqual([]);
   });
 
   it("copies grids, theme and votes so later room changes do not leak in", () => {

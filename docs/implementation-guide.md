@@ -70,6 +70,7 @@ flowchart LR
 | `server/src/chaos` | `ChaosEngine`, event definitions | |
 | `server/src/db` | Mongoose models, debounced persistence service | Game rules |
 | `server/src/routes` | Express REST routes | |
+| `server/src/leaderboard` | `rateMatch` (pure Elo), the `RatingStore` on the users collection, `Leaderboard` ranking (plan §7) | Score or winner logic: ratings only read the final result |
 | `server/src/auth` | Password hashing, session tokens, `AuthService`, the Socket.io handshake middleware (plan §2.7) | Room or match rules |
 | `web/src/audio` | Tone.js engine, sequencer, effects, WAV export | React components |
 | `web/src/net` | Socket client, clock sync, event → store wiring | UI |
@@ -273,7 +274,7 @@ Implement exactly [plan §8](implementation-plan.md#8-clock-synchronization):
 
 ### 5.8 REST
 
-Only the endpoints in [plan §10.1](implementation-plan.md#101-rest): rooms, matches, health and accounts (`/api/auth/*`). Validate bodies and params with Zod, return JSON, and use the right status codes (`201` create, `404` unknown room, `400` invalid input).
+Only the endpoints in [plan §10.1](implementation-plan.md#101-rest): rooms, matches, health, accounts (`/api/auth/*`) and the leaderboard. Validate bodies and params with Zod, return JSON, and use the right status codes (`201` create, `404` unknown room, `400` invalid input).
 
 ### 5.9 Accounts
 
