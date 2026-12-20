@@ -2,10 +2,12 @@ import { RATED_MODES, type PublicProfile } from "@beatroom/shared";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { AccountButton } from "../components/auth";
+import { MatchHistoryList, RecordsList } from "../components/profile/HistoryLists";
 import { ProfileEditor } from "../components/profile/ProfileEditor";
 import { MODE_INFO } from "../components/room/ModePicker";
 import { Avatar } from "../components/ui/Avatar";
 import { Button } from "../components/ui/Button";
+import { cx } from "../components/ui/cx";
 import { Modal } from "../components/ui/Modal";
 import { getConfig } from "../config";
 import { createHttpProfileApi, type ProfileApi } from "../net/profileApi";
@@ -21,6 +23,11 @@ export interface ProfileProps {
   /** Injected in tests; the app uses the server. */
   api?: ProfileApi;
 }
+
+const TABS = [
+  { id: "matches", label: "Matches" },
+  { id: "records", label: "Records" },
+] as const;
 
 const joined = (ms: number) =>
   new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "long" });
@@ -80,6 +87,7 @@ export function Profile({ api: injected }: ProfileProps) {
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [editing, setEditing] = useState(false);
+  const [tab, setTab] = useState<"matches" | "records">("matches");
   const mine = account !== null && account.username === username.toLowerCase();
 
   // Reload after a retry, or after your own edits (the account object changes).
@@ -156,6 +164,39 @@ export function Profile({ api: injected }: ProfileProps) {
 
           <h2 className="font-display text-xl font-semibold">Ratings</h2>
           <Stats profile={load.profile} />
+
+          <div
+            role="tablist"
+            aria-label="History"
+            className="flex gap-1 self-start rounded-control bg-surface-800 p-1"
+          >
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === t.id}
+                onClick={() => setTab(t.id)}
+                className={cx(
+                  "rounded-control px-4 py-2 text-sm font-medium transition-colors duration-150",
+                  tab === t.id ? "bg-surface-700 text-ink" : "text-ink-muted hover:text-ink",
+                )}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          {tab === "matches" ? (
+            <MatchHistoryList
+              username={load.profile.username}
+              load={(page) => api.matches(load.profile.username, page)}
+            />
+          ) : (
+            <RecordsList
+              username={load.profile.username}
+              load={(page) => api.records(load.profile.username, page)}
+            />
+          )}
         </>
       )}
 

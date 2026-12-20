@@ -3,6 +3,7 @@ import { AppLayout } from "./pages/AppLayout";
 import { Landing } from "./pages/Landing";
 import { Leaderboard } from "./pages/Leaderboard";
 import { NotFound } from "./pages/NotFound";
+import { MatchPage } from "./pages/MatchPage";
 import { MyProfile, Profile } from "./pages/Profile";
 import { Room } from "./pages/Room";
 
@@ -20,6 +21,7 @@ export const routes: RouteObject[] = [
       { path: "/leaderboard", element: <Leaderboard /> },
       { path: "/u/:username", element: <Profile /> },
       { path: "/profile", element: <MyProfile /> },
+      { path: "/matches/:id", element: <MatchPage /> },
       {
         path: "/dev/components",
         lazy: async () => {
