@@ -78,3 +78,18 @@ describe("authErrorMessage", () => {
     expect(authErrorMessage(new Error("boom"))).toMatch(/Something went wrong/);
   });
 });
+
+describe("updateProfile (#176)", () => {
+  it("PATCHes /api/users/me with the token and returns the account", async () => {
+    const fetchFn = vi.fn((_url: string, _init?: RequestInit) =>
+      Promise.resolve(new Response(JSON.stringify({ account }), { status: 200 })),
+    );
+    const api = createHttpAuthApi("http://srv/", fetchFn);
+    await expect(api.updateProfile("t1", { bio: "hi" })).resolves.toEqual(account);
+    expect(fetchFn.mock.calls[0]?.[0]).toBe("http://srv/api/users/me");
+    const init = fetchFn.mock.calls[0]?.[1];
+    expect(init?.method).toBe("PATCH");
+    expect(init?.body).toBe(JSON.stringify({ bio: "hi" }));
+    expect(init?.headers).toMatchObject({ Authorization: "Bearer t1" });
+  });
+});

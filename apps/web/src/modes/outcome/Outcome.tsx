@@ -114,7 +114,7 @@ export function Outcome({
             >
               {credits.map((c) => (
                 <li key={c.id} className="flex items-center gap-2 text-sm">
-                  <Avatar nickname={c.nickname} color={c.color} size="sm" />
+                  <Avatar nickname={c.nickname} color={c.color} avatar={c.avatar} size="sm" />
                   <span>
                     <span className="font-medium">{c.nickname}</span>
                     <span className="text-ink-subtle">

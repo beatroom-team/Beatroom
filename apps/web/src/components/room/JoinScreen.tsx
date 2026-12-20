@@ -5,7 +5,7 @@ import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { cx } from "../ui/cx";
-import { PLAYER_COLORS } from "../ui/tokens";
+import { COLOR_NAMES, PLAYER_COLORS } from "../ui/tokens";
 import { MODE_INFO } from "./ModePicker";
 import {
   createClientId,
@@ -16,7 +16,6 @@ import {
 } from "./join";
 
 /** Names for the placeholder player colors, used as accessible labels. */
-const COLOR_NAMES = ["Pink", "Cyan", "Orange", "Violet"] as const;
 
 export interface JoinScreenProps {
   room: RoomInfo;

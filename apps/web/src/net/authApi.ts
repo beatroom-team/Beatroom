@@ -1,12 +1,14 @@
 import {
+  AccountSchema,
   AuthResponseSchema,
   ERROR_CODES,
   MeResponseSchema,
   type Account,
   type AuthResponse,
   type Credentials,
+  type UpdateProfile,
 } from "@beatroom/shared";
-import type { z } from "zod";
+import { z } from "zod";
 
 /** Accounts REST client (plan §10.1). Components use it through the auth store. */
 export interface AuthApi {
@@ -15,7 +17,11 @@ export interface AuthApi {
   logout(token: string): Promise<void>;
   /** The account behind a token, or null if the server no longer knows it (401). */
   me(token: string): Promise<Account | null>;
+  /** `PATCH /api/users/me` (plan §2.8): the updated account. */
+  updateProfile(token: string, patch: UpdateProfile): Promise<Account>;
 }
+
+const AccountResponseSchema = z.object({ account: AccountSchema });
 
 /** A refused or failed auth request. `code` is the server's error code, or NETWORK. */
 export class AuthApiError extends Error {
@@ -51,13 +57,14 @@ export function authErrorMessage(error: unknown): string {
 }
 
 export function createHttpAuthApi(baseUrl: string, fetchFn: FetchFn = fetch): AuthApi {
-  const base = `${baseUrl.replace(/\/+$/, "")}/api/auth`;
+  const api = `${baseUrl.replace(/\/+$/, "")}/api`;
 
+  /** `path` is under `/api`, e.g. `/auth/login`. */
   async function send(path: string, init: RequestInit): Promise<Response> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
-      return await fetchFn(`${base}${path}`, { ...init, signal: controller.signal });
+      return await fetchFn(`${api}${path}`, { ...init, signal: controller.signal });
     } catch {
       throw new AuthApiError("NETWORK", "Can't reach the Beatroom server. Check your connection.");
     } finally {
@@ -88,16 +95,24 @@ export function createHttpAuthApi(baseUrl: string, fetchFn: FetchFn = fetch): Au
 
   return {
     async signup(credentials) {
-      return parse(await send("/signup", credentialsRequest(credentials)), AuthResponseSchema);
+      return parse(await send("/auth/signup", credentialsRequest(credentials)), AuthResponseSchema);
     },
     async login(credentials) {
-      return parse(await send("/login", credentialsRequest(credentials)), AuthResponseSchema);
+      return parse(await send("/auth/login", credentialsRequest(credentials)), AuthResponseSchema);
     },
     async logout(token) {
-      await send("/logout", { method: "POST", headers: bearer(token) });
+      await send("/auth/logout", { method: "POST", headers: bearer(token) });
+    },
+    async updateProfile(token, patch) {
+      const response = await send("/users/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...bearer(token) },
+        body: JSON.stringify(patch),
+      });
+      return (await parse(response, AccountResponseSchema)).account;
     },
     async me(token) {
-      const response = await send("/me", { headers: bearer(token) });
+      const response = await send("/auth/me", { headers: bearer(token) });
       if (response.status === 401) return null;
       return (await parse(response, MeResponseSchema)).account;
     },

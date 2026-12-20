@@ -1,4 +1,4 @@
-import type { Note } from "@beatroom/shared";
+import type { AvatarChoice, Note } from "@beatroom/shared";
 
 /** Pure helpers for the outcome screen (#139, plan §2.5). No React here. */
 
@@ -14,6 +14,8 @@ export interface Person {
   id: string;
   nickname: string;
   color: string;
+  /** A signed-in player's profile picture (plan §2.8). */
+  avatar?: AvatarChoice;
 }
 
 export interface Contributor extends Person {
@@ -39,6 +41,7 @@ export function contributors(
     if (!c) {
       const p = people.find((person) => person.id === id);
       c = { id, nickname: p?.nickname ?? LEFT, color: p?.color ?? LEFT_COLOR, steps: 0, notes: 0 };
+      if (p?.avatar) c.avatar = p.avatar;
       byId.set(id, c);
     }
     return c;

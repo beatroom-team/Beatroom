@@ -9,5 +9,8 @@ export { PLAYER_COLORS };
 
 export type PlayerColor = (typeof PLAYER_COLORS)[number];
 
+/** Accessible names for PLAYER_COLORS, in the same order. */
+export const COLOR_NAMES = ["Pink", "Cyan", "Orange", "Violet"] as const;
+
 /** Upper bound for UI animations in seconds (guide §6.4: under ~300 ms). */
 export const MOTION_MAX_S = 0.3;

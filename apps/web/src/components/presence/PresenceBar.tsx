@@ -44,6 +44,7 @@ export function PresenceBar({ users, meId, className }: PresenceBarProps) {
                 <Avatar
                   nickname={user.nickname}
                   color={user.color}
+                  avatar={user.avatar}
                   size="sm"
                   label={isMe ? `${user.nickname} (you)` : user.nickname}
                 />

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import { AuthProvider } from "../../store/AuthContext";
 import { createAuthStore, createLocalAuthApi } from "../../store/authStore";
@@ -9,9 +10,11 @@ function setup() {
   const api = createLocalAuthApi();
   const store = createAuthStore(api, memoryStorage());
   render(
-    <AuthProvider store={store}>
-      <AccountButton />
-    </AuthProvider>,
+    <MemoryRouter>
+      <AuthProvider store={store}>
+        <AccountButton />
+      </AuthProvider>
+    </MemoryRouter>,
   );
   return { api, store };
 }
@@ -71,5 +74,13 @@ describe("AccountButton and AuthDialog (#174)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/taken/);
+  });
+});
+
+describe("AccountButton profile link (#176)", () => {
+  it("links the signed-in name to the profile page", async () => {
+    const { store } = setup();
+    await store.getState().signUp({ username: "kit", password: "correct horse" });
+    expect(await screen.findByRole("link", { name: /kit/ })).toHaveAttribute("href", "/u/kit");
   });
 });

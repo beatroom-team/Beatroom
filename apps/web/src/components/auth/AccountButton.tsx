@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router";
 import { useAuth } from "../../store/AuthContext";
 import { Avatar } from "../ui/Avatar";
 import { cx } from "../ui/cx";
@@ -18,13 +19,19 @@ export function AccountButton({ className }: AccountButtonProps) {
   if (status === "signed-in" && account) {
     return (
       <div className={cx("flex items-center gap-3", className)}>
-        <Avatar
-          nickname={account.displayName}
-          color={account.color}
-          size="sm"
-          label={`Signed in as ${account.displayName}`}
-        />
-        <span className="hidden text-sm font-medium sm:inline">{account.displayName}</span>
+        <Link
+          to={`/u/${account.username}`}
+          className="flex items-center gap-3 rounded-control underline-offset-4 hover:underline"
+        >
+          <Avatar
+            nickname={account.displayName}
+            color={account.color}
+            avatar={account.avatar}
+            size="sm"
+            label={`Signed in as ${account.displayName}`}
+          />
+          <span className="hidden text-sm font-medium sm:inline">{account.displayName}</span>
+        </Link>
         <button
           type="button"
           onClick={() => void signOut()}
