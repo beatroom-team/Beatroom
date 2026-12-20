@@ -34,6 +34,8 @@ export type LiveMatchState = {
 export type LiveChaosState = {
   ownership: Record<string, MixTrackId[]>;
   frozen: Partial<Record<MixTrackId, number>>;
+  /** Tracks a Mute Roulette holds muted, and their mute state before it. Never sent to clients. */
+  muted: Partial<Record<MixTrackId, { until: number; restoreTo: boolean }>>;
   roundEndsAt: number;
   lastEventType: ChaosEventType | null;
   eventTimer: NodeJS.Timeout | null;

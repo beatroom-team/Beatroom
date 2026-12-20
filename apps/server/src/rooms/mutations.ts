@@ -20,7 +20,8 @@ export function findMixTrack(grid: Grid, trackId: MixTrackId): Track | KeysTrack
   return trackId === KEYS_TRACK_ID ? grid.keys : grid.tracks.find((t) => t.id === trackId);
 }
 
-function touch(room: LiveRoom, nowMs: number): void {
+/** Marks a room as changed: one `version` bump, dirty, and the activity times. */
+export function touch(room: LiveRoom, nowMs: number): void {
   room.version += 1;
   room.dirty = true;
   room.lastActivity = nowMs;

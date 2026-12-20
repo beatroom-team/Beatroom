@@ -1,4 +1,5 @@
-import type { Grid, GridId, RoomStatePayload, User } from "@beatroom/shared";
+import { EVENTS, type Grid, type GridId, type RoomStatePayload, type User } from "@beatroom/shared";
+import type { BeatroomIO } from "../server.js";
 import type { LiveRoom, LiveUser } from "./types.js";
 
 /** Strips server-only socketId before broadcasting a user to clients. */
@@ -77,4 +78,11 @@ export function buildRoomState(room: LiveRoom, user: LiveUser): RoomStatePayload
   }
 
   return snapshot;
+}
+
+/** Sends each connected member in a room their own filtered room-state snapshot (no leaks). */
+export function broadcastFilteredSnapshots(io: BeatroomIO, room: LiveRoom): void {
+  for (const [socketId, member] of room.users.entries()) {
+    io.to(socketId).emit(EVENTS.ROOM_STATE, buildRoomState(room, member));
+  }
 }

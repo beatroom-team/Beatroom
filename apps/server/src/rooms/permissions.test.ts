@@ -1,6 +1,13 @@
 import { ERROR_CODES } from "@beatroom/shared";
 import { describe, expect, it } from "vitest";
-import { canChangeBpm, canControlTransport, canEditTrack, canFinishWork } from "./permissions.js";
+import { chaosRoom } from "../test/chaosFixtures.js";
+import {
+  canChangeBpm,
+  canControlTransport,
+  canEditTrack,
+  canFinishWork,
+  canSetTrack,
+} from "./permissions.js";
 import { RoomManager } from "./RoomManager.js";
 
 describe("canEditTrack", () => {
@@ -70,6 +77,7 @@ describe("canEditTrack", () => {
     room.chaos = {
       ownership: { [p.user.id]: ["kick", "hat"] },
       frozen: { kick: 5_000 },
+      muted: {},
       roundEndsAt: 300_000,
       lastEventType: null,
       eventTimer: null,
@@ -82,6 +90,25 @@ describe("canEditTrack", () => {
     expect(canEditTrack(room, p.user, "main", "kick", 4_000)).toBe(ERROR_CODES.TRACK_FROZEN);
     // Freeze expired at 5_000
     expect(canEditTrack(room, p.user, "main", "kick", 5_000)).toBeNull();
+  });
+
+  it("locks only the mute of a track held by a Mute Roulette", () => {
+    const { room, players } = chaosRoom(1);
+    const set = (trackId: "kick" | "hat", patch: { muted?: boolean; volume?: number }) =>
+      canSetTrack(room, players[0]!, { gridId: "main", trackId, patch }, 0);
+    room.chaos!.muted.kick = { until: 10_000, restoreTo: false };
+
+    expect(set("kick", { muted: false })).toBe(ERROR_CODES.TRACK_FROZEN);
+    expect(set("kick", { muted: true, volume: 0.5 })).toBe(ERROR_CODES.TRACK_FROZEN);
+    expect(set("kick", { volume: 0.5 })).toBeNull();
+    expect(set("hat", { muted: true })).toBeNull();
+
+    delete room.chaos!.muted.kick;
+    expect(set("kick", { muted: false })).toBeNull();
+
+    // The ownership and freeze rules of canEditTrack still come first.
+    room.chaos!.ownership = {};
+    expect(set("kick", { volume: 0.5 })).toBe(ERROR_CODES.NOT_OWNER);
   });
 });
 
@@ -152,6 +179,7 @@ describe("canFinishWork and the lock after it (plan §2.6)", () => {
     room.chaos = {
       ownership: {},
       frozen: {},
+      muted: {},
       roundEndsAt: 10,
       lastEventType: null,
       eventTimer: null,

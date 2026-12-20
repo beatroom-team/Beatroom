@@ -15,8 +15,7 @@ import { prepareRematch } from "../match/results.js";
 import { castSpectatorVote } from "../match/VoteCollector.js";
 import { roomChannel, sideChannel, spectatorsChannel } from "../rooms/channels.js";
 import type { RoomManager } from "../rooms/RoomManager.js";
-import { buildRoomState } from "../rooms/snapshot.js";
-import type { LiveRoom } from "../rooms/types.js";
+import { broadcastFilteredSnapshots } from "../rooms/snapshot.js";
 import type { BeatroomIO, BeatroomSocket } from "../server.js";
 import { emitError, withRoom } from "./withRoom.js";
 
@@ -26,13 +25,6 @@ export type MatchHandlerOptions = {
   now?: () => number;
   log?: Logger;
 };
-
-/** Sends each connected member in a room their own filtered room-state snapshot (no leaks). */
-export function broadcastFilteredSnapshots(io: BeatroomIO, room: LiveRoom): void {
-  for (const [socketId, member] of room.users.entries()) {
-    io.to(socketId).emit(EVENTS.ROOM_STATE, buildRoomState(room, member));
-  }
-}
 
 /**
  * Registers competitive lobby & voting handlers (`choose-side`, `set-ready`, `cast-vote`)

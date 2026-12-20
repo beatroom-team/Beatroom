@@ -31,21 +31,26 @@ export function applyStop(room: LiveRoom): Record<string, never> {
 }
 
 /**
- * set-bpm: while playing, the loop re-anchors at the next bar boundary of the OLD tempo,
- * so everyone switches on the same downbeat (plan §8). While stopped, startAt stays null.
- * The same BPM again changes nothing and returns null (no broadcast).
+ * Changes the tempo, for set-bpm and the Chaos Tempo Shift. While playing, the loop re-anchors
+ * at the next bar boundary of the OLD tempo, so everyone switches on the same downbeat
+ * (plan §8). While stopped, startAt stays null. The caller bumps `version`.
  */
+export function changeBpm(room: LiveRoom, bpm: number, now: number): void {
+  const { playing, startAt } = room.transport;
+  if (playing && startAt !== null) {
+    room.transport = { playing: true, startAt: nextBarBoundary(startAt, room.bpm, now) };
+  }
+  room.bpm = bpm;
+}
+
+/** set-bpm. The same BPM again changes nothing and returns null (no broadcast). */
 export function applySetBpm(room: LiveRoom, bpm: number, now: number): BpmChangedPayload | null {
   if (bpm === room.bpm) return null;
-  const { playing, startAt } = room.transport;
-  const anchor = playing && startAt !== null ? nextBarBoundary(startAt, room.bpm, now) : null;
-
-  room.bpm = bpm;
-  if (anchor !== null) room.transport = { playing: true, startAt: anchor };
+  changeBpm(room, bpm, now);
   room.version += 1;
   room.dirty = true;
   room.lastActivity = now;
   room.updatedAt = new Date(now);
 
-  return { bpm, startAt: anchor, version: room.version };
+  return { bpm, startAt: room.transport.startAt, version: room.version };
 }

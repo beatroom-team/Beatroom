@@ -1,8 +1,7 @@
 import { RECONNECT_GRACE_MS } from "@beatroom/shared";
-import { broadcastFilteredSnapshots } from "../handlers/match.js";
 import { logger, type Logger } from "../logger.js";
 import { sideChannel } from "../rooms/channels.js";
-import { toPublicUser } from "../rooms/snapshot.js";
+import { broadcastFilteredSnapshots, toPublicUser } from "../rooms/snapshot.js";
 import type { LiveRoom, LiveUser } from "../rooms/types.js";
 import type { BeatroomIO, BeatroomSocket } from "../server.js";
 import type { MatchManager } from "./MatchManager.js";

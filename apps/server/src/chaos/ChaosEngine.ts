@@ -1,121 +1,28 @@
 import {
-  BPM_MAX,
-  BPM_MIN,
-  CHAOS_EFFECT_DURATION_MS,
   CHAOS_EVENT_MAX_MS,
   CHAOS_EVENT_MIN_MS,
   CHAOS_ROUND_MS,
   EVENTS,
-  KEYS_TRACK_ID,
-  MIX_TRACK_IDS,
-  mirrorNotes,
-  type ChaosEventPayload,
   type ChaosEventType,
-  type MixTrackId,
 } from "@beatroom/shared";
 import { logger, type Logger } from "../logger.js";
 import { roomChannel } from "../rooms/channels.js";
-import { findMixTrack } from "../rooms/mutations.js";
+import { findMixTrack, touch } from "../rooms/mutations.js";
+import { broadcastFilteredSnapshots } from "../rooms/snapshot.js";
 import type { LiveRoom } from "../rooms/types.js";
 import type { BeatroomIO } from "../server.js";
-import { assignTrackOwnership, pickNextChaosEventType, rotateOwnership } from "./ownership.js";
+import {
+  DEFAULT_CHAOS_EVENTS,
+  type ChaosBroadcast,
+  type ChaosEventDefinition,
+} from "./events/index.js";
+import { assignTrackOwnership, pickNextChaosEventType } from "./ownership.js";
 
-export type ChaosEventDefinition = {
-  type: ChaosEventType;
-  apply: (
-    room: LiveRoom,
-    rng: () => number,
-    nowMs: number,
-  ) => {
-    params: ChaosEventPayload["params"];
-    endsAt: number | null;
-    ownershipChanged?: boolean;
-    expire?: () => void;
-  };
-};
-
-/** Any mixable track can be hit, keys included (plan §2.4). */
-function pickTrack(rng: () => number): MixTrackId {
-  const index = Math.min(MIX_TRACK_IDS.length - 1, Math.floor(rng() * MIX_TRACK_IDS.length));
-  return MIX_TRACK_IDS[index]!;
-}
-
-/** Default registry of the five plan §2.3 chaos events (extensible per guide §8.3). */
-export const DEFAULT_CHAOS_EVENTS: readonly ChaosEventDefinition[] = [
-  {
-    type: "tempoShift",
-    apply(room, rng) {
-      const sign = rng() < 0.5 ? -1 : 1;
-      const magnitude = 10 + Math.floor(rng() * 11); // 10..20
-      const delta = sign * magnitude;
-      room.bpm = Math.min(BPM_MAX, Math.max(BPM_MIN, room.bpm + delta));
-      return { params: { bpmDelta: delta }, endsAt: null };
-    },
-  },
-  {
-    type: "trackSwap",
-    apply(room) {
-      if (room.chaos) {
-        room.chaos.ownership = rotateOwnership(room.chaos.ownership);
-      }
-      return { params: {}, endsAt: null, ownershipChanged: true };
-    },
-  },
-  {
-    type: "freeze",
-    apply(room, rng, nowMs) {
-      const trackId = pickTrack(rng);
-      const endsAt = nowMs + CHAOS_EFFECT_DURATION_MS;
-      if (room.chaos) {
-        room.chaos.frozen[trackId] = endsAt;
-      }
-      return {
-        params: { trackId },
-        endsAt,
-        expire: () => {
-          if (room.chaos && room.chaos.frozen[trackId] === endsAt) {
-            delete room.chaos.frozen[trackId];
-          }
-        },
-      };
-    },
-  },
-  {
-    type: "mirror",
-    apply(room, rng) {
-      const trackId = pickTrack(rng);
-      const grid = room.grids.main;
-      if (grid && trackId === KEYS_TRACK_ID) {
-        grid.keys.notes = mirrorNotes(grid.keys.notes);
-      } else {
-        grid?.tracks.find((t) => t.id === trackId)?.pattern.reverse();
-      }
-      return { params: { trackId }, endsAt: null };
-    },
-  },
-  {
-    type: "muteRoulette",
-    apply(room, rng, nowMs) {
-      const trackId = pickTrack(rng);
-      const endsAt = nowMs + CHAOS_EFFECT_DURATION_MS;
-      const grid = room.grids.main;
-      const track = grid ? findMixTrack(grid, trackId) : undefined;
-      const previousMuted = track?.muted ?? false;
-      if (track) {
-        track.muted = true;
-      }
-      return {
-        params: { trackId },
-        endsAt,
-        expire: () => {
-          if (track) {
-            track.muted = previousMuted;
-          }
-        },
-      };
-    },
-  },
-];
+/**
+ * `by` on a track-changed the server caused. Clients treat a change as the echo of their own
+ * edit when `by` is their user id; ids are `u_<n>` or an account UUID, so this never matches.
+ */
+export const CHAOS_ACTOR = "chaos";
 
 export type ChaosEngineOptions = {
   rng?: () => number;
@@ -137,6 +44,8 @@ export class ChaosEngine {
   private readonly eventMap: Map<ChaosEventType, ChaosEventDefinition>;
   private readonly eventTypes: ChaosEventType[];
   private readonly onRoomDirty: ((room: LiveRoom) => void) | undefined;
+  /** What each pending effect timer will run, so endRound can run it early. */
+  private readonly expiries = new WeakMap<NodeJS.Timeout, () => void>();
 
   constructor(
     private readonly io: BeatroomIO,
@@ -176,6 +85,7 @@ export class ChaosEngine {
     room.chaos = {
       ownership,
       frozen: {},
+      muted: {},
       roundEndsAt,
       lastEventType: null,
       eventTimer: null,
@@ -243,41 +153,94 @@ export class ChaosEngine {
     if (!definition) return;
 
     const nowMs = this.now();
-    const outcome = definition.apply(room, this.rng, nowMs);
+    const effect = definition.apply(room, this.rng, nowMs);
 
     chaos.lastEventType = type;
-    room.version += 1;
-    room.dirty = true;
-    room.lastActivity = nowMs;
-    room.updatedAt = new Date(nowMs);
-    this.onRoomDirty?.(room);
+    this.commit(room, nowMs);
 
     this.io.to(roomChannel(room._id)).emit(EVENTS.CHAOS_EVENT, {
       type,
-      params: outcome.params,
-      endsAt: outcome.endsAt,
+      params: effect.params,
+      endsAt: effect.endsAt,
     });
 
-    if (outcome.ownershipChanged) {
-      this.io.to(roomChannel(room._id)).emit(EVENTS.OWNERSHIP_CHANGED, {
-        ownership: { ...chaos.ownership },
-      });
-    }
+    this.broadcast(room, effect.broadcasts);
 
-    if (outcome.expire && outcome.endsAt !== null) {
-      const expireDelay = Math.max(0, outcome.endsAt - nowMs);
-      const effectTimer = setTimeout(() => {
+    if (definition.expire && effect.endsAt !== null) {
+      const expire = () => {
         chaos.effectTimers.delete(effectTimer);
-        outcome.expire?.();
-      }, expireDelay);
+        const expiredAt = this.now();
+        const broadcasts = definition.expire?.(room, effect, expiredAt) ?? [];
+        // Nothing to send means no saved or visible state changed (a freeze is in-memory only).
+        if (broadcasts.length === 0) return;
+        this.commit(room, expiredAt);
+        this.broadcast(room, broadcasts);
+      };
+      const effectTimer = setTimeout(expire, Math.max(0, effect.endsAt - nowMs));
       chaos.effectTimers.add(effectTimer);
+      this.expiries.set(effectTimer, expire);
     }
 
-    this.log.info(room._id, "Chaos event fired", { type, endsAt: outcome.endsAt });
+    this.log.info(room._id, "Chaos event fired", { type, endsAt: effect.endsAt });
     this.scheduleNextEvent(room);
   }
 
+  /**
+   * One version per event (or expiry): bumped here, after the whole change and before any
+   * payload is built. Definitions never bump it, so every payload of the event carries the
+   * same, final number.
+   */
+  private commit(room: LiveRoom, nowMs: number): void {
+    touch(room, nowMs);
+    this.onRoomDirty?.(room);
+  }
+
+  /** Sends what an effect changed, read from the room as it is now (plan §6.7). */
+  private broadcast(room: LiveRoom, broadcasts: readonly ChaosBroadcast[]): void {
+    const channel = this.io.to(roomChannel(room._id));
+    const { version } = room;
+
+    for (const item of broadcasts) {
+      switch (item.kind) {
+        case "bpm":
+          channel.emit(EVENTS.BPM_CHANGED, {
+            bpm: room.bpm,
+            startAt: room.transport.startAt,
+            version,
+          });
+          break;
+        case "ownership":
+          if (room.chaos) {
+            channel.emit(EVENTS.OWNERSHIP_CHANGED, { ownership: { ...room.chaos.ownership } });
+          }
+          break;
+        case "track": {
+          const { trackId } = item;
+          const track = room.grids.main && findMixTrack(room.grids.main, trackId);
+          if (!track) break;
+          channel.emit(EVENTS.TRACK_CHANGED, {
+            gridId: "main",
+            trackId,
+            patch: { muted: track.muted },
+            version,
+            by: CHAOS_ACTOR,
+          });
+          break;
+        }
+        case "snapshot":
+          broadcastFilteredSnapshots(this.io, room);
+          break;
+      }
+    }
+  }
+
   private endRound(room: LiveRoom): void {
+    // Settle running effects first: a roulette cut short must not leave the final beat muted.
+    for (const timer of [...(room.chaos?.effectTimers ?? [])]) {
+      clearTimeout(timer);
+      this.expiries.get(timer)?.();
+    }
+
     const finalGrid = room.grids.main;
     this.stopRound(room);
     room.chaos = undefined;
