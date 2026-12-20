@@ -1,3 +1,4 @@
+import { AccountButton } from "../components/auth";
 import {
   useCallback,
   useEffect,
@@ -198,7 +199,8 @@ export function Landing() {
               Join a room
             </a>
           </div>
-          <a href="#start" className={cx(ctaPrimary, "ml-auto min-h-10")}>
+          <AccountButton className="ml-auto" />
+          <a href="#start" className={cx(ctaPrimary, "min-h-10")}>
             Start a room
           </a>
         </div>

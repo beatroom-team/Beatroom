@@ -1,0 +1,72 @@
+import { ERROR_CODES } from "@beatroom/shared";
+import { describe, expect, it, vi } from "vitest";
+import { AuthApiError, authErrorMessage, createHttpAuthApi } from "./authApi";
+
+const account = { id: "a1", username: "kit", displayName: "kit", color: "#e0805f", createdAt: 1 };
+const json = (status: number, body: unknown) =>
+  Promise.resolve(new Response(JSON.stringify(body), { status }));
+
+describe("createHttpAuthApi", () => {
+  it("posts credentials to /api/auth/login and returns token and account", async () => {
+    const fetchFn = vi.fn(() => json(200, { token: "t1", account }));
+    const api = createHttpAuthApi("http://srv/", fetchFn);
+    await expect(api.login({ username: "kit", password: "correct horse" })).resolves.toEqual({
+      token: "t1",
+      account,
+    });
+    expect(fetchFn).toHaveBeenCalledWith(
+      "http://srv/api/auth/login",
+      expect.objectContaining({
+        method: "POST",
+        body: '{"username":"kit","password":"correct horse"}',
+      }),
+    );
+  });
+
+  it("throws the server's error code on a refusal", async () => {
+    const api = createHttpAuthApi("http://srv", () => json(409, { code: "USERNAME_TAKEN" }));
+    await expect(api.signup({ username: "kit", password: "correct horse" })).rejects.toMatchObject({
+      code: ERROR_CODES.USERNAME_TAKEN,
+    });
+  });
+
+  it("sends the token as a Bearer header and maps 401 on /me to null", async () => {
+    const fetchFn = vi.fn((_url: string, _init?: RequestInit) =>
+      json(401, { code: "UNAUTHORIZED" }),
+    );
+    const api = createHttpAuthApi("http://srv", fetchFn);
+    await expect(api.me("t1")).resolves.toBeNull();
+    expect(fetchFn.mock.calls[0]?.[1]?.headers).toEqual({ Authorization: "Bearer t1" });
+  });
+
+  it("returns the account from /me", async () => {
+    const api = createHttpAuthApi("http://srv", () => json(200, { account }));
+    await expect(api.me("t1")).resolves.toEqual(account);
+  });
+
+  it("reports an unreachable server as NETWORK", async () => {
+    const api = createHttpAuthApi("http://srv", () => Promise.reject(new TypeError("offline")));
+    await expect(api.me("t1")).rejects.toMatchObject({ code: "NETWORK" });
+  });
+
+  it("rejects an answer that doesn't match the schema", async () => {
+    const api = createHttpAuthApi("http://srv", () => json(200, { token: "t1" }));
+    await expect(api.login({ username: "kit", password: "correct horse" })).rejects.toBeInstanceOf(
+      AuthApiError,
+    );
+  });
+});
+
+describe("authErrorMessage", () => {
+  it.each([
+    [ERROR_CODES.USERNAME_TAKEN, /taken/],
+    [ERROR_CODES.INVALID_CREDENTIALS, /Wrong username or password/],
+    [ERROR_CODES.RATE_LIMITED, /Too many attempts/],
+  ])("explains %s", (code, message) => {
+    expect(authErrorMessage(new AuthApiError(code, "x"))).toMatch(message);
+  });
+
+  it("has a fallback for anything else", () => {
+    expect(authErrorMessage(new Error("boom"))).toMatch(/Something went wrong/);
+  });
+});

@@ -2,6 +2,9 @@ import { useState, type ReactNode } from "react";
 import { ToastProvider } from "../components/ui/Toast";
 import { RoomsApiProvider } from "../net/RoomsApiContext";
 import { createLocalRoomsApi, type RoomsApi } from "../net/roomsApi";
+import { AuthProvider } from "../store/AuthContext";
+import { createAuthStore, createLocalAuthApi } from "../store/authStore";
+import { memoryStorage } from "./memoryStorage";
 
 /**
  * The app-wide providers a screen needs in tests (put a router around it): toasts, and a
@@ -9,9 +12,12 @@ import { createLocalRoomsApi, type RoomsApi } from "../net/roomsApi";
  */
 export function TestProviders({ api, children }: { api?: RoomsApi; children: ReactNode }) {
   const [localApi] = useState(() => createLocalRoomsApi());
+  const [auth] = useState(() => createAuthStore(createLocalAuthApi(), memoryStorage()));
   return (
     <RoomsApiProvider api={api ?? localApi}>
-      <ToastProvider>{children}</ToastProvider>
+      <AuthProvider store={auth}>
+        <ToastProvider>{children}</ToastProvider>
+      </AuthProvider>
     </RoomsApiProvider>
   );
 }
