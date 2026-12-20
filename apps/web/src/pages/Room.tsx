@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { JoinScreen } from "../components/room/JoinScreen";
+import { useAuth } from "../store/AuthContext";
 import { MODE_INFO } from "../components/room/ModePicker";
 import { joinErrorMessage, type JoinIdentity } from "../components/room/join";
 import { getAudioEngine } from "../audio";
@@ -47,6 +48,7 @@ export function Room() {
   const api = useRoomsApi();
   const [load, setLoad] = useState<RoomLoad>({ status: "loading" });
   const [me, setMe] = useState<JoinIdentity | null>(null);
+  const account = useAuth((s) => s.account);
   const meId = useRoomStore(selectMeId);
   const joinedCode = useRoomStore((s) => s.code);
   const joinError = useRoomStore(selectJoinError);
@@ -109,7 +111,7 @@ export function Room() {
       getSocketClient().joinRoom({ roomCode: room.code, nickname, color, role });
       setMe(identity);
     };
-    return <JoinScreen room={room} onJoin={join} />;
+    return <JoinScreen room={room} onJoin={join} account={account} />;
   }
   if (joinError) {
     return (

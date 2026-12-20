@@ -90,4 +90,28 @@ describe("JoinScreen", () => {
       );
     });
   });
+
+  it("prefills the signed-in account's name and color (#174)", () => {
+    const onJoin = vi.fn();
+    render(
+      <JoinScreen
+        room={room()}
+        onJoin={onJoin}
+        createId={() => "id-1"}
+        account={{
+          id: "a1",
+          username: "kit",
+          displayName: "kit",
+          color: PLAYER_COLORS[2],
+          createdAt: 0,
+        }}
+      />,
+    );
+    expect(screen.getByRole("textbox", { name: "Nickname" })).toHaveValue("kit");
+    expect(screen.getByText("Signed in as")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Join room" }));
+    expect(onJoin).toHaveBeenCalledWith(
+      expect.objectContaining({ nickname: "kit", color: PLAYER_COLORS[2] }),
+    );
+  });
 });

@@ -1,3 +1,4 @@
+import type { Account } from "@beatroom/shared";
 import { useState, type FormEvent } from "react";
 import { MAX_PLAYERS, isRoomFull, type RoomInfo } from "../../net/roomsApi";
 import { Badge } from "../ui/Badge";
@@ -6,7 +7,13 @@ import { Input } from "../ui/Input";
 import { cx } from "../ui/cx";
 import { PLAYER_COLORS } from "../ui/tokens";
 import { MODE_INFO } from "./ModePicker";
-import { createClientId, nicknameError, type JoinIdentity, type JoinRole } from "./join";
+import {
+  createClientId,
+  NICKNAME_MAX,
+  nicknameError,
+  type JoinIdentity,
+  type JoinRole,
+} from "./join";
 
 /** Names for the placeholder player colors, used as accessible labels. */
 const COLOR_NAMES = ["Pink", "Cyan", "Orange", "Violet"] as const;
@@ -16,13 +23,24 @@ export interface JoinScreenProps {
   onJoin: (identity: JoinIdentity) => void;
   /** Injected for tests; the server assigns real ids with join-room (#23). */
   createId?: () => string;
+  /** The signed-in account: prefills the nickname and color (plan §2.7). */
+  account?: Account | null;
 }
 
+const isPlayerColor = (c: string) => (PLAYER_COLORS as readonly string[]).includes(c);
+
 /** Nickname, color and role before entering a room (plan §6.1). */
-export function JoinScreen({ room, onJoin, createId = () => createClientId() }: JoinScreenProps) {
+export function JoinScreen({
+  room,
+  onJoin,
+  createId = () => createClientId(),
+  account,
+}: JoinScreenProps) {
   const full = isRoomFull(room);
-  const [nickname, setNickname] = useState("");
-  const [color, setColor] = useState<string>(PLAYER_COLORS[0]);
+  const [nickname, setNickname] = useState(account?.displayName.slice(0, NICKNAME_MAX) ?? "");
+  const [color, setColor] = useState<string>(
+    account && isPlayerColor(account.color) ? account.color : PLAYER_COLORS[0],
+  );
   const [role, setRole] = useState<JoinRole>(full ? "spectator" : "player");
   const [submitted, setSubmitted] = useState(false);
   const error = submitted ? nicknameError(nickname) : null;
@@ -75,6 +93,11 @@ export function JoinScreen({ room, onJoin, createId = () => createClientId() }: 
           <p className="text-sm text-ink-muted">
             {room.players}/{MAX_PLAYERS[room.mode]} players · {room.spectators} watching
           </p>
+          {account && (
+            <p className="text-xs text-ink-muted">
+              Signed in as <span className="font-medium text-ink">{account.username}</span>
+            </p>
+          )}
         </div>
 
         <Input

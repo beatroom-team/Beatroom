@@ -15,6 +15,7 @@ import { clockStore, type ClockStore } from "../store/clockStore";
 import { matchStore, type MatchIntent, type MatchStore } from "../store/matchStore";
 import { roomStore, type RoomIntent, type RoomStore } from "../store/roomStore";
 import { createClockSync, type Timer } from "./clockSync";
+import { readToken } from "./tokenStorage";
 
 /** The typed Socket.io client socket (guide §4.3). */
 export type BeatroomSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -56,7 +57,14 @@ export interface SocketClientDeps {
 }
 
 function ioConnect(url: string): ClientSocket {
-  const socket: BeatroomSocket = io(url, { autoConnect: false });
+  const socket: BeatroomSocket = io(url, {
+    autoConnect: false,
+    // Read on every (re)connect, so signing in or out applies to the next connection (§2.7).
+    auth: (cb) => {
+      const token = readToken();
+      cb(token ? { token } : {});
+    },
+  });
   return socket;
 }
 
