@@ -36,6 +36,7 @@ import {
 import { downloadText } from "../chaos/exportBeat";
 import { useEngineStep } from "../jam/useEngineStep";
 import { Outcome } from "../outcome/Outcome";
+import { exportRoomWav } from "../outcome/exportRoomWav";
 import { defaultRecordName, recordFileName, recordToJson } from "../outcome/outcomeRules";
 import { BuildPhase } from "./BuildPhase";
 import { Lobby } from "./Lobby";
@@ -374,6 +375,7 @@ function MatchResults({
       onPlay={spectator ? noop : sendPlay}
       onStop={spectator ? noop : sendStop}
       onExport={() => downloadText(recordFileName(record.name), recordToJson(record))}
+      onExportWav={() => exportRoomWav(view)}
       onBack={() => show("scores")}
     >
       <div role="group" aria-label="Records" className="flex justify-center gap-2">

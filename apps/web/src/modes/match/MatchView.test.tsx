@@ -330,6 +330,14 @@ describe("MatchView on the server's match (#41)", () => {
     expect(fakeAudioEngine.setActiveGrid).toHaveBeenLastCalledWith("B");
     expect(roomSent).toEqual([{ kind: "play" }]);
 
+    // The WAV export renders the side on screen at the room's BPM (#60).
+    fakeAudioEngine.exportWav.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Export WAV" }));
+    expect(fakeAudioEngine.exportWav).toHaveBeenCalledWith({
+      bpm: roomStore.getState().bpm,
+      grid: roomStore.getState().grids.B,
+    });
+
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     expect(roomSent).toEqual([{ kind: "play" }, { kind: "stop" }]);
     expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();

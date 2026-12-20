@@ -1,6 +1,7 @@
 import {
   BPM_MAX,
   BPM_MIN,
+  FILTER_MAX_HZ,
   MIX_TRACK_IDS,
   STEPS,
   TRACK_IDS,
@@ -12,6 +13,7 @@ import {
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createRoomStore } from "../store/roomStore";
 import { AudioEngine, type RevealPosition } from "./AudioEngine";
+import { EXPORT_CHANNELS, EXPORT_SAMPLE_RATE, planExport, type ExportGrid } from "./exportPlan";
 import { KEYS_PREVIEW_SEC } from "./keysVoice";
 import { LATE_JOIN_LEAD_SEC, MIN_START_LEAD_SEC } from "./sequencer";
 import { MIX_RAMP_SEC, eighthNoteSec } from "./trackMix";
@@ -20,6 +22,12 @@ import { MIX_RAMP_SEC, eighthNoteSec } from "./trackMix";
 const tone = vi.hoisted(() => {
   const failing = new Set<string>();
   const reverbState = { fails: false };
+  /** The export's render: `hold` delays it, `fails` rejects it, `channels` overrides its output. */
+  const offlineState: { hold: Promise<void> | null; fails: boolean; channels: number | null } = {
+    hold: null,
+    fails: false,
+    channels: null,
+  };
 
   /** A Param that records its ramps (value, ramp time). */
   class FakeParam {
@@ -32,13 +40,16 @@ const tone = vi.hoisted(() => {
     }
   }
 
-  /** Any audio node: records where it is connected and whether it was disposed. */
+  /**
+   * Any audio node: records where it is connected, whether it was disposed, and the
+   * `context` option it was built with (undefined: Tone's default, the live context).
+   */
   class FakeNode {
     static all: FakeNode[] = [];
     outputs: FakeNode[] = [];
     toMaster = false;
     disposed = false;
-    constructor() {
+    constructor(readonly context?: unknown) {
       FakeNode.all.push(this);
     }
     get connected() {
@@ -62,8 +73,8 @@ const tone = vi.hoisted(() => {
     static override all: FakeFilter[] = [];
     type: string;
     frequency: FakeParam;
-    constructor(options: { type: string; frequency: number }) {
-      super();
+    constructor(options: { type: string; frequency: number; context?: unknown }) {
+      super(options.context);
       this.type = options.type;
       this.frequency = new FakeParam(options.frequency);
       FakeFilter.all.push(this);
@@ -74,8 +85,8 @@ const tone = vi.hoisted(() => {
     static override all: FakeChannel[] = [];
     volume: FakeParam;
     mute: boolean;
-    constructor(options: { volume: number; mute: boolean }) {
-      super();
+    constructor(options: { volume: number; mute: boolean; context?: unknown }) {
+      super(options.context);
       this.volume = new FakeParam(options.volume);
       this.mute = options.mute;
       FakeChannel.all.push(this);
@@ -85,9 +96,9 @@ const tone = vi.hoisted(() => {
   class FakeGain extends FakeNode {
     static override all: FakeGain[] = [];
     gain: FakeParam;
-    constructor(gain: number) {
-      super();
-      this.gain = new FakeParam(gain);
+    constructor(options: { gain: number; context?: unknown }) {
+      super(options.context);
+      this.gain = new FakeParam(options.gain);
       FakeGain.all.push(this);
     }
   }
@@ -95,8 +106,8 @@ const tone = vi.hoisted(() => {
   class FakeReverb extends FakeNode {
     static override all: FakeReverb[] = [];
     ready: Promise<void>;
-    constructor(readonly options: { decay: number; wet: number }) {
-      super();
+    constructor(readonly options: { decay: number; wet: number; context?: unknown }) {
+      super(options.context);
       this.ready = reverbState.fails ? Promise.reject(new Error("IR")) : Promise.resolve();
       FakeReverb.all.push(this);
     }
@@ -105,8 +116,10 @@ const tone = vi.hoisted(() => {
   class FakeFeedbackDelay extends FakeNode {
     static override all: FakeFeedbackDelay[] = [];
     delayTime: FakeParam;
-    constructor(readonly options: { delayTime: number; feedback: number; wet: number }) {
-      super();
+    constructor(
+      readonly options: { delayTime: number; feedback: number; wet: number; context?: unknown },
+    ) {
+      super(options.context);
       this.delayTime = new FakeParam(options.delayTime);
       FakeFeedbackDelay.all.push(this);
     }
@@ -115,13 +128,17 @@ const tone = vi.hoisted(() => {
   class FakePlayer extends FakeNode {
     static override all: FakePlayer[] = [];
     url: string | null = null;
+    /** The loaded sample; an export's player gets the live one through `url`. */
+    buffer: unknown = null;
     starts: number[] = [];
-    constructor() {
-      super();
+    constructor(options: { url?: unknown; context?: unknown } = {}) {
+      super(options.context);
+      this.buffer = options.url ?? null;
       FakePlayer.all.push(this);
     }
     load(url: string) {
       this.url = url;
+      this.buffer = { sample: url };
       return failing.has(url) ? Promise.reject(new Error("404")) : Promise.resolve(this);
     }
     start(time: number) {
@@ -135,11 +152,12 @@ const tone = vi.hoisted(() => {
     static override all: FakePolySynth[] = [];
     volume = new FakeParam(0);
     triggers: { notes: number | number[]; duration: number | string; time: number }[] = [];
-    constructor(
-      readonly voice: unknown,
-      readonly options: unknown,
-    ) {
-      super();
+    readonly voice: unknown;
+    readonly options: unknown;
+    constructor(options: { voice: unknown; options: unknown; context?: unknown }) {
+      super(options.context);
+      this.voice = options.voice;
+      this.options = options.options;
       FakePolySynth.all.push(this);
     }
     triggerAttackRelease(notes: number | number[], duration: number | string, time: number) {
@@ -150,15 +168,30 @@ const tone = vi.hoisted(() => {
   class FakeSynth {}
 
   type StepCallback = (time: number, step: number) => void;
+  type SequenceOptions = {
+    callback: StepCallback;
+    events: number[];
+    subdivision: string;
+    context?: unknown;
+  };
+  /** Takes Tone's positional form (live) and its options form (export, with `context`). */
   class FakeSequence {
     static all: FakeSequence[] = [];
     startedAt: number | null = null;
     disposed = false;
-    constructor(
-      readonly callback: StepCallback,
-      readonly events: number[],
-      readonly subdivision: string,
-    ) {
+    readonly callback: StepCallback;
+    readonly events: number[];
+    readonly subdivision: string;
+    readonly context: unknown;
+    constructor(first: StepCallback | SequenceOptions, events?: number[], subdivision?: string) {
+      const options =
+        typeof first === "function"
+          ? { callback: first, events: events ?? [], subdivision: subdivision ?? "" }
+          : first;
+      this.callback = options.callback;
+      this.events = options.events;
+      this.subdivision = options.subdivision;
+      this.context = options.context;
       FakeSequence.all.push(this);
     }
     start(time: number) {
@@ -219,6 +252,39 @@ const tone = vi.hoisted(() => {
     }
   }
   const context = { raw: new FakeAudioContext() };
+
+  /** The export's OfflineContext: its own Transport and destination, and a fake render. */
+  class FakeOfflineContext {
+    static all: FakeOfflineContext[] = [];
+    disposed = false;
+    readonly destination = {};
+    readonly transport = {
+      bpm: { value: 120 },
+      start: vi.fn<(time: number) => void>(),
+      stop: vi.fn<(time: number) => void>(),
+    };
+    constructor(
+      readonly channels: number,
+      readonly duration: number,
+      readonly sampleRate: number,
+    ) {
+      FakeOfflineContext.all.push(this);
+    }
+    async render() {
+      if (offlineState.hold) await offlineState.hold;
+      if (offlineState.fails) throw new Error("render failed");
+      const length = Math.round(this.duration * this.sampleRate);
+      return {
+        numberOfChannels: offlineState.channels ?? this.channels,
+        sampleRate: this.sampleRate,
+        getChannelData: () => new Float32Array(length),
+      };
+    }
+    dispose() {
+      this.disposed = true;
+      return this;
+    }
+  }
   const start = vi.fn(() => Promise.resolve());
 
   return {
@@ -232,7 +298,9 @@ const tone = vi.hoisted(() => {
     FakeReverb,
     FakeFeedbackDelay,
     FakeSequence,
+    FakeOfflineContext,
     reverbState,
+    offlineState,
     transport,
     draw,
     clock,
@@ -249,7 +317,11 @@ const tone = vi.hoisted(() => {
       FakeReverb.all = [];
       FakeFeedbackDelay.all = [];
       FakeSequence.all = [];
+      FakeOfflineContext.all = [];
       reverbState.fails = false;
+      offlineState.hold = null;
+      offlineState.fails = false;
+      offlineState.channels = null;
       failing.clear();
       transport.bpm.value = 120;
       transport.bpm.setValueAtTime.mockClear();
@@ -276,6 +348,7 @@ vi.mock("tone", () => ({
   Reverb: tone.FakeReverb,
   FeedbackDelay: tone.FakeFeedbackDelay,
   Sequence: tone.FakeSequence,
+  OfflineContext: tone.FakeOfflineContext,
   getTransport: () => tone.transport,
   getDraw: () => tone.draw,
   getContext: () => ({ state: "running", rawContext: tone.context.raw }),
@@ -1545,5 +1618,211 @@ describe("playReveal (#40, plan §6.5, §6.6)", () => {
     engine.dispose();
     expect(engine.getReveal()).toBeNull();
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("AudioEngine.exportWav (#60)", () => {
+  type FakeOffline = InstanceType<typeof tone.FakeOfflineContext>;
+
+  /** A beat to export: kick on step 0, a muted snare on step 4, a C4 on step 0, its own mix. */
+  function exportGrid(): ExportGrid {
+    const grid = createRoomStore().getState();
+    grid.enterRoom({ code: "k7x2mq", mode: "jam" });
+    const main = grid.grids.main!;
+    const tracks = main.tracks.map((t) => {
+      if (t.id === "kick") {
+        const pattern = [...t.pattern];
+        pattern[0] = "arda";
+        return { ...t, pattern, volume: -6, effects: { ...t.effects, reverbWet: 0.4 } };
+      }
+      if (t.id === "snare") {
+        const pattern = [...t.pattern];
+        pattern[4] = "emir";
+        return { ...t, pattern, muted: true };
+      }
+      if (t.id === "hat") return { ...t, effects: { ...t.effects, filterFreq: 99_999 } };
+      return t;
+    });
+    const keys = {
+      ...main.keys,
+      notes: [{ step: 0, pitch: 60, by: "arda" }],
+      effects: { ...main.keys.effects, delayWet: 0.5 },
+    };
+    return { tracks, keys };
+  }
+
+  const offlineNodes = (offline: FakeOffline) =>
+    tone.FakeNode.all.filter((node) => node.context === offline);
+  const offlinePlayer = (offline: FakeOffline, live: InstanceType<typeof tone.FakePlayer>) =>
+    tone.FakePlayer.all.find((p) => p.context === offline && p.buffer === live.buffer)!;
+
+  /** Starts an export and waits until its offline Sequence exists, render held open. */
+  async function heldExport(ctx: Awaited<ReturnType<typeof loaded>>, bpm = 100) {
+    let release = () => {};
+    tone.offlineState.hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const grid = exportGrid();
+    const result = ctx.engine.exportWav({ bpm, grid });
+    await vi.waitFor(() => {
+      expect(tone.FakeSequence.all.some((s) => s.context !== undefined)).toBe(true);
+    });
+    const offline = tone.FakeOfflineContext.all[0]!;
+    const sequence = tone.FakeSequence.all.find((s) => s.context === offline)!;
+    return { result, release, offline, sequence, grid };
+  }
+
+  it("rejects with a readable message before load() and builds nothing", async () => {
+    const { engine } = setup();
+    await expect(engine.exportWav({ bpm: 120, grid: exportGrid() })).rejects.toThrow(
+      "The sounds are still loading. Try again in a moment.",
+    );
+    expect(tone.FakeOfflineContext.all).toHaveLength(0);
+    expect(tone.FakeNode.all).toHaveLength(0);
+  });
+
+  it("renders in its own OfflineContext at the beat's tempo", async () => {
+    const ctx = await loaded();
+    const { result, release, offline, sequence } = await heldExport(ctx, 100);
+    const plan = planExport({ bpm: 100, grid: exportGrid() });
+    expect(offline.channels).toBe(EXPORT_CHANNELS);
+    expect(offline.duration).toBe(plan.durationSec);
+    expect(offline.sampleRate).toBe(EXPORT_SAMPLE_RATE);
+    expect(offline.transport.bpm.value).toBe(100);
+    expect(offline.transport.start).toHaveBeenCalledWith(0);
+    expect(offline.transport.stop).toHaveBeenCalledWith(plan.loopsSec);
+    expect(sequence).toMatchObject({ subdivision: "16n", startedAt: 0 });
+    expect(sequence.events).toEqual([...Array(STEPS).keys()]);
+    const delay = tone.FakeFeedbackDelay.all.find((d) => d.context === offline)!;
+    expect(delay.options.delayTime).toBe(eighthNoteSec(100));
+    expect(tone.FakeReverb.all.filter((r) => r.context === offline)).toHaveLength(1);
+    // Every node of the render is on the offline context: one chain per track, one synth.
+    expect(tone.FakePlayer.all.filter((p) => p.context === offline)).toHaveLength(TRACK_IDS.length);
+    expect(tone.FakePolySynth.all.filter((p) => p.context === offline)).toHaveLength(1);
+    const liveNodes = tone.FakeNode.all.length - offlineNodes(offline).length;
+    expect(liveNodes).toBe(offlineNodes(offline).length);
+    release();
+    await result;
+  });
+
+  it("uses the grid's own mix, clamped, and leaves the live mix alone", async () => {
+    const ctx = await loaded();
+    const before = rampCount();
+    const { result, release, offline } = await heldExport(ctx);
+    const kick = chainOf(offlinePlayer(offline, ctx.player("kick")));
+    expect(kick.channel.volume.value).toBe(-6);
+    expect(kick.reverbSend.gain.value).toBe(0.4);
+    expect(chainOf(offlinePlayer(offline, ctx.player("snare"))).channel.mute).toBe(true);
+    expect(chainOf(offlinePlayer(offline, ctx.player("hat"))).filter.frequency.value).toBe(
+      FILTER_MAX_HZ,
+    );
+    const keys = tone.FakePolySynth.all.find((p) => p.context === offline)!;
+    const keysChannel = (keys.outputs[0] as InstanceType<typeof tone.FakeFilter>)
+      .outputs[0] as InstanceType<typeof tone.FakeChannel>;
+    expect((keysChannel.outputs[1] as InstanceType<typeof tone.FakeGain>).gain.value).toBe(0.5);
+    // The live chains keep the room's mix.
+    expect(ctx.chain("kick").channel.volume.value).toBe(0);
+    expect(ctx.chain("snare").channel.mute).toBe(false);
+    expect(rampCount()).toBe(before);
+    release();
+    await result;
+  });
+
+  it("plays the grid's steps on the offline chains at the callback's time", async () => {
+    const ctx = await loaded();
+    const { result, release, offline, sequence } = await heldExport(ctx, 120);
+    const kick = offlinePlayer(offline, ctx.player("kick"));
+    const keys = tone.FakePolySynth.all.find((p) => p.context === offline)!;
+    sequence.callback(0.5, 0);
+    expect(kick.starts).toEqual([0.5]);
+    expect(kick.buffer).toBe(ctx.player("kick").buffer);
+    expect(keys.triggers).toHaveLength(1);
+    expect(keys.triggers[0]!.time).toBe(0.5);
+    sequence.callback(1, 4);
+    expect(offlinePlayer(offline, ctx.player("snare")).starts).toEqual([1]); // muted by its channel
+    // 120 BPM: 4 loops of 4 s; the step at 16 s, past the last loop, plays nothing.
+    sequence.callback(16, 0);
+    sequence.callback(16 - 1e-9, 0);
+    expect(kick.starts).toEqual([0.5]);
+    expect(keys.triggers).toHaveLength(1);
+    // Nothing reached the live engine.
+    expect(ctx.player("kick").starts).toEqual([]);
+    expect(tone.FakePolySynth.all.find((p) => p.context === undefined)!.triggers).toEqual([]);
+    release();
+    await result;
+  });
+
+  it("never touches the live Transport, playhead, store or sync stats", async () => {
+    const ctx = await loaded();
+    const listener = vi.fn();
+    ctx.engine.subscribeStep(listener);
+    const state = ctx.store.getState();
+    const stats = ctx.engine.getSyncStats();
+    tone.transport.start.mockClear();
+    tone.transport.stop.mockClear();
+    const { result, release, sequence } = await heldExport(ctx);
+    sequence.callback(0.5, 0);
+    release();
+    await result;
+    expect(tone.transport.start).not.toHaveBeenCalled();
+    expect(tone.transport.stop).not.toHaveBeenCalled();
+    expect(tone.transport.bpm.value).toBe(120);
+    expect(tone.draw.schedule).not.toHaveBeenCalled();
+    expect(listener).not.toHaveBeenCalled();
+    expect(ctx.store.getState()).toBe(state);
+    expect(ctx.engine.getSyncStats()).toBe(stats);
+  });
+
+  it("resolves to a 16-bit WAV Blob and disposes every offline node", async () => {
+    const ctx = await loaded();
+    const blob = await ctx.engine.exportWav({ bpm: 60, grid: exportGrid() });
+    const plan = planExport({ bpm: 60, grid: exportGrid() });
+    expect(blob.type).toBe("audio/wav");
+    expect(blob.size).toBe(44 + plan.lengthSamples * EXPORT_CHANNELS * 2);
+    const offline = tone.FakeOfflineContext.all[0]!;
+    expect(offline.disposed).toBe(true);
+    expect(offlineNodes(offline).every((node) => node.disposed)).toBe(true);
+    expect(tone.FakeSequence.all.find((s) => s.context === offline)!.disposed).toBe(true);
+    // The live graph is still there.
+    expect(tone.FakeNode.all.filter((node) => node.context === undefined && node.disposed)).toEqual(
+      [],
+    );
+    expect(ctx.sequence.disposed).toBe(false);
+  });
+
+  it("encodes a mono render too", async () => {
+    const ctx = await loaded();
+    tone.offlineState.channels = 1;
+    const blob = await ctx.engine.exportWav({ bpm: 120, grid: exportGrid() });
+    expect(blob.size).toBe(44 + planExport({ bpm: 120, grid: exportGrid() }).lengthSamples * 2);
+  });
+
+  it("disposes everything when the render fails, and can export again", async () => {
+    const ctx = await loaded();
+    tone.offlineState.fails = true;
+    await expect(ctx.engine.exportWav({ bpm: 120, grid: exportGrid() })).rejects.toThrow(
+      "render failed",
+    );
+    const offline = tone.FakeOfflineContext.all[0]!;
+    expect(offline.disposed).toBe(true);
+    expect(offlineNodes(offline).every((node) => node.disposed)).toBe(true);
+    tone.offlineState.fails = false;
+    await expect(ctx.engine.exportWav({ bpm: 120, grid: exportGrid() })).resolves.toBeInstanceOf(
+      Blob,
+    );
+  });
+
+  it("refuses a second export while one renders", async () => {
+    const ctx = await loaded();
+    const { result, release } = await heldExport(ctx);
+    await expect(ctx.engine.exportWav({ bpm: 120, grid: exportGrid() })).rejects.toThrow(
+      "already running",
+    );
+    expect(tone.FakeOfflineContext.all).toHaveLength(1);
+    release();
+    await expect(result).resolves.toBeInstanceOf(Blob);
+    await expect(ctx.engine.exportWav({ bpm: 120, grid: exportGrid() })).resolves.toBeInstanceOf(
+      Blob,
+    );
   });
 });

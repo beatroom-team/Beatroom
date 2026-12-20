@@ -191,6 +191,32 @@ describe("JamView", () => {
     expect(screen.getByRole("grid", { name: "Keys (muted)" })).toBeInTheDocument();
   });
 
+  it("exports the shared grid as WAV from the header, read at the click (#60)", async () => {
+    setup();
+    fakeAudioEngine.exportWav.mockClear();
+    // The server's tempo lands in the store after the render: the click must still read it.
+    act(() => roomStore.setState({ bpm: 97 }));
+    const header = within(screen.getByRole("banner"));
+    fireEvent.click(header.getByRole("button", { name: "Export WAV" }));
+    await header.findByRole("button", { name: "Export WAV" }); // done rendering
+    const { bpm, grids } = roomStore.getState();
+    expect(bpm).toBe(97);
+    expect(fakeAudioEngine.exportWav).toHaveBeenCalledWith({ bpm, grid: grids.main });
+  });
+
+  it("offers spectators the WAV export too", () => {
+    render(
+      <MemoryRouter>
+        <TestProviders>
+          <JamView roomCode="k7x2mq" me={ME} readOnly />
+        </TestProviders>
+      </MemoryRouter>,
+    );
+    expect(
+      within(screen.getByRole("banner")).getByRole("button", { name: "Export WAV" }),
+    ).toBeInTheDocument();
+  });
+
   it("lets a spectator see the keys but not edit them", () => {
     render(
       <MemoryRouter>
@@ -227,6 +253,17 @@ describe("JamView", () => {
       within(screen.getByRole("banner")).queryByRole("button", { name: "Finish work" }),
     ).not.toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    // The WAV export moves from the header to the outcome screen.
+    expect(
+      within(screen.getByRole("banner")).queryByRole("button", { name: "Export WAV" }),
+    ).not.toBeInTheDocument();
+    fakeAudioEngine.exportWav.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Export WAV" }));
+    await screen.findByRole("button", { name: "Export WAV" }); // done rendering
+    expect(fakeAudioEngine.exportWav).toHaveBeenCalledWith({
+      bpm: roomStore.getState().bpm,
+      grid: roomStore.getState().grids.main,
+    });
     // The outcome screen starts the loop through the normal play intent.
     expect(sent).toContainEqual({ kind: "play" });
   });

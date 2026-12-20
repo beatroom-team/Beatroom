@@ -1,4 +1,6 @@
 export { AudioResumeBanner } from "./AudioResumeBanner";
+export { ExportWavButton } from "./ExportWavButton";
+export type { ExportWavButtonProps } from "./ExportWavButton";
 export type { AudioResumeBannerProps } from "./AudioResumeBanner";
 export { RotatePrompt } from "./RotatePrompt";
 export { StudioGate, useStudioGate } from "./StudioGate";
