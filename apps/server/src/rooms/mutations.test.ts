@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyFinishWork, applySetNote, applySetTrack, applyToggleStep } from "./mutations.js";
 import { RoomManager } from "./RoomManager.js";
+import { buildRoomState } from "./snapshot.js";
 
 describe("room mutations", () => {
   it("applies toggle-step, stores userId authorship, bumps version and marks dirty", () => {
@@ -111,7 +112,12 @@ describe("applyFinishWork (plan §2.6)", () => {
     room.dirty = false;
     const before = room.version;
     const change = applyFinishWork(room, "u1", "Night Drive", 5_000);
-    expect(room.finished).toEqual({ name: "Night Drive", finishedAt: 5_000, by: "u1" });
+    expect(room.finished).toEqual({
+      name: "Night Drive",
+      finishedAt: 5_000,
+      by: "u1",
+      accountIds: [],
+    });
     expect(change).toEqual({
       name: "Night Drive",
       finishedAt: 5_000,
@@ -120,5 +126,35 @@ describe("applyFinishWork (plan §2.6)", () => {
     });
     expect(room.dirty).toBe(true);
     expect(room.updatedAt).toEqual(new Date(5_000));
+  });
+});
+
+describe("applyFinishWork records the accounts (#176)", () => {
+  it("stores the signed-in players, never sends them, and skips guests and spectators", () => {
+    const rooms = new RoomManager();
+    const room = rooms.createRoom("chaos");
+    const seat = (socketId: string, role: "player" | "spectator", accountId?: string) => {
+      const added = rooms.addUser({
+        roomCode: room._id,
+        socketId,
+        nickname: socketId,
+        color: "#e0805f",
+        role,
+        ...(accountId ? { accountId } : {}),
+      });
+      if (!added.ok) throw new Error(added.message);
+      return added.user;
+    };
+    const kit = seat("s1", "player", "acc_kit");
+    seat("s2", "player");
+    seat("s3", "spectator", "acc_watch");
+    seat("s4", "player", "acc_amy");
+
+    const change = applyFinishWork(room, kit.id, "Night Drive", 5_000);
+    expect(room.finished?.accountIds).toEqual(["acc_amy", "acc_kit"]);
+    expect(change).not.toHaveProperty("accountIds");
+    const snapshot = buildRoomState(room, kit);
+    expect(snapshot.finished).toEqual({ name: "Night Drive", finishedAt: 5_000, by: kit.id });
+    expect(snapshot.finished).not.toHaveProperty("accountIds");
   });
 });

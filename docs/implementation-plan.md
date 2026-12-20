@@ -101,7 +101,7 @@ Every account has a profile page: a picture, a few details, ratings and history.
 - **Details:** display name (1–24 characters, trimmed, the join screen's default nickname), player color (one of `PLAYER_COLORS`), bio (up to 140 characters, trimmed). The username can't change. A change applies to rooms joined afterwards: a seat keeps what it joined with.
 - **Pages:** `/u/:username` is the public profile (picture, display name, bio, member since, rating, rank and W–L per mode, history, records). `/profile` is the signed-in player's own page, with an Edit button. An unknown username shows a not-found state.
 - **Face-Off history:** the player's Face-Off and Tag Team matches, newest first, 20 per page: date, mode, theme, result, both final scores, the rating change, teammates and opponents (accounts link to their profiles). Each opens a read-only match page with both final grids, keys, the score breakdown and votes. Showing the grids there is fine: the match is over.
-- **Records:** the Open Floor and Wild Card records the player helped finish (§2.6). Finish work stores the accounts that were in the room as players (`finished.accountIds`). Each record links to its room, which opens on the outcome screen.
+- **Records:** the Open Floor and Wild Card records the player helped finish (§2.6). Finish work stores the accounts that were in the room as players (`finished.accountIds`). Each record links to its room, which opens on the outcome screen Records finished before #176 have no `accountIds` and don't show. `accountIds` is stripped from snapshots and `work-finished`.
 
 ### 2.4 Keys section (melody, every mode)
 Every grid also has a **keys** track: a piano roll for melodies, shown as the Keys tool of the studio dock in the Jam studio, the Build phase and Chaos, and (read-only) under each grid in the Reveal. It is not a separate page.
@@ -835,9 +835,9 @@ type AvatarChoice =
 | GET | `/api/leaderboard?mode=duel\|team&limit=50` | `200 { mode, entries: [{ rank, username, displayName, color, rating, wins, losses, played }], me }`, best first (§7). `limit` 1–100, default 50. `me` is the Bearer caller's `{ rank, entry }`, `{ provisional: true, played }` under 3 matches, or `null` for a guest. `400 INVALID_PAYLOAD` for another mode |
 | GET | `/api/users/:username` | `200 { profile }`: username, display name, color, avatar, bio, `createdAt`, per mode `{ rating, wins, losses, played, rank }` (`rank` null while provisional); `404 NOT_FOUND` (§2.8) |
 | PATCH | `/api/users/me` | Bearer; any of `{ displayName, color, bio, avatar }` → `200 { account }`; `400 INVALID_PAYLOAD`, `401 UNAUTHORIZED` |
-| GET | `/api/users/:username/matches?page=0` | *Planned (#176 part 2).* 20 Face-Off and Tag Team matches the account played, newest first: `{ items, page, hasMore }` (§2.8) |
-| GET | `/api/users/:username/records?page=0` | *Planned (#176 part 2).* 20 finished records the account played on, newest first: `{ items: [{ code, name, mode, finishedAt }], page, hasMore }` |
-| GET | `/api/matches/:id` | *Planned (#176 part 2).* One finished match (§9.2) with each side's accounts as `{ username, displayName }`; `404 NOT_FOUND` |
+| GET | `/api/users/:username/matches?page=0` | 20 Face-Off and Tag Team matches the account played, newest first: `{ items: [{ id, mode, themeTitle, playedAt, side, won, finals: { A, B }, ratingChange \| null, sides: { A, B: { players, accounts: [{ username, displayName }] } } }], page, hasMore }`; `page` 0–500 else `400`; `404 NOT_FOUND` (§2.8) |
+| GET | `/api/users/:username/records?page=0` | 20 finished records the account played on when they were finished, newest first: `{ items: [{ code, name, mode, finishedAt }], page, hasMore }`; `404 NOT_FOUND` |
+| GET | `/api/matches/:id` | `{ match }`: one finished match (§9.2) with theme, winner, votes, judge comment and per side `{ players, accounts: [{ username, displayName }], finalGrid, score, ratingChange \| null }`; `404 NOT_FOUND` |
 | GET | `/api/auth/me` | Bearer token → `200 { account }`; `401 UNAUTHORIZED` if missing, unknown or expired |
 
 The Socket.io handshake may carry `auth: { token }` (§2.7); it changes no event payload.

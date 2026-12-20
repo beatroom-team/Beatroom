@@ -2,7 +2,7 @@ import type { ErrorCode } from "./errors.js";
 import type {
   ChaosEventType,
   Constraint,
-  FinishedRecord,
+  PublicFinishedRecord,
   Grid,
   GridId,
   MixTrackId,
@@ -97,7 +97,7 @@ export type RoomStatePayload = {
   version: number;
   selfId: string;
   /** Present once the work is finished (plan §2.6), so late joiners land on the outcome screen. */
-  finished?: FinishedRecord;
+  finished?: PublicFinishedRecord;
   match?: {
     phase: Phase;
     phaseEndsAt: number | null;
@@ -160,7 +160,7 @@ export type ClockPongPayload = {
 };
 
 /** work-finished (plan §2.6): the record is named and the room is locked. */
-export type WorkFinishedPayload = FinishedRecord & { version: number };
+export type WorkFinishedPayload = PublicFinishedRecord & { version: number };
 
 export type CursorMovedPayload = {
   userId: string;

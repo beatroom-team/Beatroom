@@ -111,7 +111,15 @@ export type FinishedRecord = {
   finishedAt: number;
   /** userId of the player who finished it. */
   by: string;
+  /**
+   * Server only: the accounts in the room as players when it was finished, for profile
+   * records (plan §2.8). Never in snapshots or `work-finished`.
+   */
+  accountIds?: string[];
 };
+
+/** A finished record as clients see it (snapshots, `work-finished`). */
+export type PublicFinishedRecord = Omit<FinishedRecord, "accountIds">;
 
 export type TransportState = {
   playing: boolean;

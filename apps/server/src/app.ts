@@ -11,6 +11,7 @@ import {
 import { MatchArchive, MongooseMatchRepository } from "./db/MatchArchive.js";
 import { Leaderboard } from "./leaderboard/Leaderboard.js";
 import { MongooseRatingStore, type RatingStore } from "./leaderboard/RatingStore.js";
+import { History, MongooseHistoryRepository, type HistoryRepository } from "./profiles/History.js";
 import { Profiles } from "./profiles/Profiles.js";
 import { RoomManager } from "./rooms/RoomManager.js";
 import { createHealthRouter } from "./routes/health.js";
@@ -34,6 +35,8 @@ export type AppOptions = {
   ratings?: RatingStore;
   /** Accounts for public profiles. Omitted: the MongoDB users. */
   users?: UserRepository;
+  /** Match history and records reads (plan §2.8). Omitted: MongoDB. */
+  history?: HistoryRepository;
 };
 
 /**
@@ -68,10 +71,11 @@ export function createApp(options: AppOptions = {}): Express {
   // REST routes (plan §10.1)
   app.use("/api/health", createHealthRouter(isDbConnected));
   app.use("/api/rooms", createRoomsRouter(rooms));
-  app.use("/api/matches", createMatchesRouter(matchArchive));
+  const history = new History(users, options.history ?? new MongooseHistoryRepository());
+  app.use("/api/matches", createMatchesRouter(matchArchive, history));
   app.use("/api/auth", createAuthRouter(auth, options.authLimits));
   app.use("/api/leaderboard", createLeaderboardRouter(leaderboard, auth));
-  app.use("/api/users", createUsersRouter(new Profiles(users, ratings), auth));
+  app.use("/api/users", createUsersRouter(new Profiles(users, ratings), auth, history));
 
   // Fallback for unknown endpoints
   app.use((_req, res) => {

@@ -25,6 +25,7 @@ const RoomSchema = new Schema<Room>(
           name: { type: String, required: true },
           finishedAt: { type: Number, required: true },
           by: { type: String, required: true },
+          accountIds: { type: [String], default: undefined },
         },
         { _id: false },
       ),
@@ -38,6 +39,9 @@ const RoomSchema = new Schema<Room>(
     versionKey: false,
   },
 );
+
+// Serves a profile's records (plan §2.8), newest first.
+RoomSchema.index({ "finished.accountIds": 1, "finished.finishedAt": -1 });
 
 export const RoomModel: Model<Room> =
   (mongoose.models.Room as Model<Room> | undefined) ?? mongoose.model<Room>("Room", RoomSchema);
