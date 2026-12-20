@@ -1,6 +1,7 @@
 import cors from "cors";
 import express from "express";
 import type { ErrorRequestHandler, Express } from "express";
+import mongoose from "mongoose";
 import {
   AuthService,
   MongooseSessionRepository,
@@ -10,19 +11,22 @@ import { MatchArchive, MongooseMatchRepository } from "./db/MatchArchive.js";
 import { Leaderboard } from "./leaderboard/Leaderboard.js";
 import { MongooseRatingStore } from "./leaderboard/RatingStore.js";
 import { RoomManager } from "./rooms/RoomManager.js";
-import { healthRouter } from "./routes/health.js";
+import { createHealthRouter } from "./routes/health.js";
 import { createAuthRouter, type AuthRateLimits } from "./routes/auth.js";
 import { createLeaderboardRouter } from "./routes/leaderboard.js";
 import { createMatchesRouter } from "./routes/matches.js";
 import { createRoomsRouter } from "./routes/rooms.js";
 
 export type AppOptions = {
-  clientOrigin?: string;
+  /** Exact origins allowed by CORS. Omitted or empty: no CORS headers. */
+  clientOrigins?: readonly string[];
   rooms?: RoomManager;
   matchArchive?: MatchArchive;
   auth?: AuthService;
   authLimits?: AuthRateLimits;
   leaderboard?: Leaderboard;
+  /** For `/api/health`. Omitted: the Mongoose connection state. */
+  isDbConnected?: () => boolean;
 };
 
 /**
@@ -38,19 +42,23 @@ export function createApp(options: AppOptions = {}): Express {
 
   const leaderboard = options.leaderboard ?? new Leaderboard(new MongooseRatingStore());
 
+  const isDbConnected =
+    options.isDbConnected ??
+    (() => mongoose.connection.readyState === mongoose.ConnectionStates.connected);
+
   app.disable("x-powered-by");
   // Render puts one proxy in front of the server: trust it so req.ip is the client's
   // address for the sign-in rate limits (plan §2.7), not the proxy's.
   app.set("trust proxy", 1);
 
-  if (options.clientOrigin) {
-    app.use(cors({ origin: options.clientOrigin, credentials: true }));
+  if (options.clientOrigins?.length) {
+    app.use(cors({ origin: [...options.clientOrigins], credentials: true }));
   }
 
   app.use(express.json());
 
   // REST routes (plan §10.1)
-  app.use("/api/health", healthRouter);
+  app.use("/api/health", createHealthRouter(isDbConnected));
   app.use("/api/rooms", createRoomsRouter(rooms));
   app.use("/api/matches", createMatchesRouter(matchArchive));
   app.use("/api/auth", createAuthRouter(auth, options.authLimits));

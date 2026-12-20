@@ -17,7 +17,8 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc -p tsconfig.json && pnpm -r typecheck",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "smoke": "pnpm --filter @beatroom/server smoke"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

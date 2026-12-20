@@ -71,7 +71,7 @@ export async function startTestServer(
   options: Partial<ServerOptions> = {},
 ): Promise<StartedTestServer> {
   const bundle = createBeatroomServer({
-    clientOrigin: "http://localhost:5173",
+    clientOrigins: ["http://localhost:5173"],
     log: silentLogger,
     ...options,
     // Deterministic by default: the Lo-fi theme, unless a test injects drawTheme or rng.

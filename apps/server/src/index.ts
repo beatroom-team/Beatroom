@@ -14,7 +14,7 @@ logger.info(
     : "AI judge: no LLM_API_KEY, using template comments",
 );
 const { httpServer, io, persistence } = createBeatroomServer({
-  clientOrigin: config.clientOrigin,
+  clientOrigins: config.clientOrigins,
   generateJudgeComment,
 });
 
