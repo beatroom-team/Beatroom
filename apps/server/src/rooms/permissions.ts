@@ -1,4 +1,10 @@
-import { ERROR_CODES, type ErrorCode, type GridId, type MixTrackId } from "@beatroom/shared";
+import {
+  ERROR_CODES,
+  type ErrorCode,
+  type GridId,
+  type MixTrackId,
+  type SetTrackPayload,
+} from "@beatroom/shared";
 import type { LiveRoom, LiveUser } from "./types.js";
 
 /**
@@ -52,6 +58,23 @@ export function canEditTrack(
     }
   }
 
+  return null;
+}
+
+/**
+ * set-track: as canEditTrack, but nobody changes `muted` on a track a Mute Roulette holds
+ * (plan §2.3); volume and effects stay allowed. The lock lasts as long as the entry, not until
+ * a timestamp, so no edit can slip in just before the expiry restores the track.
+ */
+export function canSetTrack(
+  room: LiveRoom,
+  user: LiveUser,
+  { gridId, trackId, patch }: SetTrackPayload,
+  nowMs: number = Date.now(),
+): ErrorCode | null {
+  const denied = canEditTrack(room, user, gridId, trackId, nowMs);
+  if (denied) return denied;
+  if (patch.muted !== undefined && room.chaos?.muted[trackId]) return ERROR_CODES.TRACK_FROZEN;
   return null;
 }
 

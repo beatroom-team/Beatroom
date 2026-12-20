@@ -1,4 +1,5 @@
 import {
+  CHAOS_EFFECT_DURATION_MS,
   CHAOS_EVENT_MAX_MS,
   CHAOS_EVENT_MIN_MS,
   CHAOS_ROUND_MS,
@@ -6,15 +7,26 @@ import {
   EVENTS,
   MIX_TRACK_IDS,
   TRACK_IDS,
+  type ChaosEndedPayload,
   type ChaosEventPayload,
   type ChaosStartedPayload,
+  type RoomStatePayload,
+  type TrackChangedPayload,
 } from "@beatroom/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { applyPlay } from "../clock/transport.js";
 import { createLogger } from "../logger.js";
+import { roomChannel } from "../rooms/channels.js";
 import { canEditTrack } from "../rooms/permissions.js";
 import { RoomManager } from "../rooms/RoomManager.js";
 import type { BeatroomIO } from "../server.js";
+import { chaosRoom } from "../test/chaosFixtures.js";
 import { ChaosEngine } from "./ChaosEngine.js";
+import { mirror } from "./events/mirror.js";
+import { muteRoulette } from "./events/muteRoulette.js";
+import { tempoShift } from "./events/tempoShift.js";
+import type { ChaosEventDefinition } from "./events/index.js";
+import { freeze } from "./events/freeze.js";
 import { assignTrackOwnership, pickNextChaosEventType, rotateOwnership } from "./ownership.js";
 
 const silentLog = createLogger({ stdout: () => {}, stderr: () => {} });
@@ -27,13 +39,15 @@ function createSeededRng(seed: number): () => number {
   };
 }
 
-function createMockIO() {
+function createMockIO(onEmit?: (event: string, payload: unknown) => void) {
   const emitted: { channel: string; event: string; payload: unknown }[] = [];
   const io = {
     to(channel: string) {
       return {
         emit(event: string, payload: unknown) {
-          emitted.push({ channel, event, payload });
+          onEmit?.(event, payload);
+          // Copied, as the real server serializes a payload when it is emitted.
+          emitted.push({ channel, event, payload: structuredClone(payload) });
         },
       };
     },
@@ -137,5 +151,162 @@ describe("Chaos ownership and event scheduling (#57)", () => {
     const ended = emitted.filter((e) => e.event === EVENTS.CHAOS_ENDED);
     expect(ended).toHaveLength(1);
     expect(room.chaos).toBeUndefined();
+  });
+});
+
+describe("Chaos event broadcasts and expiry (#58)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-14T12:00:00.000Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A running round of the given events. rng 0: every delay is 25 s and the track is kick. */
+  function startRound(events?: ChaosEventDefinition[], rng: () => number = () => 0) {
+    const { room, players } = chaosRoom(4);
+    const onRoomDirty = vi.fn();
+    const seen: { version: number; roomVersion: number }[] = [];
+    const { io, emitted } = createMockIO((event, payload) => {
+      if (event === EVENTS.BPM_CHANGED || event === EVENTS.TRACK_CHANGED) {
+        seen.push({
+          version: (payload as { version: number }).version,
+          roomVersion: room.version,
+        });
+      }
+    });
+    const engine = new ChaosEngine(io, { rng, log: silentLog, events, onRoomDirty });
+    engine.startRound(room);
+    const of = (event: string) => emitted.filter((e) => e.event === event);
+    return { room, players, engine, emitted, seen, of, onRoomDirty };
+  }
+
+  it("fires at least 4 event types in a seeded round, with one growing version each", () => {
+    const { of, seen, room } = startRound(undefined, createSeededRng(7));
+    vi.advanceTimersByTime(CHAOS_ROUND_MS);
+
+    const types = of(EVENTS.CHAOS_EVENT).map((e) => (e.payload as ChaosEventPayload).type);
+    expect(new Set(types).size).toBeGreaterThanOrEqual(4);
+    types.slice(1).forEach((type, i) => expect(type).not.toBe(types[i]));
+
+    expect(of(EVENTS.BPM_CHANGED).length).toBeGreaterThan(1);
+    expect(of(EVENTS.TRACK_CHANGED).length).toBeGreaterThan(1);
+    for (const { version, roomVersion } of seen) expect(version).toBe(roomVersion);
+    const versions = seen.map((s) => s.version);
+    expect(versions).toEqual([...new Set(versions)].sort((a, b) => a - b));
+    expect(room.version).toBeGreaterThanOrEqual(types.length);
+  });
+
+  it("Tempo Shift sends chaos-event, then bpm-changed with the final version", () => {
+    const { room, emitted } = startRound([tempoShift]);
+    applyPlay(room, Date.now());
+    const { startAt } = room.transport;
+    emitted.length = 0;
+    vi.advanceTimersByTime(CHAOS_EVENT_MIN_MS);
+
+    const channel = roomChannel(room._id);
+    expect(room.version).toBe(1);
+    expect(emitted).toEqual([
+      {
+        channel,
+        event: EVENTS.CHAOS_EVENT,
+        payload: { type: "tempoShift", params: { bpmDelta: -10 }, endsAt: null },
+      },
+      {
+        channel,
+        event: EVENTS.BPM_CHANGED,
+        // A loop at 120 BPM lasts 4 s, so 25 s in, the next one starts 28 s after the first.
+        payload: { bpm: 110, startAt: startAt! + 28_000, version: 1 },
+      },
+    ]);
+  });
+
+  it("Mirror sends every member one filtered snapshot with the mirrored grid", () => {
+    const { room, players, of } = startRound([mirror]);
+    room.grids.main!.tracks[0]!.pattern[0] = "a";
+    vi.advanceTimersByTime(CHAOS_EVENT_MIN_MS);
+
+    const states = of(EVENTS.ROOM_STATE);
+    expect(states.map((s) => s.channel)).toEqual(players.map((p) => p.socketId));
+    states.forEach((state, i) => {
+      const payload = state.payload as RoomStatePayload;
+      expect(payload.selfId).toBe(players[i]!.id);
+      expect(payload.version).toBe(1);
+      expect(payload.grids.main!.tracks[0]!.pattern).toHaveLength(32);
+      expect(payload.grids.main!.tracks[0]!.pattern[31]).toBe("a");
+      expect(Array.isArray(payload.users)).toBe(true);
+      expect(Object.keys(payload.chaos!).sort()).toEqual(["frozen", "ownership", "roundEndsAt"]);
+    });
+  });
+
+  it("Mute Roulette sends track-changed at both ends and marks the room dirty each time", () => {
+    const { room, of, onRoomDirty } = startRound([muteRoulette]);
+    vi.advanceTimersByTime(CHAOS_EVENT_MIN_MS);
+    const change = (muted: boolean, version: number) => ({
+      gridId: "main",
+      trackId: "kick",
+      patch: { muted },
+      version,
+      by: "chaos",
+    });
+    expect(of(EVENTS.TRACK_CHANGED).map((e) => e.payload)).toEqual([change(true, 1)]);
+    expect(onRoomDirty).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(CHAOS_EFFECT_DURATION_MS);
+    expect(of(EVENTS.TRACK_CHANGED).map((e) => e.payload)).toEqual([
+      change(true, 1),
+      change(false, 2),
+    ]);
+    expect(onRoomDirty).toHaveBeenCalledTimes(2);
+    expect(room.chaos!.effectTimers.size).toBe(0);
+  });
+
+  it("sends nothing when a roulette expires on a track that was already muted", () => {
+    const { room, of, onRoomDirty } = startRound([muteRoulette]);
+    room.grids.main!.tracks[0]!.muted = true;
+    vi.advanceTimersByTime(CHAOS_EVENT_MIN_MS + CHAOS_EFFECT_DURATION_MS);
+    expect(of(EVENTS.TRACK_CHANGED)).toHaveLength(1);
+    expect(room.grids.main!.tracks[0]!.muted).toBe(true);
+    expect(room.chaos!.muted).toEqual({});
+    expect(onRoomDirty).toHaveBeenCalledTimes(1);
+  });
+
+  it("a freeze ends without a version bump or save: it is in-memory only (plan §9.3)", () => {
+    const { room, emitted, onRoomDirty } = startRound([freeze]);
+    vi.advanceTimersByTime(CHAOS_EVENT_MIN_MS);
+    expect(room.chaos!.frozen).toHaveProperty("kick");
+    const sent = emitted.length;
+    vi.advanceTimersByTime(CHAOS_EFFECT_DURATION_MS);
+    expect(room.chaos!.frozen).toEqual({});
+    expect(room.version).toBe(1);
+    expect(onRoomDirty).toHaveBeenCalledTimes(1);
+    expect(emitted).toHaveLength(sent);
+  });
+
+  it("never runs an expiry after stopRound", () => {
+    const { room, engine, emitted } = startRound([muteRoulette]);
+    vi.advanceTimersByTime(CHAOS_EVENT_MIN_MS);
+    engine.stopRound(room);
+    const sent = emitted.length;
+    vi.advanceTimersByTime(CHAOS_ROUND_MS);
+    expect(emitted).toHaveLength(sent);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("restores a roulette cut short by the end of the round before chaos-ended", () => {
+    // rng 0.45: an event every 29.5 s, so the tenth starts 5 s before the round ends.
+    const { room, emitted } = startRound([muteRoulette], () => 0.45);
+    vi.advanceTimersByTime(CHAOS_ROUND_MS - 1);
+    expect(room.grids.main!.tracks.some((t) => t.muted)).toBe(true);
+    vi.advanceTimersByTime(1);
+
+    const [restored, ended] = emitted.slice(-2);
+    expect((restored!.payload as TrackChangedPayload).patch).toEqual({ muted: false });
+    expect(ended!.event).toBe(EVENTS.CHAOS_ENDED);
+    const { finalGrid } = ended!.payload as ChaosEndedPayload;
+    expect(finalGrid.tracks.some((t) => t.muted)).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

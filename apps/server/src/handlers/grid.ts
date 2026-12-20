@@ -9,7 +9,7 @@ import {
 import { logger, type Logger } from "../logger.js";
 import { channelForGrid } from "../rooms/channels.js";
 import { applySetNote, applySetTrack, applyToggleStep } from "../rooms/mutations.js";
-import { canEditTrack } from "../rooms/permissions.js";
+import { canEditTrack, canSetTrack } from "../rooms/permissions.js";
 import type { RoomManager } from "../rooms/RoomManager.js";
 import type { LiveRoom } from "../rooms/types.js";
 import type { BeatroomIO, BeatroomSocket } from "../server.js";
@@ -87,7 +87,7 @@ export function registerGridHandlers(
       rooms,
       SetTrackSchema,
       ({ room, user, payload }) => {
-        const denied = canEditTrack(room, user, payload.gridId, payload.trackId, now());
+        const denied = canSetTrack(room, user, payload, now());
         if (denied) {
           emitError(socket, denied, "You cannot edit this track right now");
           return;

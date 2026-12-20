@@ -1,7 +1,8 @@
 import { MIX_TRACK_IDS } from "@beatroom/shared";
 import { describe, expect, it } from "vitest";
 import { RoomManager } from "../rooms/RoomManager.js";
-import { DEFAULT_CHAOS_EVENTS } from "./ChaosEngine.js";
+import { chaosRoom } from "../test/chaosFixtures.js";
+import { DEFAULT_CHAOS_EVENTS } from "./events/index.js";
 
 const event = (type: string) => DEFAULT_CHAOS_EVENTS.find((e) => e.type === type)!;
 /** An rng that always lands on the keys track, the last of MIX_TRACK_IDS. */
@@ -23,11 +24,11 @@ describe("chaos events on the keys track (plan §2.4)", () => {
   });
 
   it("Mute Roulette mutes keys and restores it when it expires", () => {
-    const room = new RoomManager().createRoom("chaos");
+    const { room } = chaosRoom(1);
     const result = event("muteRoulette").apply(room, pickKeys, 1_000);
     expect(result.params).toEqual({ trackId: "keys" });
     expect(room.grids.main!.keys.muted).toBe(true);
-    result.expire?.();
+    event("muteRoulette").expire?.(room, result, 11_000);
     expect(room.grids.main!.keys.muted).toBe(false);
   });
 

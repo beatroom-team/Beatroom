@@ -373,8 +373,8 @@ Tone.Transport.start(Tone.now() + (localStartMs - Date.now()) / 1000);
 ### 8.3 Add a chaos event
 
 1. Add it to the table in [plan §2.3](implementation-plan.md#23-chaos-4-players) and the flow in §6.7.
-2. Add a definition in `chaos/events/` with `apply(room, rng) → { params, endsAt }` and, if timed, an `expire(room)`.
-3. Register it in the engine's event list; test it with a seeded `rng`.
+2. Add a definition in `chaos/events/` with `apply(room, rng, nowMs) → { params, endsAt, broadcasts }` and, if timed, `expire(room, effect, nowMs) → broadcasts`. Both only change the room: the engine bumps `version` once, sends `chaos-event` and the `broadcasts`, and runs `expire` at `endsAt`.
+3. Register it in `chaos/events/index.ts`; test it with a seeded `rng`.
 4. Add the banner/animation on the client, keyed by event `type`.
 
 ### 8.4 Add a theme

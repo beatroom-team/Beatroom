@@ -1,0 +1,105 @@
+import {
+  CHAOS_EFFECT_DURATION_MS,
+  CHAOS_EVENT_MIN_MS,
+  ERROR_CODES,
+  EVENTS,
+  type Role,
+} from "@beatroom/shared";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { rngOf } from "../test/chaosFixtures.js";
+import {
+  startTestServer,
+  waitForEvent,
+  type StartedTestServer,
+  type TestClient,
+} from "../test/socketTestUtils.js";
+
+// waitForEvent times out on the faked clock too, so it must outlast every advance below.
+const WAIT_MS = 120_000;
+
+describe("a Chaos round over real sockets (#58)", () => {
+  let server: StartedTestServer | undefined;
+
+  afterEach(async () => {
+    vi.useRealTimers();
+    await server?.close();
+  });
+
+  it("sends Tempo Shift and Mute Roulette to everyone and enforces the mute", async () => {
+    const rng = rngOf(
+      ...[0], // first event after 25 s
+      ...[0, 0.5, 0], // the 1st type, Tempo Shift: up, by 10
+      ...[0], // next event 25 s later
+      ...[0.99, 0], // the last type, Mute Roulette: kick
+    );
+    let skippedMs = 0;
+    server = await startTestServer({ rng, now: () => Date.now() + skippedMs });
+    const advance = (ms: number) => {
+      skippedMs += ms;
+      vi.advanceTimersByTime(ms);
+    };
+    const { bundle } = server;
+    const room = bundle.rooms.createRoom("chaos");
+
+    const join = async (nickname: string, role: Role): Promise<TestClient> => {
+      const client = await server!.connect();
+      const joined = waitForEvent(client, EVENTS.ROOM_STATE);
+      client.emit(EVENTS.JOIN_ROOM, { roomCode: room._id, nickname, color: "#00ffaa", role });
+      await joined;
+      return client;
+    };
+    const kickOwner = await join("Alice", "player"); // the first player owns the first track
+    const other = await join("Bob", "player");
+    const spectator = await join("Sam", "spectator");
+    const clients = [kickOwner, other, spectator];
+    const everyone = <K extends Parameters<typeof waitForEvent>[1]>(event: K) =>
+      Promise.all(clients.map((client) => waitForEvent(client, event, WAIT_MS)));
+
+    // Faked only once the sockets are up: the engine's timers are then ours to advance, while
+    // network I/O stays real and the heartbeats keep the real timers they started with. Date
+    // stays real too: the client drops a connection whose heartbeat looks overdue, so only the
+    // server's injected clock jumps.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+    const started = everyone(EVENTS.TRANSPORT_STARTED);
+    kickOwner.emit(EVENTS.PLAY, {});
+    const startAt = (await started)[0]!.startAt;
+    expect(bundle.chaosEngine.startRound(room)).toBe(true);
+
+    const shift = Promise.all([everyone(EVENTS.CHAOS_EVENT), everyone(EVENTS.BPM_CHANGED)]);
+    advance(CHAOS_EVENT_MIN_MS);
+    const [shiftEvents, bpmChanges] = await shift;
+    const bpmChanged = { bpm: 130, startAt: startAt + 28_000, version: room.version };
+    for (const event of shiftEvents) {
+      expect(event).toEqual({ type: "tempoShift", params: { bpmDelta: 10 }, endsAt: null });
+    }
+    for (const change of bpmChanges) expect(change).toEqual(bpmChanged);
+
+    const mute = Promise.all([everyone(EVENTS.CHAOS_EVENT), everyone(EVENTS.TRACK_CHANGED)]);
+    advance(CHAOS_EVENT_MIN_MS);
+    const [muteEvents, mutes] = await mute;
+    for (const event of muteEvents) {
+      expect(event).toMatchObject({ type: "muteRoulette", params: { trackId: "kick" } });
+    }
+    for (const change of mutes) {
+      expect(change).toMatchObject({ trackId: "kick", patch: { muted: true }, by: "chaos" });
+    }
+
+    const unmute = { gridId: "main", trackId: "kick", patch: { muted: false } } as const;
+    const codeFor = async (client: TestClient) => {
+      const error = waitForEvent(client, EVENTS.ERROR, WAIT_MS);
+      client.emit(EVENTS.SET_TRACK, unmute);
+      return (await error).code;
+    };
+    expect(await codeFor(kickOwner)).toBe(ERROR_CODES.TRACK_FROZEN);
+    expect(await codeFor(other)).toBe(ERROR_CODES.NOT_OWNER);
+    expect(await codeFor(spectator)).toBe(ERROR_CODES.NOT_ALLOWED);
+    expect(room.grids.main!.tracks[0]!.muted).toBe(true);
+
+    const restore = everyone(EVENTS.TRACK_CHANGED);
+    advance(CHAOS_EFFECT_DURATION_MS);
+    for (const change of await restore) {
+      expect(change).toMatchObject({ patch: { muted: false }, version: room.version });
+    }
+  });
+});

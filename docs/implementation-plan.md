@@ -55,11 +55,11 @@ Four people on one grid would be pure noise, so chaos is *designed*, not acciden
 
 | Event | Effect | Duration |
 |---|---|---|
-| Tempo Shift | BPM jumps ±20 | Until the next event |
+| Tempo Shift | BPM jumps 10–20 up or down (stays within 60–180) | Until the next event |
 | Track Swap | Track ownership rotates between players | Permanent |
 | Freeze | One random track is locked | 10 s |
 | Mirror | One track's pattern is reversed | Instant |
-| Mute Roulette | One random track is muted | 10 s |
+| Mute Roulette | One random track is muted; nobody can un-mute it until it ends | 10 s |
 
 - A round lasts 5 minutes. At the end the room moves to the outcome screen (§2.5): the final beat loops and can be saved or exported.
 
@@ -497,7 +497,7 @@ flowchart TD
     A["Chaos round starts: assign track ownership"] --> B["Schedule next event in 25-35 s"]
     B --> C["Timer fires: pick random event (no repeat of last one)"]
     C --> D{"Event type"}
-    D -- "Tempo Shift" --> E1["bpm += random(-20, +20), re-anchor at next bar"]
+    D -- "Tempo Shift" --> E1["BPM jumps 10-20 up or down, re-anchor at next bar"]
     D -- "Track Swap" --> E2["Rotate ownership between players"]
     D -- "Freeze" --> E3["Lock one track for 10 s"]
     D -- "Mirror" --> E4["Reverse one track's pattern"]
@@ -513,6 +513,18 @@ flowchart TD
     I -- "Yes" --> B
     I -- "No" --> J["Round over: final playback, save / export"]
 ```
+
+Right after `chaos-event`, the server sends what the event changed, all with the one new `version`:
+
+| Event | Side broadcast |
+|---|---|
+| Tempo Shift | `bpm-changed` with the re-anchored `startAt` (§8) |
+| Track Swap | `ownership-changed` |
+| Freeze | None: clients lock the track until `endsAt` |
+| Mirror | A fresh per-user `room-state` for every member |
+| Mute Roulette | `track-changed` at the start, and again at the end if the track was not muted before |
+
+A timed effect still running when the round ends is undone first, so the final beat is never left muted.
 
 ### 6.8 Transport State Machine
 
@@ -746,6 +758,7 @@ type LiveRoom = Room & {
   chaos?: {
     ownership: Record<userId, string[]>; // trackIds
     frozen: Record<string, number>;      // trackId -> until (server ms)
+    muted: Record<string, { until: number; restoreTo: boolean }>; // Mute Roulette, never sent to clients
     roundEndsAt: number;
   };
   dirty: boolean;
