@@ -167,7 +167,7 @@ function OutcomeDemo({ bpm }: { bpm: number }) {
   const [tracks] = useState(demoTracks);
   return (
     <Outcome
-      modeName="Wild Card"
+      mode="chaos"
       record={{
         name: `Night Drive Edit · Side ${side}`,
         bpm,

@@ -202,7 +202,7 @@ export function JamView({
 
       {finished ? (
         <Outcome
-          modeName={MODE_INFO.jam.name}
+          mode="jam"
           record={{ name: finished.name, bpm, tracks, notes: keys?.notes ?? NO_NOTES }}
           people={people}
           colorFor={colorFor}

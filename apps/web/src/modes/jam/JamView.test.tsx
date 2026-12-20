@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ToastProvider } from "../../components/ui/Toast";
+import { TestProviders } from "../../test/TestProviders";
 import { clockStore } from "../../store/clockStore";
 import { roomStore, type RoomIntent } from "../../store/roomStore";
 import { fakeAudioEngine } from "../../test/fakeAudioEngine";
@@ -35,9 +35,9 @@ const openTool = (name: string) =>
 function setup() {
   render(
     <MemoryRouter>
-      <ToastProvider>
+      <TestProviders>
         <JamView roomCode="k7x2mq" me={ME} />
-      </ToastProvider>
+      </TestProviders>
     </MemoryRouter>,
   );
 }
@@ -194,9 +194,9 @@ describe("JamView", () => {
   it("lets a spectator see the keys but not edit them", () => {
     render(
       <MemoryRouter>
-        <ToastProvider>
+        <TestProviders>
           <JamView roomCode="k7x2mq" me={ME} readOnly />
-        </ToastProvider>
+        </TestProviders>
       </MemoryRouter>,
     );
     expect(screen.getByRole("grid", { name: "Keys" })).toHaveAttribute("aria-readonly", "true");

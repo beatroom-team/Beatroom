@@ -69,7 +69,7 @@ Every finished session ends on one outcome screen that shows what the room made.
 - **Shows:** the record name (the name given with Finish work, or a default of mode and date), the record in its DJ sleeve (#140): a sleeve generated in the browser from the record name, the beat and the players, so the same beat always gets the same sleeve. It shows a DJ (dressed in the main contributor's color, with headwear, eyewear and headphones picked from the beat), the beat printed as a strip of steps and notes in each author's color, the name, mode, BPM and a catalog number. No images, no AI, nothing sent to the server. The record slides out of the sleeve and spins while the loop plays; who played on it with how many steps and notes each placed, the BPM, and the final grid and keys read-only.
 - **Beat review (#141):** a short written review of the record and four ratings from 1 to 5 (Groove, Variety, Melody, Energy), each with a one-line reason. It is computed by an algorithm on the server (§7), not by an AI, and it is feedback only. In Face-Off and Tag Team each side's record has its own review, shown next to, never inside, the scores and votes.
 - **Playback:** the beat loops through the normal `play` intent. Every player's screen sends `play` when the screen opens; the server keeps the existing `startAt` if the room is already playing (§8), so all devices loop from the same downbeat. Spectators cannot control the transport and just listen. Anyone allowed can stop and restart it. In Face-Off and Tag Team, `canControlTransport` allows play/stop in Build (to the player's side) and in Results (to the whole room); `canChangeBpm` stays Build-only, because a finished record keeps its tempo; and the server stops the transport when a match leaves Build or Results. Each screen hears the side it shows (the winner on the scores).
-- **Actions:** export the beat as JSON (step on/off only, no user ids), start a new room, back home. Face-Off and Tag Team keep their scores, winner and judge comment on Results; the outcome screen links back to them.
+- **Actions:** export the beat as JSON (step on/off only, no user ids), start a new room in the same mode with one click (it creates the room and opens its join screen), back home. Face-Off and Tag Team keep their scores, winner and judge comment on Results; the outcome screen links back to them.
 - Nothing on the outcome screen changes the pattern, and nothing about it is scored.
 
 ### 2.6 Finish work (#140)
@@ -345,6 +345,11 @@ flowchart TD
     O -- "Jam" --> O1["Shared editor"]
     O -- "Duel / Team Battle" --> O2["Match lobby"]
     O -- "Chaos" --> O3["Chaos lobby"]
+    O1 -- "Finish work" --> P["Outcome screen (§2.5)"]
+    O2 -- "Results, See the records" --> P
+    O3 -- "Round ends" --> P
+    P -- "New room (same mode)" --> D
+    P -- "Home" --> A
 ```
 
 ### 6.2 Join Room Sequence
