@@ -8,7 +8,7 @@ import {
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ToastProvider } from "../../components/ui/Toast";
+import { TestProviders } from "../../test/TestProviders";
 import { fakeAudioEngine } from "../../test/fakeAudioEngine";
 import { createClockStore } from "../../store/clockStore";
 import { matchStore, type MatchIntent } from "../../store/matchStore";
@@ -93,7 +93,7 @@ function renderMatch(role: "player" | "spectator" = "player", offset = 0) {
   clock.getState().setSample({ offset, rtt: 20 });
   render(
     <MemoryRouter>
-      <ToastProvider>
+      <TestProviders>
         <MatchView
           roomCode="k7x2mq"
           mode="duel"
@@ -103,7 +103,7 @@ function renderMatch(role: "player" | "spectator" = "player", offset = 0) {
           shuffleMs={0}
           suspenseMs={0}
         />
-      </ToastProvider>
+      </TestProviders>
     </MemoryRouter>,
   );
 }

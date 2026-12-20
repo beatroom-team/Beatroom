@@ -363,7 +363,7 @@ function MatchResults({
   };
   return (
     <Outcome
-      modeName={MODE_INFO[mode].name}
+      mode={mode}
       record={record}
       people={people}
       colorFor={colorFor}

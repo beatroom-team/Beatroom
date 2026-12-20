@@ -11,16 +11,15 @@ import { useNavigate } from "react-router";
 import { ModePicker, MODE_INFO } from "../components/room/ModePicker";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
-import { useToast } from "../components/ui/Toast";
 import { cx } from "../components/ui/cx";
 import { ConsoleScene } from "../landing/ConsoleScene";
 import { Snow } from "../landing/Snow";
 import { StudioBackdrop } from "../landing/StudioBackdrop";
-import { SLOW_CREATE_MS, useDelayedFlag } from "../landing/useDelayedFlag";
 import { ModePreview } from "../landing/ModePreviews";
 import "../landing/landing.css";
 import { chapterAt, chapterPhase, elementPhase, scrollProgress } from "../landing/scrollStory";
 import { useRoomsApi } from "../net/RoomsApiContext";
+import { useCreateRoom } from "../net/useCreateRoom";
 import { parseRoomCode } from "../net/roomCode";
 import { MAX_PLAYERS, ROOM_MODES, type RoomMode } from "../net/roomsApi";
 
@@ -148,32 +147,18 @@ function useStoryProgress() {
 export function Landing() {
   const api = useRoomsApi();
   const navigate = useNavigate();
-  const toast = useToast();
   const { sectionRef, progress, getProgress } = useStoryProgress();
 
   const [mode, setMode] = useState<RoomMode>("jam");
-  const [creating, setCreating] = useState(false);
+  const { create, creating, slow: slowCreate } = useCreateRoom();
   // Wake a sleeping server (Render free tier, #168) while the user reads and picks a mode,
   // so Create room rarely waits for a cold start. Room links need no ping: the room page
   // asks for the room at once, which wakes it the same way.
   useEffect(() => {
     api.wake?.();
   }, [api]);
-  // A room is made in ~0.1 s; past this the server is most likely waking up (#168, #169).
-  const slowCreate = useDelayedFlag(creating, SLOW_CREATE_MS);
   const [joinInput, setJoinInput] = useState("");
   const [joinError, setJoinError] = useState<string | null>(null);
-
-  async function create() {
-    setCreating(true);
-    try {
-      const { code } = await api.createRoom(mode);
-      void navigate(`/room/${code}`);
-    } catch (error) {
-      toast.show(error instanceof Error ? error.message : "Couldn't create the room.", "error");
-      setCreating(false);
-    }
-  }
 
   function join(event: FormEvent) {
     event.preventDefault();
@@ -386,7 +371,7 @@ export function Landing() {
               Create a room
             </h2>
             <ModePicker value={mode} onChange={setMode} />
-            <Button size="lg" disabled={creating} onClick={() => void create()}>
+            <Button size="lg" disabled={creating} onClick={() => void create(mode)}>
               {slowCreate ? "Waking up the server…" : creating ? "Creating…" : "Create room"}
             </Button>
             <p role="status" className="min-h-5 text-sm text-ink-subtle">

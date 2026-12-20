@@ -253,7 +253,7 @@ export function ChaosView({
       {ended ? (
         // The round is over: the outcome screen (#139, plan §2.5) takes over the page.
         <Outcome
-          modeName={MODE_INFO.chaos.name}
+          mode="chaos"
           record={{ name: recordName, bpm, tracks, notes: keys?.notes ?? [] }}
           people={people}
           colorFor={colorFor}

@@ -1,17 +1,20 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router";
 import { Grid, type GridTrack } from "../../components/grid";
+import { MODE_INFO } from "../../components/room/ModePicker";
 import { PianoRoll } from "../../components/keys";
 import { Avatar } from "../../components/ui/Avatar";
 import { Button } from "../../components/ui/Button";
 import { cx } from "../../components/ui/cx";
+import type { RoomMode } from "../../net/roomsApi";
+import { useCreateRoom } from "../../net/useCreateRoom";
 import { contributors, type OutcomeRecord, type Person } from "./outcomeRules";
 import { Sleeve } from "./Sleeve";
 import { designSleeve } from "./sleeveDesign";
 
 export interface OutcomeProps {
-  /** The mode's display name, e.g. "Wild Card". */
-  modeName: string;
+  /** The room's mode: named on the record, and the mode "New room" starts. */
+  mode: RoomMode;
   record: OutcomeRecord & { tracks: readonly GridTrack[] };
   /** Everyone in the room, to name and color the contributors. */
   people: readonly Person[];
@@ -40,7 +43,7 @@ function countLabel(n: number, one: string): string {
  * play intent; the server keeps a running loop's start time, so every screen stays in sync.
  */
 export function Outcome({
-  modeName,
+  mode,
   record,
   people,
   colorFor,
@@ -54,6 +57,8 @@ export function Outcome({
   children,
   className,
 }: OutcomeProps) {
+  const modeName = MODE_INFO[mode].name;
+  const newRoom = useCreateRoom();
   const credits = useMemo(
     () => contributors(record.tracks, record.notes, people),
     [record.tracks, record.notes, people],
@@ -178,10 +183,22 @@ export function Outcome({
         )}
       </section>
 
-      <nav aria-label="What next" className="flex flex-wrap justify-center gap-4 text-sm">
-        <Link to="/#start" className="text-ink-muted underline underline-offset-4 hover:text-ink">
-          Start a new room
-        </Link>
+      <nav
+        aria-label="What next"
+        className="flex flex-wrap items-center justify-center gap-4 text-sm"
+      >
+        {/* One click to the next session in the same mode: a fresh room, then its join screen. */}
+        <Button
+          variant="secondary"
+          disabled={newRoom.creating}
+          onClick={() => void newRoom.create(mode)}
+        >
+          {newRoom.slow
+            ? "Waking up the server…"
+            : newRoom.creating
+              ? "Creating…"
+              : `New ${modeName} room`}
+        </Button>
         <Link to="/" className="text-ink-muted underline underline-offset-4 hover:text-ink">
           Home
         </Link>

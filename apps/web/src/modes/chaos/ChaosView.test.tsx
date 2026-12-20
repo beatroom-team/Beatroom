@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ToastProvider } from "../../components/ui/Toast";
+import { TestProviders } from "../../test/TestProviders";
 import { chaosStore } from "../../store/chaosStore";
 import { roomStore, type RoomIntent } from "../../store/roomStore";
 import { ChaosView } from "./ChaosView";
@@ -19,7 +19,7 @@ afterEach(() => {
 function renderChaos() {
   render(
     <MemoryRouter>
-      <ToastProvider>
+      <TestProviders>
         <ChaosView
           roomCode="k7x2mq"
           me={ME}
@@ -28,7 +28,7 @@ function renderChaos() {
           roundMs={60_000}
           practiceStepMs={60_000}
         />
-      </ToastProvider>
+      </TestProviders>
     </MemoryRouter>,
   );
 }

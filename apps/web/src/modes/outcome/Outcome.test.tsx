@@ -1,6 +1,9 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, RouterProvider, createMemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
+import { SLOW_CREATE_MS } from "../../landing/useDelayedFlag";
+import { RoomsApiError, type RoomMode, type RoomsApi } from "../../net/roomsApi";
+import { TestProviders } from "../../test/TestProviders";
 import { Outcome, type OutcomeProps } from "./Outcome";
 
 const row = (...authors: (string | null)[]) => [
@@ -10,7 +13,7 @@ const row = (...authors: (string | null)[]) => [
 
 function setup(overrides: Partial<OutcomeProps> = {}) {
   const props: OutcomeProps = {
-    modeName: "Wild Card",
+    mode: "chaos",
     record: {
       name: "Night Drive",
       bpm: 96,
@@ -35,7 +38,9 @@ function setup(overrides: Partial<OutcomeProps> = {}) {
   };
   const view = render(
     <MemoryRouter>
-      <Outcome {...props} />
+      <TestProviders>
+        <Outcome {...props} />
+      </TestProviders>
     </MemoryRouter>,
   );
   return { props, ...view };
@@ -90,7 +95,9 @@ describe("Outcome", () => {
     expect(props.onPlay).toHaveBeenCalledOnce();
     rerender(
       <MemoryRouter>
-        <Outcome {...props} playing={false} />
+        <TestProviders>
+          <Outcome {...props} playing={false} />
+        </TestProviders>
       </MemoryRouter>,
     );
     expect(props.onPlay).toHaveBeenCalledOnce();
@@ -119,12 +126,87 @@ describe("Outcome", () => {
     expect(onBack).toHaveBeenCalledOnce();
   });
 
-  it("offers a new room and the way home", () => {
+  it("offers the way home", () => {
     setup();
-    expect(screen.getByRole("link", { name: "Start a new room" })).toHaveAttribute(
-      "href",
-      "/#start",
-    );
     expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
+  });
+});
+
+describe("Outcome: New room (#139)", () => {
+  /** The outcome screen on a room page, with a rooms API that answers when told to. */
+  function setupRouted() {
+    let answer: (value: { code: string }) => void = () => {};
+    let fail: (error: Error) => void = () => {};
+    const createRoom = vi.fn(
+      (_mode: RoomMode) =>
+        new Promise<{ code: string }>((resolve, reject) => {
+          answer = resolve;
+          fail = reject;
+        }),
+    );
+    const api: RoomsApi = { createRoom, getRoom: () => Promise.resolve(null) };
+    const props: OutcomeProps = {
+      mode: "duel",
+      record: { name: "Night Drive", bpm: 96, tracks: [], notes: [] },
+      people: [],
+      colorFor: () => "#fff",
+      playheadStep: null,
+      playing: false,
+      canControl: false,
+      onPlay: vi.fn(),
+      onStop: vi.fn(),
+      onExport: vi.fn(),
+    };
+    const router = createMemoryRouter(
+      [
+        { path: "/room/:code", element: <Outcome {...props} /> },
+        { path: "/", element: <p>Landing</p> },
+      ],
+      { initialEntries: ["/room/aaaaaa"] },
+    );
+    render(
+      <TestProviders api={api}>
+        <RouterProvider router={router} />
+      </TestProviders>,
+    );
+    return {
+      router,
+      createRoom,
+      answer: (code: string) => answer({ code }),
+      fail: (error: Error) => fail(error),
+    };
+  }
+
+  it("starts a fresh room in the same mode and opens it", async () => {
+    const { router, createRoom, answer } = setupRouted();
+    fireEvent.click(screen.getByRole("button", { name: "New Face-Off room" }));
+
+    expect(createRoom).toHaveBeenCalledExactlyOnceWith("duel");
+    expect(screen.getByRole("button", { name: "Creating…" })).toBeDisabled();
+
+    answer("k7x2mq");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/room/k7x2mq"));
+  });
+
+  it("says the server is waking up when creating is slow (#169)", async () => {
+    vi.useFakeTimers();
+    try {
+      setupRouted();
+      fireEvent.click(screen.getByRole("button", { name: "New Face-Off room" }));
+      await act(() => vi.advanceTimersByTimeAsync(SLOW_CREATE_MS));
+      expect(screen.getByRole("button", { name: "Waking up the server…" })).toBeDisabled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("explains a failure and lets the user try again", async () => {
+    const { router, fail } = setupRouted();
+    fireEvent.click(screen.getByRole("button", { name: "New Face-Off room" }));
+    fail(new RoomsApiError("Can't reach the Beatroom server."));
+
+    expect(await screen.findByText("Can't reach the Beatroom server.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New Face-Off room" })).toBeEnabled();
+    expect(router.state.location.pathname).toBe("/room/aaaaaa");
   });
 });
