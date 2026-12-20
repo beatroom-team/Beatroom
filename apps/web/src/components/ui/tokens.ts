@@ -1,8 +1,11 @@
+import { PLAYER_COLORS } from "@beatroom/shared";
+
 /**
  * Design tokens needed from TypeScript (e.g. inline styles for a user's color).
  * Values from docs/visual-direction.md; keep in sync with the @theme block in src/index.css.
+ * The player colors live in shared, so the server can give a new account a default (#174).
  */
-export const PLAYER_COLORS = ["#e0805f", "#7fb7a4", "#e9b872", "#a99bd1"] as const;
+export { PLAYER_COLORS };
 
 export type PlayerColor = (typeof PLAYER_COLORS)[number];
 

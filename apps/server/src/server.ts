@@ -1,8 +1,14 @@
 import { createServer, type Server as HttpServer } from "node:http";
 import type { ClientToServerEvents, ServerToClientEvents, Theme } from "@beatroom/shared";
 import type { Express } from "express";
-import { Server as SocketIOServer, type Socket } from "socket.io";
+import { Server as SocketIOServer, type DefaultEventsMap, type Socket } from "socket.io";
 import { createApp } from "./app.js";
+import {
+  AuthService,
+  MongooseSessionRepository,
+  MongooseUserRepository,
+} from "./auth/AuthService.js";
+import { createSocketAuth, type BeatroomSocketData } from "./auth/socketAuth.js";
 import { ChaosEngine } from "./chaos/ChaosEngine.js";
 import { MatchArchive, MongooseMatchRepository, type MatchRepository } from "./db/MatchArchive.js";
 import {
@@ -21,8 +27,18 @@ import { drawTheme, THEME_POOL } from "./match/themes.js";
 import { RoomManager } from "./rooms/RoomManager.js";
 import type { JudgeCommentGenerator } from "./scoring/judge.js";
 
-export type BeatroomIO = SocketIOServer<ClientToServerEvents, ServerToClientEvents>;
-export type BeatroomSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
+export type BeatroomIO = SocketIOServer<
+  ClientToServerEvents,
+  ServerToClientEvents,
+  DefaultEventsMap,
+  BeatroomSocketData
+>;
+export type BeatroomSocket = Socket<
+  ClientToServerEvents,
+  ServerToClientEvents,
+  DefaultEventsMap,
+  BeatroomSocketData
+>;
 
 export type BeatroomServerBundle = {
   app: Express;
@@ -40,6 +56,8 @@ export type ServerOptions = {
   rooms?: RoomManager;
   roomRepo?: RoomRepository;
   matchRepo?: MatchRepository;
+  /** Accounts (plan §2.7). Omitted: MongoDB-backed users and sessions. */
+  auth?: AuthService;
   drawTheme?: () => Theme;
   hooks?: HandlerDeps["hooks"];
   rng?: () => number;
@@ -61,17 +79,23 @@ export function createBeatroomServer(options: ServerOptions): BeatroomServerBund
     log,
     now: options.now,
   });
-  const app = createApp({ clientOrigin: options.clientOrigin, rooms, matchArchive });
+  const auth =
+    options.auth ?? new AuthService(new MongooseUserRepository(), new MongooseSessionRepository());
+  const app = createApp({ clientOrigin: options.clientOrigin, rooms, matchArchive, auth });
   const httpServer = createServer(app);
-  const io: BeatroomIO = new SocketIOServer<ClientToServerEvents, ServerToClientEvents>(
-    httpServer,
-    {
-      cors: {
-        origin: options.clientOrigin,
-        credentials: true,
-      },
+  const io: BeatroomIO = new SocketIOServer<
+    ClientToServerEvents,
+    ServerToClientEvents,
+    DefaultEventsMap,
+    BeatroomSocketData
+  >(httpServer, {
+    cors: {
+      origin: options.clientOrigin,
+      credentials: true,
     },
-  );
+  });
+  // Plan §2.7: a signed-in handshake carries `auth: { token }`; anything else is a guest.
+  io.use((socket, next) => void createSocketAuth(auth, log)(socket, next));
 
   const matchManager = new MatchManager(io, {
     now: options.now,

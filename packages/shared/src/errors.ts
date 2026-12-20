@@ -17,6 +17,11 @@ export const ERROR_CODES = {
   STEP_FULL: "STEP_FULL",
   /** The work is finished and locked (plan §2.6), or was already finished. */
   ALREADY_FINISHED: "ALREADY_FINISHED",
+  /** Accounts (plan §2.7, §10.1). */
+  USERNAME_TAKEN: "USERNAME_TAKEN",
+  INVALID_CREDENTIALS: "INVALID_CREDENTIALS",
+  UNAUTHORIZED: "UNAUTHORIZED",
+  RATE_LIMITED: "RATE_LIMITED",
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
