@@ -37,6 +37,13 @@ describe("routes", () => {
     expect(requests).toEqual(["http://localhost:3001/api/rooms/k7x2mq"]);
   });
 
+  it("renders the leaderboard at /leaderboard (#175)", async () => {
+    renderAt("/leaderboard");
+    expect(screen.getByRole("heading", { level: 1, name: "Leaderboard" })).toBeInTheDocument();
+    await screen.findByRole("alert"); // the stubbed fetch answers with a room, not a leaderboard
+    expect(requests).toEqual(["http://localhost:3001/api/leaderboard?mode=duel"]);
+  });
+
   it("lazy-loads the component gallery at /dev/components", async () => {
     renderAt("/dev/components");
     // The gallery is a big lazy chunk (32-step grids and piano rolls): on a busy CI runner

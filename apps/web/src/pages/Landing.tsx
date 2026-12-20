@@ -8,7 +8,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { ModePicker, MODE_INFO } from "../components/room/ModePicker";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
@@ -198,6 +198,9 @@ export function Landing() {
             <a href="#start" className="hover:text-[var(--brass)]">
               Join a room
             </a>
+            <Link to="/leaderboard" className="hover:text-[var(--brass)]">
+              Leaderboard
+            </Link>
           </div>
           <AccountButton className="ml-auto" />
           <a href="#start" className={cx(ctaPrimary, "min-h-10")}>
