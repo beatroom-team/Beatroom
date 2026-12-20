@@ -67,7 +67,9 @@ export function buildRoomState(room: LiveRoom, user: LiveUser): RoomStatePayload
   }
 
   if (room.finished) {
-    snapshot.finished = { ...room.finished };
+    // Never the server-only accountIds (plan §2.8).
+    const { name, finishedAt, by } = room.finished;
+    snapshot.finished = { name, finishedAt, by };
   }
 
   if (room.chaos) {

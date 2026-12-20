@@ -153,7 +153,15 @@ export function applyFinishWork(
   name: string,
   nowMs: number = Date.now(),
 ): WorkFinishedPayload {
-  room.finished = { name, finishedAt: nowMs, by: userId };
+  // Plan §2.8: the accounts playing when it was finished get it on their profiles.
+  const accountIds = [
+    ...new Set(
+      [...room.users.values()].flatMap((u) =>
+        u.role === "player" && u.accountId ? [u.accountId] : [],
+      ),
+    ),
+  ].sort();
+  room.finished = { name, finishedAt: nowMs, by: userId, accountIds };
   touch(room, nowMs);
-  return { ...room.finished, version: room.version };
+  return { name, finishedAt: nowMs, by: userId, version: room.version };
 }

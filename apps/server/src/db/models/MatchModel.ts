@@ -66,6 +66,9 @@ const MatchSchema = new Schema<Match>(
 
 // Serves GET /api/matches/recent (newest first).
 MatchSchema.index({ playedAt: -1 });
+// Serve a profile's match history (plan §2.8): one index per side for the $or.
+MatchSchema.index({ "sides.A.accountIds": 1, playedAt: -1 });
+MatchSchema.index({ "sides.B.accountIds": 1, playedAt: -1 });
 
 export const MatchModel: Model<Match> =
   (mongoose.models.Match as Model<Match> | undefined) ??
