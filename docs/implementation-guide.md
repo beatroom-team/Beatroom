@@ -70,6 +70,7 @@ flowchart LR
 | `server/src/chaos` | `ChaosEngine`, event definitions | |
 | `server/src/db` | Mongoose models, debounced persistence service | Game rules |
 | `server/src/routes` | Express REST routes | |
+| `server/src/auth` | Password hashing, session tokens, `AuthService`, the Socket.io handshake middleware (plan §2.7) | Room or match rules |
 | `web/src/audio` | Tone.js engine, sequencer, effects, WAV export | React components |
 | `web/src/net` | Socket client, clock sync, event → store wiring | UI |
 | `web/src/store` | Zustand stores (room, match, chaos) | Tone.js or socket calls inside components |
@@ -272,7 +273,14 @@ Implement exactly [plan §8](implementation-plan.md#8-clock-synchronization):
 
 ### 5.8 REST
 
-Only the four endpoints in [plan §10.1](implementation-plan.md#101-rest). Validate bodies and params with Zod, return JSON, and use the right status codes (`201` create, `404` unknown room, `400` invalid input).
+Only the endpoints in [plan §10.1](implementation-plan.md#101-rest): rooms, matches, health and accounts (`/api/auth/*`). Validate bodies and params with Zod, return JSON, and use the right status codes (`201` create, `404` unknown room, `400` invalid input).
+
+### 5.9 Accounts
+
+- `AuthService` (in `server/src/auth`) takes a `UserRepository` and a `SessionRepository`, like `MatchArchive`; tests use the in-memory fakes in `src/test/authFakes.ts` and a cheap scrypt cost, never a real DB.
+- Never log, return or store a password or a raw session token. Store the token's SHA-256; return accounts only through `toAccount()`.
+- A socket's account is on `socket.data.account`, set once by the handshake middleware. Handlers that need the signed-in user read it there; nothing in a client payload names an account.
+- On the client, the session token lives in `net/tokenStorage.ts` only. The auth store (`store/authStore.ts`) is the one place that signs in or out; components read it with `useAuth(selector)`.
 
 ---
 

@@ -1,9 +1,15 @@
 import cors from "cors";
 import express from "express";
 import type { ErrorRequestHandler, Express } from "express";
+import {
+  AuthService,
+  MongooseSessionRepository,
+  MongooseUserRepository,
+} from "./auth/AuthService.js";
 import { MatchArchive, MongooseMatchRepository } from "./db/MatchArchive.js";
 import { RoomManager } from "./rooms/RoomManager.js";
 import { healthRouter } from "./routes/health.js";
+import { createAuthRouter, type AuthRateLimits } from "./routes/auth.js";
 import { createMatchesRouter } from "./routes/matches.js";
 import { createRoomsRouter } from "./routes/rooms.js";
 
@@ -11,6 +17,8 @@ export type AppOptions = {
   clientOrigin?: string;
   rooms?: RoomManager;
   matchArchive?: MatchArchive;
+  auth?: AuthService;
+  authLimits?: AuthRateLimits;
 };
 
 /**
@@ -21,8 +29,13 @@ export function createApp(options: AppOptions = {}): Express {
   const app = express();
   const rooms = options.rooms ?? new RoomManager();
   const matchArchive = options.matchArchive ?? new MatchArchive(new MongooseMatchRepository());
+  const auth =
+    options.auth ?? new AuthService(new MongooseUserRepository(), new MongooseSessionRepository());
 
   app.disable("x-powered-by");
+  // Render puts one proxy in front of the server: trust it so req.ip is the client's
+  // address for the sign-in rate limits (plan §2.7), not the proxy's.
+  app.set("trust proxy", 1);
 
   if (options.clientOrigin) {
     app.use(cors({ origin: options.clientOrigin, credentials: true }));
@@ -34,6 +47,7 @@ export function createApp(options: AppOptions = {}): Express {
   app.use("/api/health", healthRouter);
   app.use("/api/rooms", createRoomsRouter(rooms));
   app.use("/api/matches", createMatchesRouter(matchArchive));
+  app.use("/api/auth", createAuthRouter(auth, options.authLimits));
 
   // Fallback for unknown endpoints
   app.use((_req, res) => {

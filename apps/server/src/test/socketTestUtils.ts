@@ -62,7 +62,8 @@ export function expectNoEvent<K extends keyof ServerToClientEvents>(
 export type StartedTestServer = {
   bundle: BeatroomServerBundle;
   baseUrl: string;
-  connect: () => Promise<TestClient>;
+  /** `auth` is sent in the handshake, e.g. `{ token }` for a signed-in client (plan §2.7). */
+  connect: (auth?: Record<string, unknown>) => Promise<TestClient>;
   close: () => Promise<void>;
 };
 
@@ -86,8 +87,12 @@ export async function startTestServer(
 
   const clients: TestClient[] = [];
 
-  async function connect(): Promise<TestClient> {
-    const c: TestClient = createClient(baseUrl, { transports: ["websocket"], forceNew: true });
+  async function connect(auth?: Record<string, unknown>): Promise<TestClient> {
+    const c: TestClient = createClient(baseUrl, {
+      transports: ["websocket"],
+      forceNew: true,
+      ...(auth ? { auth } : {}),
+    });
     clients.push(c);
     await new Promise<void>((resolve, reject) => {
       c.once("connect", () => resolve());

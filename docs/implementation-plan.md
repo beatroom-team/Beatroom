@@ -79,6 +79,16 @@ Every finished session ends on one outcome screen that shows what the room made.
 - **After finishing:** the grid, the keys and the BPM are locked: `toggle-step`, `set-note`, `set-track` and `set-bpm` are refused with `ALREADY_FINISHED`. Play and stop still work, for the outcome loop. Everyone, including people who join later (the snapshot carries `finished`), sees the outcome screen.
 - Nothing about finishing changes the pattern: the record is exactly what the players made.
 
+### 2.7 Accounts (optional, #174)
+An account keeps the same identity across rooms and devices; it is the base for the leaderboard (#175) and the profile page (#176). **Accounts are optional:** joining with only a nickname, spectating and voting work exactly as before.
+
+- **Sign up / sign in** with a username and a password. Usernames are 3–20 characters of `a–z`, `0–9` and `_`, unique and case-insensitive (stored lowercase). Passwords are 8–128 characters.
+- **Passwords** are hashed on the server with Node's built-in `scrypt` (random 16-byte salt per password, compared in constant time). They are never logged, stored in plain text or returned.
+- **Sessions** are random 32-byte tokens. The server stores only their SHA-256 hash, with the account id and an expiry 30 days after sign-in; signing out deletes it. The client keeps the token in `localStorage` and sends it as `Authorization: Bearer <token>` to REST and as `auth: { token }` in the Socket.io handshake. Not a cookie: the web app (Vercel) and the server (Render) are different sites, and Safari and Chrome block cross-site cookies, so a cookie session would silently fail there. The cost is that a script injected into the page could read the token: React escapes all text, the app renders no raw HTML, and a stolen token can be revoked by signing out.
+- **In a room**, a signed-in socket joins with its **account id as the userId**, so its steps, notes and votes are tied to the account. The nickname and color still come from the join screen, prefilled with the account's display name and color. A second tab of the same account in the same room joins with a room-only id. A missing, expired or unknown token in the handshake connects as a guest; it never blocks playing.
+- **Rate limits:** sign-in at most 10 attempts per 15 minutes per IP and 5 per 15 minutes per username; sign-up at most 5 per hour per IP. Over the limit the server answers `429 RATE_LIMITED`.
+- Not in scope yet: social sign-in, email, password reset, deleting an account.
+
 ### 2.4 Keys section (melody, every mode)
 Every grid also has a **keys** track: a piano roll for melodies, shown as the Keys tool of the studio dock in the Jam studio, the Build phase and Chaos, and (read-only) under each grid in the Reveal. It is not a separate page.
 
@@ -731,6 +741,29 @@ type LiveRoom = Room & {
 type Phase = "lobby" | "themeDraw" | "build" | "reveal" | "voting" | "results";
 ```
 
+### 9.4 Accounts and sessions (MongoDB `users`, `sessions`, §2.7)
+
+```ts
+type UserAccount = {
+  _id: string;              // random UUID; the userId in rooms
+  username: string;         // lowercase, unique index
+  displayName: string;      // defaults to the username
+  color: string;            // 6-digit hex, the join screen's default color
+  passwordHash: string;     // "scrypt$N$r$p$salt$hash", never leaves the server
+  createdAt: Date;
+};
+
+type Session = {
+  _id: string;              // SHA-256 hex of the token; the token itself is never stored
+  userId: string;
+  createdAt: Date;
+  expiresAt: Date;          // 30 days after sign-in, TTL index removes it
+};
+
+/** What the API returns about an account: no hash, no session. */
+type Account = { id: string; username: string; displayName: string; color: string; createdAt: number };
+```
+
 ---
 
 ## 10. API and Socket Event Contract
@@ -743,6 +776,12 @@ type Phase = "lobby" | "themeDraw" | "build" | "reveal" | "voting" | "results";
 | GET | `/api/rooms/:code` | Room metadata (exists, mode, player and spectator counts) |
 | GET | `/api/matches/recent` | Last 20 finished matches, newest first (JSON array of §9.2 documents) |
 | GET | `/api/health` | Health check for hosting |
+| POST | `/api/auth/signup` | `{ username, password }` → `201 { token, account }`; `409 USERNAME_TAKEN`, `400 INVALID_PAYLOAD`, `429 RATE_LIMITED` (§2.7) |
+| POST | `/api/auth/login` | `{ username, password }` → `200 { token, account }`; `401 INVALID_CREDENTIALS` (the same answer for an unknown user and a wrong password), `429 RATE_LIMITED` |
+| POST | `/api/auth/logout` | Bearer token → `204`, deletes the session (also `204` if it was already gone) |
+| GET | `/api/auth/me` | Bearer token → `200 { account }`; `401 UNAUTHORIZED` if missing, unknown or expired |
+
+The Socket.io handshake may carry `auth: { token }` (§2.7); it changes no event payload.
 
 ### 10.2 Socket.io events — all modes
 
@@ -894,6 +933,7 @@ flowchart LR
 | Opponent grid leaks | Cheating | Server filters snapshots and uses side channels; never send the other grid before Reveal |
 | LLM slow or down | Results screen hangs | 3 s timeout, template fallback |
 | Safari / iOS audio quirks | Silent on iPhone | Test early; resume AudioContext on visibility change |
+| Account takeover | Someone plays as another user | scrypt-hashed passwords, sign-in rate limits per IP and per username, one error for unknown user and wrong password, hashed revocable session tokens (§2.7) |
 | Server sleeps on free tier | Slow first join in demo | Warm up before the demo; the landing page pings `/api/health` as it opens, so the server boots while the user picks a mode, and a room link wakes it with its own room lookup (#168); after 2 s the landing page says the server is waking up, and rooms requests give up after 70 s so the user can retry (#169) |
 | Scope creep | Unfinished MVP | Jam + Duel first; Team Battle next; Chaos last |
 

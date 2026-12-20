@@ -13,6 +13,19 @@ export type RoomLifecycleHooks = {
 };
 
 /**
+ * The userId a signed-in socket joins with (plan §2.7): its account id, unless that account is
+ * already in the room on another socket (a second tab), which then gets a room-only id.
+ */
+export function accountUserId(room: LiveRoom, socket: BeatroomSocket): string | undefined {
+  const accountId = socket.data.account?.id;
+  if (!accountId) return undefined;
+  for (const user of room.users.values()) {
+    if (user.id === accountId && user.socketId !== socket.id) return undefined;
+  }
+  return accountId;
+}
+
+/**
  * Registers `join-room` and `disconnect` presence handlers (plan §6.2, guide §5.2).
  */
 export function registerRoomHandlers(
@@ -42,6 +55,7 @@ export function registerRoomHandlers(
         const added = rooms.addUser({
           roomCode: room._id,
           socketId: socket.id,
+          userId: accountUserId(room, socket),
           nickname,
           color,
           role,
