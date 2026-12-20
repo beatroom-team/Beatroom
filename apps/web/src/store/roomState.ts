@@ -151,8 +151,11 @@ export function roomStateFromPayload(payload: RoomStatePayload): RoomState {
   };
 }
 
-/** A shared `User` as the store's user; `side` and `ready` only when the server set them. */
-export function presenceUser({ id, nickname, color, role, side, ready }: User): RoomUser {
+/**
+ * A shared `User` as the store's user; `side`, `ready` and `avatar` (a signed-in seat's
+ * profile picture, plan §2.8) only when the server set them.
+ */
+export function presenceUser({ id, nickname, color, role, side, ready, avatar }: User): RoomUser {
   return {
     id,
     nickname,
@@ -160,6 +163,7 @@ export function presenceUser({ id, nickname, color, role, side, ready }: User): 
     role,
     ...(side !== undefined && { side }),
     ...(ready !== undefined && { ready }),
+    ...(avatar !== undefined && { avatar }),
   };
 }
 

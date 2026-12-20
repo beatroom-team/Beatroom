@@ -1,3 +1,5 @@
+import type { AvatarChoice } from "@beatroom/shared";
+
 /**
  * Presence (#26). Users as the room store will hold them (plan §9.3 `LiveRoom.users`).
  * TODO(#5/#19): use the shared user type.
@@ -7,6 +9,8 @@ export interface PresenceUser {
   nickname: string;
   color: string;
   role: "player" | "spectator";
+  /** A signed-in seat's profile picture (plan §2.8). */
+  avatar?: AvatarChoice;
 }
 
 /** Socket connection states from #24. */

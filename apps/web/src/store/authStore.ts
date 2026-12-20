@@ -1,4 +1,4 @@
-import type { Account, Credentials } from "@beatroom/shared";
+import type { Account, Credentials, UpdateProfile } from "@beatroom/shared";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { AuthApiError, type AuthApi } from "../net/authApi";
 import { readToken, writeToken, type TokenStorage } from "../net/tokenStorage";
@@ -20,6 +20,8 @@ export type AuthStore = AuthState & {
   signUp: (credentials: Credentials) => Promise<void>;
   signIn: (credentials: Credentials) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Saves profile edits (plan §2.8) and keeps the new account. Throws AuthApiError. */
+  updateProfile: (patch: UpdateProfile) => Promise<void>;
 };
 
 export function createAuthStore(api: AuthApi, storage?: TokenStorage): StoreApi<AuthStore> {
@@ -61,6 +63,13 @@ export function createAuthStore(api: AuthApi, storage?: TokenStorage): StoreApi<
 
       async signIn(credentials) {
         start(await api.login(credentials));
+      },
+
+      async updateProfile(patch) {
+        const t = token();
+        if (!t) throw new AuthApiError("UNAUTHORIZED", "Sign in to edit your profile.");
+        const account = await api.updateProfile(t, patch);
+        set({ status: "signed-in", account });
       },
 
       async signOut() {
@@ -122,6 +131,13 @@ export function createLocalAuthApi(): AuthApi & { accounts: Map<string, string> 
     },
     me(t) {
       return Promise.resolve(sessions.get(t) ?? null);
+    },
+    updateProfile(t, patch) {
+      const current = sessions.get(t);
+      if (!current) return Promise.reject(new AuthApiError("UNAUTHORIZED", "signed out"));
+      const next = { ...current, ...patch };
+      sessions.set(t, next);
+      return Promise.resolve(next);
     },
   };
 }

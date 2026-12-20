@@ -44,6 +44,12 @@ describe("routes", () => {
     expect(requests).toEqual(["http://localhost:3001/api/leaderboard?mode=duel"]);
   });
 
+  it("renders a profile at /u/:username (#176)", async () => {
+    renderAt("/u/kit");
+    await screen.findByRole("alert"); // the stubbed fetch answers with a room, not a profile
+    expect(requests).toEqual(["http://localhost:3001/api/users/kit"]);
+  });
+
   it("lazy-loads the component gallery at /dev/components", async () => {
     renderAt("/dev/components");
     // The gallery is a big lazy chunk (32-step grids and piano rolls): on a busy CI runner

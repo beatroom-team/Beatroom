@@ -35,7 +35,12 @@ function Row({ entry, mine }: { entry: LeaderboardEntry; mine: boolean }) {
       <td className="py-3 pr-3 pl-4 font-mono text-ink-muted tabular-nums">{entry.rank}</td>
       <td className="py-3 pr-3">
         <span className="flex items-center gap-3">
-          <Avatar nickname={entry.displayName} color={entry.color} size="sm" />
+          <Avatar
+            nickname={entry.displayName}
+            color={entry.color}
+            avatar={entry.avatar}
+            size="sm"
+          />
           <span className="font-medium">
             {entry.displayName}
             {mine && <span className="ml-2 text-xs text-ink-muted">(you)</span>}

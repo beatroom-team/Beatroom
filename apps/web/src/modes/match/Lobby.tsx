@@ -38,7 +38,7 @@ function Seat({ user, isMe }: { user: LobbyUser | undefined; isMe: boolean }) {
   }
   return (
     <li className="flex h-14 items-center gap-3 rounded-control bg-surface-800 px-3">
-      <Avatar nickname={user.nickname} color={user.color} size="sm" />
+      <Avatar nickname={user.nickname} color={user.color} avatar={user.avatar} size="sm" />
       <span className="flex-1 truncate font-medium">
         {user.nickname}
         {isMe && <span className="text-ink-subtle"> (you)</span>}

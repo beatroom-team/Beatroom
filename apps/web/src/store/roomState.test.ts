@@ -7,6 +7,7 @@ import {
   roomStateFromPayload,
   transportStatus,
   type RoomState,
+  presenceUser,
 } from "./roomState";
 
 const jam = () => createRoomState({ code: "k7x2mq", mode: "jam" });
@@ -297,5 +298,20 @@ describe("keys in the room state (#122)", () => {
     });
     expect(mapped.notes).not.toBe(grid.keys.notes);
     expect(mapped.notes[0]).not.toBe(grid.keys.notes[0]);
+  });
+});
+
+describe("presenceUser (#176)", () => {
+  const base = { id: "u1", nickname: "Kit", color: "#e0805f", role: "player" as const };
+
+  it("keeps a signed-in seat's profile picture", () => {
+    expect(presenceUser({ ...base, avatar: { kind: "preset", id: "mic" } })).toEqual({
+      ...base,
+      avatar: { kind: "preset", id: "mic" },
+    });
+  });
+
+  it("adds no avatar for a guest", () => {
+    expect(presenceUser(base)).not.toHaveProperty("avatar");
   });
 });
