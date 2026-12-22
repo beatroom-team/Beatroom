@@ -15,6 +15,7 @@ import { createMatchStore } from "../store/matchStore";
 import { createRoomStore } from "../store/roomStore";
 import { FakeSocket, roomStateFor } from "../test/fakeSocket";
 import { createFakeTimer } from "../test/fakeTimer";
+import { reviewOf } from "../test/reviewFixture";
 import { createSocketClient } from "./socket";
 
 const ARDA: JoinRoomPayload = {
@@ -331,10 +332,11 @@ describe("store intents → server", () => {
       name: "Night Drive",
       finishedAt: 9_000,
       by: "u-arda",
+      review: reviewOf("Nice."),
       version: 7,
     });
     expect(store.getState()).toMatchObject({
-      finished: { name: "Night Drive", finishedAt: 9_000, by: "u-arda" },
+      finished: { name: "Night Drive", finishedAt: 9_000, by: "u-arda", review: reviewOf("Nice.") },
       version: 7,
     });
   });
@@ -345,12 +347,13 @@ describe("store intents → server", () => {
     socket.serverConnect();
     socket.serverEmit(EVENTS.ROOM_STATE, {
       ...roomStateFor(ARDA, "jam", "u-arda"),
-      finished: { name: "Night Drive", finishedAt: 9_000, by: "u-ben" },
+      finished: { name: "Night Drive", finishedAt: 9_000, by: "u-ben", review: reviewOf("Nice.") },
     });
     expect(store.getState().finished).toEqual({
       name: "Night Drive",
       finishedAt: 9_000,
       by: "u-ben",
+      review: reviewOf("Nice."),
     });
   });
 
@@ -491,6 +494,7 @@ describe("challenge events (#41)", () => {
     },
     winner: "B",
     judgeComment: "B swung harder.",
+    reviews: { A: reviewOf("Side A review."), B: reviewOf("Side B review.") },
   };
 
   /** Joined a Duel room as a player. */
@@ -649,7 +653,7 @@ describe("chaos events (#188)", () => {
 
     const finalGrid = createEmptyGrid();
     finalGrid.tracks[0]!.pattern[3] = "u-ben";
-    socket.serverEmit(EVENTS.CHAOS_ENDED, { finalGrid });
+    socket.serverEmit(EVENTS.CHAOS_ENDED, { finalGrid, review: reviewOf("Wild.") });
     expect(chaos.getState().chaos?.ended).toBe(true);
     expect(store.getState().grids.main!.tracks[0]!.pattern[3]).toBe("u-ben");
 

@@ -1,4 +1,12 @@
-import { EVENTS, type Grid, type GridId, type RoomStatePayload, type User } from "@beatroom/shared";
+import {
+  createEmptyGrid,
+  EVENTS,
+  type Grid,
+  type GridId,
+  type RoomStatePayload,
+  type User,
+} from "@beatroom/shared";
+import { reviewRecord } from "../scoring/review/reviewBeat.js";
 import type { BeatroomIO } from "../server.js";
 import type { LiveRoom, LiveUser } from "./types.js";
 
@@ -69,7 +77,10 @@ export function buildRoomState(room: LiveRoom, user: LiveUser): RoomStatePayload
   if (room.finished) {
     // Never the server-only accountIds (plan §2.8).
     const { name, finishedAt, by } = room.finished;
-    snapshot.finished = { name, finishedAt, by };
+    // Records finished before #141 have no stored review; the same beat gives the same one.
+    const review =
+      room.finished.review ?? reviewRecord(room.grids.main ?? createEmptyGrid(), room.bpm);
+    snapshot.finished = { name, finishedAt, by, review };
   }
 
   if (room.chaos) {

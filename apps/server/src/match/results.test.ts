@@ -8,6 +8,7 @@ import {
   type JudgeCommentGenerator,
   type JudgeCommentInput,
 } from "../scoring/judge.js";
+import { reviewRecord } from "../scoring/review/reviewBeat.js";
 import { computeMatchOutcome } from "../scoring/score.js";
 import type { BeatroomIO } from "../server.js";
 import { DEFAULT_THEME } from "./lobby.js";
@@ -72,6 +73,10 @@ describe("emitMatchResults", () => {
       scores,
       winner,
       judgeComment: buildTemplateJudgeComment(scores, winner, {}),
+      reviews: {
+        A: reviewRecord(room.grids.A!, room.bpm),
+        B: reviewRecord(room.grids.B!, room.bpm),
+      },
     });
     expect(result!.judgeComment).toMatch(/^Side A takes the round/);
     expect(emitted).toEqual([

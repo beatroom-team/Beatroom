@@ -213,8 +213,8 @@ export function createRoomStore({
       play: () => send({ kind: "play" }),
       stop: () => send({ kind: "stop" }),
       finishWork: (name) => send({ kind: "finishWork", name }),
-      receiveWorkFinished: ({ name, finishedAt, by, version }) =>
-        set({ finished: { name, finishedAt, by }, version }),
+      receiveWorkFinished: ({ name, finishedAt, by, review, version }) =>
+        set({ finished: { name, finishedAt, by, review }, version }),
     };
   });
 }

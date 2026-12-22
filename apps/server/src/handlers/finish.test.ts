@@ -1,4 +1,4 @@
-import { ERROR_CODES, EVENTS } from "@beatroom/shared";
+import { BeatReviewSchema, ERROR_CODES, EVENTS } from "@beatroom/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   expectNoEvent,
@@ -62,6 +62,9 @@ describe("finish-work handler (Finish work, plan §2.6, §10.2)", () => {
       expect(p.version).toBe(room.version);
     }
     expect(room.finished?.name).toBe("Night Drive");
+    // Everyone gets the same stored review (#141).
+    for (const p of payloads)
+      expect(BeatReviewSchema.parse(p.review)).toEqual(room.finished?.review);
 
     // Once only, and the grid, keys and tempo are locked.
     expect(await errorOf(bob, () => bob.emit(EVENTS.FINISH_WORK, { name: "Another" }))).toBe(
@@ -91,7 +94,11 @@ describe("finish-work handler (Finish work, plan §2.6, §10.2)", () => {
     // Someone joining later gets the finished record in the snapshot.
     const late = await srv.connect();
     const lateState = await join(late, room._id, "Late", "spectator");
-    expect(lateState.finished).toMatchObject({ name: "Night Drive", by: aliceState.selfId });
+    expect(lateState.finished).toMatchObject({
+      name: "Night Drive",
+      by: aliceState.selfId,
+      review: payloads[0]!.review,
+    });
   });
 
   it("refuses Finish work in Face-Off: matches end through their own flow", async () => {

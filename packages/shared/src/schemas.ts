@@ -18,6 +18,7 @@ import {
   WET_MAX,
   WET_MIN,
 } from "./constants.js";
+import type { BeatReview } from "./model.js";
 
 const ROOM_CODE_REGEX = new RegExp(`^[a-z0-9]{${ROOM_CODE_LENGTH}}$`);
 const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
@@ -292,3 +293,19 @@ export const FinishWorkSchema = z.object({
     ),
 });
 export type FinishWorkPayload = z.infer<typeof FinishWorkSchema>;
+
+const ReviewRatingSchema = z.object({
+  value: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
+  reason: z.string().min(1),
+});
+
+/** Server -> client beat review (plan §7, §9.1). */
+export const BeatReviewSchema = z.object({
+  text: z.string().min(1),
+  ratings: z.object({
+    groove: ReviewRatingSchema,
+    variety: ReviewRatingSchema,
+    melody: ReviewRatingSchema,
+    energy: ReviewRatingSchema,
+  }),
+}) satisfies z.ZodType<BeatReview>;

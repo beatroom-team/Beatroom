@@ -10,6 +10,7 @@ import { roomChannel } from "../rooms/channels.js";
 import { findMixTrack, touch } from "../rooms/mutations.js";
 import { broadcastFilteredSnapshots } from "../rooms/snapshot.js";
 import type { LiveRoom, LiveUser } from "../rooms/types.js";
+import { reviewRecord } from "../scoring/review/reviewBeat.js";
 import type { BeatroomIO } from "../server.js";
 import {
   DEFAULT_CHAOS_EVENTS,
@@ -294,7 +295,10 @@ export class ChaosEngine {
     room.chaos = undefined;
 
     if (finalGrid) {
-      this.io.to(roomChannel(room._id)).emit(EVENTS.CHAOS_ENDED, { finalGrid });
+      this.io.to(roomChannel(room._id)).emit(EVENTS.CHAOS_ENDED, {
+        finalGrid,
+        review: reviewRecord(finalGrid, room.bpm),
+      });
     }
     this.log.info(room._id, "Chaos round ended");
   }

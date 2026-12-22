@@ -1,7 +1,14 @@
-import type { Match, MatchResultsPayload, Score, Side } from "@beatroom/shared";
+import {
+  createEmptyGrid,
+  type Match,
+  type MatchResultsPayload,
+  type Score,
+  type Side,
+} from "@beatroom/shared";
 import type { MatchRepository } from "../db/MatchArchive.js";
 import { RoomManager } from "../rooms/RoomManager.js";
 import type { LiveRoom } from "../rooms/types.js";
+import { reviewRecord } from "../scoring/review/reviewBeat.js";
 
 /** A score with every criterion set to `value`. */
 export function scoreOf(value: number): Score {
@@ -21,6 +28,7 @@ export const SAMPLE_RESULTS: MatchResultsPayload = {
   scores: { A: scoreOf(70), B: scoreOf(55) },
   winner: "A",
   judgeComment: "A kept the groove.",
+  reviews: { A: reviewRecord(createEmptyGrid(), 120), B: reviewRecord(createEmptyGrid(), 120) },
 };
 
 /**

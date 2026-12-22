@@ -1,5 +1,6 @@
 import { createEmptyGrid, type MatchResultsPayload, type Theme } from "@beatroom/shared";
 import { describe, expect, it } from "vitest";
+import { reviewOf } from "../test/reviewFixture";
 import {
   INITIAL_MATCH,
   hydrateMatch,
@@ -41,6 +42,7 @@ const RESULTS: MatchResultsPayload = {
   },
   winner: "B",
   judgeComment: "B swung harder.",
+  reviews: { A: reviewOf("Side A review."), B: reviewOf("Side B review.") },
 };
 const revealA = { side: "A" as const, grid: createEmptyGrid(), bpm: 85, startAt: 9_000, loops: 2 };
 

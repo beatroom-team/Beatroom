@@ -50,6 +50,16 @@ describe("RoomModel (shared grid sub-schemas)", () => {
     ).toBeUndefined();
   });
 
+  it("accepts a finished record with or without a beat review, and keeps it (#141)", () => {
+    const room = toRoomDocument(finishedDuelRoom());
+    const finished = { name: "Night Drive", finishedAt: 1, by: "u1" };
+    expect(new RoomModel({ ...room, finished }).validateSync()).toBeUndefined();
+    const review = SAMPLE_RESULTS.reviews.A;
+    const doc = new RoomModel({ ...room, finished: { ...finished, review } });
+    expect(doc.validateSync()).toBeUndefined();
+    expect(doc.toObject().finished?.review).toEqual(review);
+  });
+
   it("rejects a track with an unknown id", () => {
     const room = toRoomDocument(finishedDuelRoom());
     const grid = createEmptyGrid();

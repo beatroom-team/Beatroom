@@ -8,6 +8,7 @@ import {
   type JudgeCommentGenerator,
   type JudgeCommentInput,
 } from "../scoring/judge.js";
+import { reviewRecord } from "../scoring/review/reviewBeat.js";
 import { computeMatchOutcome } from "../scoring/score.js";
 import type { BeatroomIO } from "../server.js";
 import { DEFAULT_THEME } from "./lobby.js";
@@ -38,6 +39,11 @@ export async function emitMatchResults(
     bpm,
     match.votes,
   );
+  // Feedback only (plan §7): read from the final grids, never fed back into the outcome.
+  const reviews = {
+    A: reviewRecord(room.grids.A, bpm),
+    B: reviewRecord(room.grids.B, bpm),
+  };
   const summaries = { A: summarizePattern(room.grids.A), B: summarizePattern(room.grids.B) };
 
   // 2. Comment: template by default, replaced by non-empty generator text in time.
@@ -63,7 +69,7 @@ export async function emitMatchResults(
     }
   }
 
-  const payload: MatchResultsPayload = { scores, winner, judgeComment };
+  const payload: MatchResultsPayload = { scores, winner, judgeComment, reviews };
   io.to(roomChannel(room._id)).emit(EVENTS.MATCH_RESULTS, payload);
   return payload;
 }

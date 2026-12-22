@@ -1,5 +1,6 @@
 import type { ErrorCode } from "./errors.js";
 import type {
+  BeatReview,
   ChaosEventType,
   Constraint,
   PublicFinishedRecord,
@@ -204,6 +205,8 @@ export type MatchResultsPayload = {
   scores: Record<Side, Score>;
   winner: Side;
   judgeComment: string;
+  /** Feedback only (plan §7): computed after the scores are final. */
+  reviews: Record<Side, BeatReview>;
 };
 
 export type ChaosStartedPayload = {
@@ -223,6 +226,8 @@ export type OwnershipChangedPayload = {
 
 export type ChaosEndedPayload = {
   finalGrid: Grid;
+  /** Feedback only (plan §7). */
+  review: BeatReview;
 };
 
 /** Typed Socket.io Client -> Server contract (guide §4.3). */

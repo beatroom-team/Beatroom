@@ -619,17 +619,17 @@ Signed-in players (§2.7) get an Elo rating per challenge mode: one for Face-Off
 Every finished record gets a review on the outcome screen (§2.5): 2–4 sentences plus four ratings from 1 to 5, each with a one-line reason. It is built by a pure function on the server, `reviewBeat(grid, bpm, rng)`, from the same pattern features as the score. No LLM is involved: no API key, no network call, no timeout and no loading state.
 
 - **It never decides anything.** The review is computed after the score is final, from the final grid only, and nothing reads it back. Scores, winners and votes are identical with and without it. The ratings are not part of `Score` and are never summed.
-- **Deterministic.** `rng` is seeded from a hash of the record's grid and BPM, so the same beat always gets the same review (like the DJ sleeve), on every device and after a reload.
+- **Deterministic.** `rng` is seeded from a hash of the record's grid and BPM, so the same beat always gets the same review (like the DJ sleeve), on every device and after a reload. Authors are not part of the hash.
 
 | Rating | Built from | 1 means / 5 means |
 |---|---|---|
 | Groove | Groove criterion (0–25) and syncopation criterion (0–15): `1 + round(4 * (groove + syncopation) / 40)` | No backbeat / kick and snare lock in with some offbeat movement |
-| Variety | Variety criterion (0–20): `1 + round(4 * variety / 20)` | One track, or tracks repeating each other / 4+ active tracks with their own patterns |
-| Melody | Keys only. 1 if there are no keys notes; otherwise 1 plus one point each for: 4–24 notes, at least 3 distinct pitches, a range of at least 4 scale steps, an average jump between consecutive notes of 1–3 scale steps, at least one chord or a rest of 2 or more steps between notes (capped at 5) | No melody / a melody that moves, has a shape and leaves space |
-| Energy | Drum hits per step (all drum tracks, 0–1 after dividing by the track count) and tempo: `1 + round(4 * (0.6 * hitsPerStep + 0.4 * (bpm - 60) / 120))` | Calm and sparse / dense and fast. Energy is a level, not a grade: a 1 is not worse than a 5 |
+| Variety | Variety criterion (0–20): `1 + round(4 * variety / 20)`, capped at the number of distinct active patterns while there are fewer than 4 (the criterion alone would give a lone track a 4) | One track, or tracks repeating each other / 4+ active tracks with their own patterns |
+| Melody | Keys only. 1 if there are no keys notes; otherwise 1 plus one point each for: 4–24 notes, at least 3 distinct pitches, a range of at least 4 scale steps, an average jump between consecutive notes of 1–3 scale steps, at least one chord or a rest of 2 or more steps between notes (capped at 5). Jumps follow the top note of each step. Muted keys count as no melody | No melody / a melody that moves, has a shape and leaves space |
+| Energy | Drum hits per step (all drum tracks, 0–1 after dividing by the track count; muted tracks count as silent) and tempo: `1 + round(4 * (0.6 * hitsPerStep + 0.4 * (bpm - 60) / 120))` | Calm and sparse / dense and fast. Energy is a level, not a grade: a 1 is not worse than a 5 |
 
 - **Reasons** are generated from the numbers behind each rating, e.g. "Kick on 1 and 9, snare on 5 and 13", "3 of 7 tracks active", "6 notes over 5 pitches, mostly stepwise", "Hi-hat on 28 of 32 steps at 140 BPM".
-- **Text:** one sentence praising the highest rating among Groove, Variety and Melody (ties broken in that order), one tip for the lowest (skipped if it is 4 or higher), and one sentence about Energy. Each sentence is picked with `rng` from a phrase bank in `server/src/scoring/review/phrases.ts` with at least 5 phrases per category and band (1–2, 3, 4–5). The phrases are playful but never insulting, and never mention players by name.
+- **Text:** one sentence praising the highest rating among Groove, Variety and Melody (ties broken in that order), one tip for the lowest (ties broken in reverse order, so the praise and the tip never share a rating; skipped if it is 4 or higher), and one sentence about Energy. Each sentence is picked with `rng` from a phrase bank in `server/src/scoring/review/phrases.ts` with at least 5 phrases per category and band (1–2, 3, 4–5), kept apart for praise and tips. The phrases are playful but never insulting, and never mention players by name.
 - **Where it travels:** stored on the room's `finished` record and sent with `work-finished` (Open Floor), with `chaos-ended` (Wild Card) and as `reviews` in `match-results` (Face-Off, Tag Team) (§10). The client only renders it.
 
 **Why not let AI decide the winner?** Judging music is subjective, an LLM cannot hear the audio, and its answers vary between runs. A transparent algorithm plus human votes is fairer and easier to defend in the presentation.
@@ -675,7 +675,7 @@ type Room = {
   grids: Record<GridId, Grid>; // jam, chaos: { main }; duel, team: { A, B }
   version: number;
   /** Set once by finish-work (§2.6); the room is locked afterwards. */
-  finished?: { name: string; finishedAt: number; by: string; review: BeatReview; accountIds?: string[] }; // accountIds: §2.8, never sent to clients
+  finished?: { name: string; finishedAt: number; by: string; review?: BeatReview; accountIds?: string[] }; // review: §7, missing on records finished before #141 (the snapshot then computes it); accountIds: §2.8, never sent to clients
   createdAt: Date;
   updatedAt: Date;
 };
