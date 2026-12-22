@@ -101,8 +101,9 @@ Section labels inside panels are small and quiet (`text-sm font-semibold text-in
 - Under 200 ms for UI feedback, 300 ms at most (guide §6.4). Ease out; no overshoot on controls.
 - A step lights up by fading in with a slight scale. The playhead moves in time with the music; it never animates on its own clock.
 - Event banners in Chaos are the one place with personality: each type enters differently (slide, drop, flip).
-- `prefers-reduced-motion`: framer-motion animations are reduced (`MotionConfig reducedMotion="user"`), CSS transitions are cut to ~0, the visualizer freezes, live cursors jump instead of gliding, the Reveal's beat flash is off, the landing page's snow is not drawn and its story chapters swap in place, without wipes and blurs.
+- `prefers-reduced-motion`: framer-motion animations are reduced (`MotionConfig reducedMotion="user"`), CSS transitions are cut to ~0, the visualizer freezes, live cursors jump instead of gliding, the Reveal's beat flash is off, the landing page's falling snow is not drawn, its snow pile lies still, the tree's lights stay lit, and its story chapters swap in place, without wipes and blurs.
 - **Landing backdrop.** Behind the landing page sits a music studio at night, drawn in SVG ([`landing/StudioBackdrop.tsx`](../apps/web/src/landing/StudioBackdrop.tsx)): acoustic panels, monitors, speakers, a mixing desk and warm lamps on black. It is blurred and darkened so it reads as a room and never competes with the groovebox or the text; panels stay opaque on top of it. In December and January light snow falls over it ([`landing/Snow.tsx`](../apps/web/src/landing/Snow.tsx)) and pauses in hidden tabs.
+- **Landing winter scene.** In the same two months snow piles up on top of the Create and Join panels ([`landing/SnowPile.tsx`](../apps/web/src/landing/SnowPile.tsx)). Moving the cursor through it rolls snowballs, which grow, and drop off the outer ends and fade out. It never blocks a click. A Christmas tree stands in the snow ([`landing/ChristmasTree.tsx`](../apps/web/src/landing/ChristmasTree.tsx)): its sixteen lights are a bar of steps in the player colors, lit in order.
 
 ## 6. Layout and screens
 
