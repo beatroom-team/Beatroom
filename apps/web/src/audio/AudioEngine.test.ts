@@ -14,7 +14,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createRoomStore } from "../store/roomStore";
 import { AudioEngine, type RevealPosition } from "./AudioEngine";
 import { EXPORT_CHANNELS, EXPORT_SAMPLE_RATE, planExport, type ExportGrid } from "./exportPlan";
-import { KEYS_PREVIEW_SEC } from "./keysVoice";
+import { KEYS_PIANO_URLS, KEYS_PREVIEW_SEC } from "./keysVoice";
 import { LATE_JOIN_LEAD_SEC, MIN_START_LEAD_SEC } from "./sequencer";
 import { MIX_RAMP_SEC, eighthNoteSec } from "./trackMix";
 
@@ -148,24 +148,67 @@ const tone = vi.hoisted(() => {
   }
 
   /** The keys voice: records each triggerAttackRelease (notes in Hz, duration, time). */
-  class FakePolySynth extends FakeNode {
-    static override all: FakePolySynth[] = [];
+  class FakeSampler extends FakeNode {
+    static override all: FakeSampler[] = [];
     volume = new FakeParam(0);
     triggers: { notes: number | number[]; duration: number | string; time: number }[] = [];
-    readonly voice: unknown;
-    readonly options: unknown;
-    constructor(options: { voice: unknown; options: unknown; context?: unknown }) {
+    readonly urls: Record<string, unknown>;
+    readonly attack: number | undefined;
+    readonly release: number | undefined;
+    constructor(options: {
+      urls?: Record<string, unknown>;
+      attack?: number;
+      release?: number;
+      context?: unknown;
+    }) {
       super(options.context);
-      this.voice = options.voice;
-      this.options = options.options;
-      FakePolySynth.all.push(this);
+      this.urls = options.urls ?? {};
+      this.attack = options.attack;
+      this.release = options.release;
+      FakeSampler.all.push(this);
     }
     triggerAttackRelease(notes: number | number[], duration: number | string, time: number) {
       this.triggers.push({ notes, duration, time });
       return this;
     }
   }
-  class FakeSynth {}
+
+  class FakeAudioBuffer {
+    static all: FakeAudioBuffer[] = [];
+    url: string | null = null;
+    disposed = false;
+    constructor() {
+      FakeAudioBuffer.all.push(this);
+    }
+    load(url: string) {
+      this.url = url;
+      return failing.has(url) ? Promise.reject(new Error("404")) : Promise.resolve(this);
+    }
+    dispose() {
+      this.disposed = true;
+      return this;
+    }
+  }
+
+  class FakeCompressor extends FakeNode {
+    static override all: FakeCompressor[] = [];
+    readonly options: Record<string, unknown>;
+    constructor(options: Record<string, unknown>) {
+      super(options.context);
+      this.options = options;
+      FakeCompressor.all.push(this);
+    }
+  }
+
+  class FakeLimiter extends FakeNode {
+    static override all: FakeLimiter[] = [];
+    readonly options: Record<string, unknown>;
+    constructor(options: Record<string, unknown>) {
+      super(options.context);
+      this.options = options;
+      FakeLimiter.all.push(this);
+    }
+  }
 
   type StepCallback = (time: number, step: number) => void;
   type SequenceOptions = {
@@ -290,8 +333,10 @@ const tone = vi.hoisted(() => {
   return {
     FakeNode,
     FakePlayer,
-    FakePolySynth,
-    FakeSynth,
+    FakeSampler,
+    FakeAudioBuffer,
+    FakeCompressor,
+    FakeLimiter,
     FakeFilter,
     FakeChannel,
     FakeGain,
@@ -310,7 +355,10 @@ const tone = vi.hoisted(() => {
     reset() {
       FakeNode.all = [];
       FakePlayer.all = [];
-      FakePolySynth.all = [];
+      FakeSampler.all = [];
+      FakeAudioBuffer.all = [];
+      FakeCompressor.all = [];
+      FakeLimiter.all = [];
       FakeFilter.all = [];
       FakeChannel.all = [];
       FakeGain.all = [];
@@ -340,8 +388,10 @@ const tone = vi.hoisted(() => {
 
 vi.mock("tone", () => ({
   Player: tone.FakePlayer,
-  PolySynth: tone.FakePolySynth,
-  Synth: tone.FakeSynth,
+  Sampler: tone.FakeSampler,
+  ToneAudioBuffer: tone.FakeAudioBuffer,
+  Compressor: tone.FakeCompressor,
+  Limiter: tone.FakeLimiter,
   Filter: tone.FakeFilter,
   Channel: tone.FakeChannel,
   Gain: tone.FakeGain,
@@ -377,8 +427,12 @@ async function loaded() {
 function chainOf(player: InstanceType<typeof tone.FakePlayer>) {
   const filter = player.outputs[0] as InstanceType<typeof tone.FakeFilter>;
   const channel = filter.outputs[0] as InstanceType<typeof tone.FakeChannel>;
-  const [reverbSend, delaySend] = channel.outputs as InstanceType<typeof tone.FakeGain>[];
-  return { filter, channel, reverbSend: reverbSend!, delaySend: delaySend! };
+  const [, reverbSend, delaySend] = channel.outputs as [
+    unknown,
+    InstanceType<typeof tone.FakeGain>,
+    InstanceType<typeof tone.FakeGain>,
+  ];
+  return { filter, channel, reverbSend, delaySend };
 }
 
 /** Every ramp recorded on any track node so far. */
@@ -412,7 +466,7 @@ describe("AudioEngine.load", () => {
     expect(tone.FakePlayer.all.every((p) => p.connected)).toBe(true);
     expect(progress[0]).toBe(0);
     expect(progress.at(-1)).toBe(1);
-    expect(progress).toHaveLength(TRACK_IDS.length + 1);
+    expect(progress).toHaveLength(TRACK_IDS.length + Object.keys(KEYS_PIANO_URLS).length + 1);
     expect([...progress].sort((a, b) => a - b)).toEqual(progress);
   });
 
@@ -891,23 +945,26 @@ describe("AudioEngine.dispose", () => {
 });
 
 describe("track chains (#14)", () => {
-  it("builds each track's chain once: player → filter → channel → out, with post-fader sends", async () => {
+  it("builds each track's chain once: player → filter → channel → master, with post-fader sends", async () => {
     const { chain, player } = await loaded();
     const [reverb] = tone.FakeReverb.all;
     const [delay] = tone.FakeFeedbackDelay.all;
+    const [compressor] = tone.FakeCompressor.all;
+    const [limiter] = tone.FakeLimiter.all;
 
     for (const id of TRACK_IDS) {
       const { filter, channel, reverbSend, delaySend } = chain(id);
       expect(player(id).outputs).toEqual([filter]);
       expect(filter.type).toBe("lowpass");
       expect(filter.outputs).toEqual([channel]);
-      expect(channel.toMaster).toBe(true);
-      expect(channel.outputs).toEqual([reverbSend, delaySend]);
+      expect(channel.outputs).toEqual([compressor, reverbSend, delaySend]);
       expect(reverbSend.outputs).toEqual([reverb]);
       expect(delaySend.outputs).toEqual([delay]);
     }
-    expect(reverb!.toMaster).toBe(true);
-    expect(delay!.toMaster).toBe(true);
+    expect(reverb!.outputs).toEqual([compressor]);
+    expect(delay!.outputs).toEqual([compressor]);
+    expect(compressor!.outputs).toEqual([limiter]);
+    expect(limiter!.toMaster).toBe(true);
   });
 
   it("shares ONE reverb and ONE delay, fully wet, the delay synced to an eighth note", async () => {
@@ -1249,20 +1306,27 @@ describe("the keys track (#121, plan §2.4)", () => {
     const { grids } = store.getState();
     store.setState({ grids: { ...grids, main: { ...grids.main!, keys } } });
   }
-  const synth = () => tone.FakePolySynth.all[0]!;
+  const synth = () => tone.FakeSampler.all[0]!;
   const keysChain = () => {
     const filter = synth().outputs[0] as InstanceType<typeof tone.FakeFilter>;
     const channel = filter.outputs[0] as InstanceType<typeof tone.FakeChannel>;
-    const [reverbSend, delaySend] = channel.outputs as InstanceType<typeof tone.FakeGain>[];
-    return { filter, channel, reverbSend: reverbSend!, delaySend: delaySend! };
+    const [, reverbSend, delaySend] = channel.outputs as [
+      unknown,
+      InstanceType<typeof tone.FakeGain>,
+      InstanceType<typeof tone.FakeGain>,
+    ];
+    return { filter, channel, reverbSend, delaySend };
   };
 
-  it("builds one PolySynth through its own filter, channel and sends", async () => {
+  it("builds one multi-sample piano Sampler through its own filter, channel and sends into master", async () => {
     await loaded();
-    expect(tone.FakePolySynth.all).toHaveLength(1);
-    expect(synth().voice).toBe(tone.FakeSynth);
+    expect(tone.FakeSampler.all).toHaveLength(1);
+    expect(Object.keys(synth().urls)).toEqual(Object.keys(KEYS_PIANO_URLS));
     const chain = keysChain();
     expect(chain.channel.connected).toBe(true);
+    expect(chain.channel.outputs).toContain(tone.FakeCompressor.all[0]);
+    expect(tone.FakeCompressor.all[0]!.outputs).toContain(tone.FakeLimiter.all[0]);
+    expect(tone.FakeLimiter.all[0]!.connected).toBe(true);
     expect(tone.FakeReverb.all[0]).toBeDefined();
     expect(chain.reverbSend.outputs).toContain(tone.FakeReverb.all[0]);
     expect(chain.delaySend.outputs).toContain(tone.FakeFeedbackDelay.all[0]);
@@ -1309,7 +1373,7 @@ describe("the keys track (#121, plan §2.4)", () => {
   it("previews a note now, and not while muted or before load", async () => {
     const early = setup();
     early.engine.previewNote(60);
-    expect(tone.FakePolySynth.all).toHaveLength(0);
+    expect(tone.FakeSampler.all).toHaveLength(0);
 
     const { engine } = await loaded();
     tone.clock.toneNow = 42;
@@ -1394,7 +1458,7 @@ describe("playReveal (#40, plan §6.5, §6.6)", () => {
 
     expect(player("kick").starts).toEqual([]);
     expect(player("snare").starts).toEqual([10.3, 11.3]);
-    const synth = tone.FakePolySynth.all[0]!;
+    const synth = tone.FakeSampler.all[0]!;
     expect(synth.triggers).toEqual([expect.objectContaining({ notes: [440], time: 10.8 })]);
   });
 
@@ -1698,7 +1762,7 @@ describe("AudioEngine.exportWav (#60)", () => {
     expect(tone.FakeReverb.all.filter((r) => r.context === offline)).toHaveLength(1);
     // Every node of the render is on the offline context: one chain per track, one synth.
     expect(tone.FakePlayer.all.filter((p) => p.context === offline)).toHaveLength(TRACK_IDS.length);
-    expect(tone.FakePolySynth.all.filter((p) => p.context === offline)).toHaveLength(1);
+    expect(tone.FakeSampler.all.filter((p) => p.context === offline)).toHaveLength(1);
     const liveNodes = tone.FakeNode.all.length - offlineNodes(offline).length;
     expect(liveNodes).toBe(offlineNodes(offline).length);
     release();
@@ -1716,10 +1780,10 @@ describe("AudioEngine.exportWav (#60)", () => {
     expect(chainOf(offlinePlayer(offline, ctx.player("hat"))).filter.frequency.value).toBe(
       FILTER_MAX_HZ,
     );
-    const keys = tone.FakePolySynth.all.find((p) => p.context === offline)!;
+    const keys = tone.FakeSampler.all.find((p) => p.context === offline)!;
     const keysChannel = (keys.outputs[0] as InstanceType<typeof tone.FakeFilter>)
       .outputs[0] as InstanceType<typeof tone.FakeChannel>;
-    expect((keysChannel.outputs[1] as InstanceType<typeof tone.FakeGain>).gain.value).toBe(0.5);
+    expect((keysChannel.outputs[2] as InstanceType<typeof tone.FakeGain>).gain.value).toBe(0.5);
     // The live chains keep the room's mix.
     expect(ctx.chain("kick").channel.volume.value).toBe(0);
     expect(ctx.chain("snare").channel.mute).toBe(false);
@@ -1732,7 +1796,8 @@ describe("AudioEngine.exportWav (#60)", () => {
     const ctx = await loaded();
     const { result, release, offline, sequence } = await heldExport(ctx, 120);
     const kick = offlinePlayer(offline, ctx.player("kick"));
-    const keys = tone.FakePolySynth.all.find((p) => p.context === offline)!;
+    const keys = tone.FakeSampler.all.find((p) => p.context === offline)!;
+    expect(Object.keys(keys.urls)).toEqual(Object.keys(KEYS_PIANO_URLS));
     sequence.callback(0.5, 0);
     expect(kick.starts).toEqual([0.5]);
     expect(kick.buffer).toBe(ctx.player("kick").buffer);
@@ -1747,7 +1812,7 @@ describe("AudioEngine.exportWav (#60)", () => {
     expect(keys.triggers).toHaveLength(1);
     // Nothing reached the live engine.
     expect(ctx.player("kick").starts).toEqual([]);
-    expect(tone.FakePolySynth.all.find((p) => p.context === undefined)!.triggers).toEqual([]);
+    expect(tone.FakeSampler.all.find((p) => p.context === undefined)!.triggers).toEqual([]);
     release();
     await result;
   });
