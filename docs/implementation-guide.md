@@ -274,7 +274,7 @@ Implement exactly [plan §8](implementation-plan.md#8-clock-synchronization):
 
 ### 5.8 REST
 
-Only the endpoints in [plan §10.1](implementation-plan.md#101-rest): rooms, matches, health, accounts (`/api/auth/*`) and the leaderboard. Validate bodies and params with Zod, return JSON, and use the right status codes (`201` create, `404` unknown room, `400` invalid input).
+Only the endpoints in [plan §10.1](implementation-plan.md#101-rest): rooms, matches, health, accounts (`/api/auth/*`), profiles (`/api/users/*`) and the leaderboard. Validate bodies and params with Zod, return JSON, and use the right status codes (`201` create, `404` unknown room, `400` invalid input).
 
 ### 5.9 Accounts
 

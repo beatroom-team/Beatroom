@@ -32,6 +32,15 @@ export const CredentialsSchema = z.object({
 });
 export type Credentials = z.infer<typeof CredentialsSchema>;
 
+/**
+ * Body of `DELETE /api/users/me` (plan §2.7). Not `PasswordSchema`: a wrong password that
+ * breaks the sign-up rules still gets "wrong password", not a rules error.
+ */
+export const DeleteAccountSchema = z.strictObject({
+  password: z.string().min(1).max(PASSWORD_MAX),
+});
+export type DeleteAccount = z.infer<typeof DeleteAccountSchema>;
+
 // Profiles (plan §2.8, #176).
 
 export const DISPLAY_NAME_MAX = 24;

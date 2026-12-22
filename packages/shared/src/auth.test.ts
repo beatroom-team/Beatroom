@@ -6,6 +6,7 @@ import {
   AccountSchema,
   CredentialsSchema,
   defaultAccountColor,
+  DeleteAccountSchema,
   HandshakeAuthSchema,
   PLAYER_COLORS,
   UsernameSchema,
@@ -127,5 +128,21 @@ describe("UpdateProfileSchema (#176)", () => {
     expect(UpdateProfileSchema.safeParse({}).success).toBe(false);
     expect(UpdateProfileSchema.safeParse({ username: "boss" }).success).toBe(false);
     expect(UpdateProfileSchema.safeParse({ bio: "hi", passwordHash: "x" }).success).toBe(false);
+  });
+});
+
+describe("DeleteAccountSchema (#196)", () => {
+  it("takes any non-empty password up to the maximum, even one too short to sign up", () => {
+    expect(DeleteAccountSchema.parse({ password: "short" })).toEqual({ password: "short" });
+    expect(DeleteAccountSchema.safeParse({ password: "x".repeat(128) }).success).toBe(true);
+  });
+
+  it.each([
+    {},
+    { password: "" },
+    { password: "x".repeat(129) },
+    { password: "pw", username: "kit" },
+  ])("rejects %j", (body) => {
+    expect(DeleteAccountSchema.safeParse(body).success).toBe(false);
   });
 });

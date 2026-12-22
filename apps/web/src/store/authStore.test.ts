@@ -83,3 +83,44 @@ describe("authStore", () => {
     expect(readToken(storage)).toBeUndefined();
   });
 });
+
+describe("authStore.deleteAccount (#196)", () => {
+  it("clears the token and the account once the server confirms", async () => {
+    const api = createLocalAuthApi();
+    const storage = memoryStorage();
+    const store = createAuthStore(api, storage);
+    await store.getState().signUp(creds);
+    const token = readToken(storage);
+
+    await store.getState().deleteAccount("correct horse");
+    expect(store.getState()).toMatchObject({ status: "guest", account: null });
+    expect(readToken(storage)).toBeUndefined();
+    expect(api.accounts.has("kit")).toBe(false);
+    expect(await api.me(token ?? "")).toBeNull();
+  });
+
+  it("keeps the token and the account when the server refuses", async () => {
+    const api = createLocalAuthApi();
+    const storage = memoryStorage();
+    const store = createAuthStore(api, storage);
+    await store.getState().signUp(creds);
+    const token = readToken(storage);
+
+    await expect(store.getState().deleteAccount("wrong horse")).rejects.toMatchObject({
+      code: "INVALID_CREDENTIALS",
+    });
+    expect(store.getState()).toMatchObject({ status: "signed-in", account: { username: "kit" } });
+    expect(readToken(storage)).toBe(token);
+    expect(api.accounts.has("kit")).toBe(true);
+  });
+
+  it("refuses without a token and asks nothing of the server", async () => {
+    const api = createLocalAuthApi();
+    const remove = vi.spyOn(api, "deleteAccount");
+    const store = createAuthStore(api, memoryStorage());
+    await expect(store.getState().deleteAccount("correct horse")).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
+    expect(remove).not.toHaveBeenCalled();
+  });
+});

@@ -4,6 +4,7 @@ import { ERROR_CODES, ProfileResponseSchema } from "@beatroom/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { createApp } from "../app.js";
 import { createTestAuth } from "../test/authFakes.js";
+import { createAuthRateLimits, type AuthRateLimits } from "./auth.js";
 import { MemoryRatingStore } from "../test/ratingFakes.js";
 
 let server: Server | undefined;
@@ -13,7 +14,7 @@ afterEach(async () => {
   server = undefined;
 });
 
-async function start() {
+async function start(authLimits?: AuthRateLimits) {
   const { auth, users } = createTestAuth();
   const kit = await auth.signup({ username: "kit", password: "correct horse" });
   const amy = await auth.signup({ username: "amy", password: "correct horse" });
@@ -32,7 +33,7 @@ async function start() {
     },
   });
 
-  server = createServer(createApp({ auth, users, ratings }));
+  server = createServer(createApp({ auth, users, ratings, authLimits }));
   await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
   const base = `http://127.0.0.1:${port}/api/users`;
@@ -46,7 +47,18 @@ async function start() {
       },
       body: JSON.stringify(body),
     });
-  return { get, patch, kit, amy };
+  const del = (body: unknown, token?: string) =>
+    fetch(`${base}/me`, {
+      method: "DELETE",
+      headers: {
+        "content-type": "application/json",
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+  const me = (token: string) =>
+    fetch(base.replace("/users", "/auth/me"), { headers: { authorization: `Bearer ${token}` } });
+  return { get, patch, del, me, kit, amy };
 }
 
 describe("GET /api/users/:username (#176)", () => {
@@ -130,5 +142,70 @@ describe("PATCH /api/users/me (#176)", () => {
     const res = await patch(body, kit.token);
     expect(res.status).toBe(400);
     expect(((await res.json()) as { code: string }).code).toBe(ERROR_CODES.INVALID_PAYLOAD);
+  });
+});
+
+describe("DELETE /api/users/me (#196)", () => {
+  const password = "correct horse";
+  const codeOf = async (res: Response) => ((await res.json()) as { code: string }).code;
+
+  it("deletes the caller's account and signs them out", async () => {
+    const { get, del, me, kit } = await start();
+    const res = await del({ password }, kit.token);
+    expect(res.status).toBe(204);
+    expect(await res.text()).toBe("");
+    expect((await get("/kit")).status).toBe(404);
+    expect((await me(kit.token)).status).toBe(401);
+    expect((await del({ password }, kit.token)).status).toBe(401);
+  });
+
+  it("answers 401 without a valid session", async () => {
+    const { del } = await start();
+    expect((await del({ password })).status).toBe(401);
+    expect((await del({ password }, "not-a-session")).status).toBe(401);
+  });
+
+  it.each([{}, { password: "" }, { password, username: "kit" }])(
+    "answers 400 for %j",
+    async (body) => {
+      const { get, del, kit } = await start();
+      const res = await del(body, kit.token);
+      expect(res.status).toBe(400);
+      expect(await codeOf(res)).toBe(ERROR_CODES.INVALID_PAYLOAD);
+      expect((await get("/kit")).status).toBe(200);
+    },
+  );
+
+  it("only ever deletes the caller, whatever the body says", async () => {
+    const { get, del, me, kit, amy } = await start();
+    expect((await del({ password }, amy.token)).status).toBe(204);
+    expect((await get("/amy")).status).toBe(404);
+    expect((await get("/kit")).status).toBe(200);
+    expect((await me(kit.token)).status).toBe(200);
+  });
+
+  it("answers 403 for a wrong password and keeps the account", async () => {
+    const { get, del, me, kit } = await start();
+    const res = await del({ password: "wrong" }, kit.token);
+    expect(res.status).toBe(403);
+    expect(await codeOf(res)).toBe(ERROR_CODES.INVALID_CREDENTIALS);
+    expect((await get("/kit")).status).toBe(200);
+    expect((await me(kit.token)).status).toBe(200);
+  });
+
+  it("limits attempts per account to 5 per 15 minutes", async () => {
+    let now = 0;
+    const { get, del, kit, amy } = await start(createAuthRateLimits(() => now));
+    for (let i = 0; i < 5; i += 1) {
+      expect((await del({ password: "wrong" }, kit.token)).status).toBe(403);
+    }
+    const res = await del({ password }, kit.token);
+    expect(res.status).toBe(429);
+    expect(await codeOf(res)).toBe(ERROR_CODES.RATE_LIMITED);
+    expect((await get("/kit")).status).toBe(200);
+    // Another account has its own limit.
+    expect((await del({ password: "wrong" }, amy.token)).status).toBe(403);
+    now = 15 * 60_000 + 1;
+    expect((await del({ password }, kit.token)).status).toBe(204);
   });
 });

@@ -19,6 +19,8 @@ export interface AuthApi {
   me(token: string): Promise<Account | null>;
   /** `PATCH /api/users/me` (plan §2.8): the updated account. */
   updateProfile(token: string, patch: UpdateProfile): Promise<Account>;
+  /** `DELETE /api/users/me` (plan §2.7): resolves once the account is gone. */
+  deleteAccount(token: string, password: string): Promise<void>;
 }
 
 const AccountResponseSchema = z.object({ account: AccountSchema });
@@ -72,15 +74,19 @@ export function createHttpAuthApi(baseUrl: string, fetchFn: FetchFn = fetch): Au
     }
   }
 
+  /** Throws the server's error code for a refusal; `body` is the parsed JSON, if any. */
+  function assertOk(response: Response, body: unknown): void {
+    if (response.ok) return;
+    const code =
+      typeof body === "object" && body !== null && "code" in body && typeof body.code === "string"
+        ? body.code
+        : ERROR_CODES.INTERNAL;
+    throw new AuthApiError(code, `The server refused the request (HTTP ${response.status}).`);
+  }
+
   async function parse<T>(response: Response, schema: z.ZodType<T>): Promise<T> {
     const body: unknown = await response.json().catch(() => undefined);
-    if (!response.ok) {
-      const code =
-        typeof body === "object" && body !== null && "code" in body && typeof body.code === "string"
-          ? body.code
-          : ERROR_CODES.INTERNAL;
-      throw new AuthApiError(code, `The server refused the request (HTTP ${response.status}).`);
-    }
+    assertOk(response, body);
     const result = schema.safeParse(body);
     if (!result.success) throw new AuthApiError(ERROR_CODES.INTERNAL, "Unexpected server answer.");
     return result.data;
@@ -110,6 +116,15 @@ export function createHttpAuthApi(baseUrl: string, fetchFn: FetchFn = fetch): Au
         body: JSON.stringify(patch),
       });
       return (await parse(response, AccountResponseSchema)).account;
+    },
+    async deleteAccount(token, password) {
+      const response = await send("/users/me", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json", ...bearer(token) },
+        body: JSON.stringify({ password }),
+      });
+      // A 204 has no body; only a refusal is read.
+      if (!response.ok) assertOk(response, await response.json().catch(() => undefined));
     },
     async me(token) {
       const response = await send("/auth/me", { headers: bearer(token) });
