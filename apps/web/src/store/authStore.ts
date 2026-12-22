@@ -22,6 +22,11 @@ export type AuthStore = AuthState & {
   signOut: () => Promise<void>;
   /** Saves profile edits (plan §2.8) and keeps the new account. Throws AuthApiError. */
   updateProfile: (patch: UpdateProfile) => Promise<void>;
+  /**
+   * Deletes the account for good (plan §2.7), then signs out here. Throws AuthApiError and
+   * keeps the token and the account when the server refuses.
+   */
+  deleteAccount: (password: string) => Promise<void>;
 };
 
 export function createAuthStore(api: AuthApi, storage?: TokenStorage): StoreApi<AuthStore> {
@@ -70,6 +75,14 @@ export function createAuthStore(api: AuthApi, storage?: TokenStorage): StoreApi<
         if (!t) throw new AuthApiError("UNAUTHORIZED", "Sign in to edit your profile.");
         const account = await api.updateProfile(t, patch);
         set({ status: "signed-in", account });
+      },
+
+      async deleteAccount(password) {
+        const t = token();
+        if (!t) throw new AuthApiError("UNAUTHORIZED", "Sign in to delete your account.");
+        await api.deleteAccount(t, password);
+        writeToken(undefined, storage);
+        set({ status: "guest", account: null });
       },
 
       async signOut() {
@@ -138,6 +151,16 @@ export function createLocalAuthApi(): AuthApi & { accounts: Map<string, string> 
       const next = { ...current, ...patch };
       sessions.set(t, next);
       return Promise.resolve(next);
+    },
+    deleteAccount(t, password) {
+      const current = sessions.get(t);
+      if (!current) return Promise.reject(new AuthApiError("UNAUTHORIZED", "signed out"));
+      if (accounts.get(current.username) !== password) {
+        return Promise.reject(new AuthApiError("INVALID_CREDENTIALS", "wrong"));
+      }
+      accounts.delete(current.username);
+      for (const [key, a] of sessions) if (a.username === current.username) sessions.delete(key);
+      return Promise.resolve();
     },
   };
 }

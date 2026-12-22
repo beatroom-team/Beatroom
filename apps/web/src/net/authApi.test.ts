@@ -93,3 +93,38 @@ describe("updateProfile (#176)", () => {
     expect(init?.headers).toMatchObject({ Authorization: "Bearer t1" });
   });
 });
+
+describe("deleteAccount (#196)", () => {
+  it("DELETEs /api/users/me with the token and the password, and resolves on 204", async () => {
+    const fetchFn = vi.fn((_url: string, _init?: RequestInit) =>
+      Promise.resolve(new Response(null, { status: 204 })),
+    );
+    const api = createHttpAuthApi("http://srv/", fetchFn);
+    await expect(api.deleteAccount("t1", "correct horse")).resolves.toBeUndefined();
+    expect(fetchFn.mock.calls[0]?.[0]).toBe("http://srv/api/users/me");
+    const init = fetchFn.mock.calls[0]?.[1];
+    expect(init?.method).toBe("DELETE");
+    expect(init?.body).toBe(JSON.stringify({ password: "correct horse" }));
+    expect(init?.headers).toMatchObject({
+      Authorization: "Bearer t1",
+      "Content-Type": "application/json",
+    });
+  });
+
+  it("maps a 403 to INVALID_CREDENTIALS", async () => {
+    const api = createHttpAuthApi("http://srv", () => json(403, { code: "INVALID_CREDENTIALS" }));
+    await expect(api.deleteAccount("t1", "wrong")).rejects.toMatchObject({
+      name: "AuthApiError",
+      code: ERROR_CODES.INVALID_CREDENTIALS,
+    });
+  });
+
+  it("reports a refusal without a JSON body as INTERNAL", async () => {
+    const api = createHttpAuthApi("http://srv", () =>
+      Promise.resolve(new Response("oops", { status: 502 })),
+    );
+    await expect(api.deleteAccount("t1", "pw")).rejects.toMatchObject({
+      code: ERROR_CODES.INTERNAL,
+    });
+  });
+});

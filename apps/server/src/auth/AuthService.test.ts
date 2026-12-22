@@ -1,5 +1,5 @@
 import { ERROR_CODES } from "@beatroom/shared";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createTestAuth } from "../test/authFakes.js";
 import { hashSessionToken, SESSION_TTL_MS } from "./sessionToken.js";
 
@@ -125,5 +125,87 @@ describe("AuthService.updateProfile (#176)", () => {
   it("returns null for an account that is gone", async () => {
     const { auth } = createTestAuth();
     expect(await auth.updateProfile("missing", { bio: "hi" })).toBeNull();
+  });
+});
+
+describe("AuthService.deleteAccount (#196)", () => {
+  it("deletes the user and all its sessions, and leaves other accounts alone", async () => {
+    const { auth, users, sessions } = createTestAuth();
+    const first = await auth.signup(creds);
+    const amy = await auth.signup({ username: "amy", password: "correct horse" });
+    const second = await auth.login(creds);
+    if (!first.ok || !amy.ok || !second.ok) throw new Error("setup failed");
+
+    expect(await auth.deleteAccount(first.account.id, "correct horse")).toEqual({ ok: true });
+    expect(users.byId.has(first.account.id)).toBe(false);
+    expect(await auth.resolve(first.token)).toBeNull();
+    expect(await auth.resolve(second.token)).toBeNull();
+    expect([...sessions.byId.values()].map((s) => s.userId)).toEqual([amy.account.id]);
+    expect((await auth.resolve(amy.token))?.username).toBe("amy");
+  });
+
+  it("deletes nothing with a wrong password", async () => {
+    const { auth, users, sessions } = createTestAuth();
+    const kit = await auth.signup(creds);
+    if (!kit.ok) throw new Error("signup failed");
+    expect(await auth.deleteAccount(kit.account.id, "wrong horse")).toEqual({
+      ok: false,
+      code: ERROR_CODES.INVALID_CREDENTIALS,
+    });
+    expect(users.byId.size).toBe(1);
+    expect(sessions.byId.size).toBe(1);
+  });
+
+  it("answers UNAUTHORIZED for an unknown account", async () => {
+    const { auth } = createTestAuth();
+    expect(await auth.deleteAccount("missing", "correct horse")).toEqual({
+      ok: false,
+      code: ERROR_CODES.UNAUTHORIZED,
+    });
+  });
+
+  it("still succeeds when a parallel request deleted the user first", async () => {
+    const { auth, users } = createTestAuth();
+    const kit = await auth.signup(creds);
+    if (!kit.ok) throw new Error("signup failed");
+    users.delete = () => Promise.resolve(false);
+    expect(await auth.deleteAccount(kit.account.id, "correct horse")).toEqual({ ok: true });
+  });
+
+  it("still succeeds and logs when the sessions can't be deleted", async () => {
+    const error = vi.fn();
+    const { auth, users, sessions } = createTestAuth({
+      log: { info: vi.fn(), warn: vi.fn(), error },
+    });
+    const kit = await auth.signup(creds);
+    if (!kit.ok) throw new Error("signup failed");
+    sessions.deleteByUser = () => Promise.reject(new Error("db down"));
+
+    expect(await auth.deleteAccount(kit.account.id, "correct horse")).toEqual({ ok: true });
+    expect(users.byId.size).toBe(0);
+    expect(sessions.byId.size).toBe(1); // left for the TTL index
+    expect(await auth.resolve(kit.token)).toBeNull();
+    expect(error).toHaveBeenCalledOnce();
+    expect(JSON.stringify(error.mock.calls)).not.toContain(kit.token);
+    expect(JSON.stringify(error.mock.calls)).not.toContain("correct horse");
+  });
+
+  it("changes nothing when deleting the user fails", async () => {
+    const { auth, users, sessions } = createTestAuth();
+    const kit = await auth.signup(creds);
+    if (!kit.ok) throw new Error("signup failed");
+    users.delete = () => Promise.reject(new Error("db down"));
+    await expect(auth.deleteAccount(kit.account.id, "correct horse")).rejects.toThrow("db down");
+    expect(sessions.byId.size).toBe(1);
+  });
+
+  it("frees the username for a new account with a new id", async () => {
+    const { auth } = createTestAuth();
+    const old = await auth.signup(creds);
+    if (!old.ok) throw new Error("signup failed");
+    await auth.deleteAccount(old.account.id, "correct horse");
+    const again = await auth.signup({ ...creds, password: "new password" });
+    expect(again.ok && again.account.username).toBe("kit");
+    expect(again.ok && again.account.id).not.toBe(old.account.id);
   });
 });

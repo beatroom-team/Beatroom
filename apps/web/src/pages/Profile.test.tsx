@@ -2,6 +2,8 @@ import type { MatchHistoryItem, PublicProfile } from "@beatroom/shared";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it, vi } from "vitest";
+import { ToastProvider } from "../components/ui/Toast";
+import { AuthApiError } from "../net/authApi";
 import { ProfileApiError, type ProfileApi } from "../net/profileApi";
 import { AuthProvider } from "../store/AuthContext";
 import { createAuthStore, createLocalAuthApi } from "../store/authStore";
@@ -36,10 +38,13 @@ async function setup(path: string, partial: Partial<ProfileApi>, signInAs?: stri
   render(
     <MemoryRouter initialEntries={[path]}>
       <AuthProvider store={store}>
-        <Routes>
-          <Route path="/u/:username" element={<Profile api={api} />} />
-          <Route path="/profile" element={<MyProfile />} />
-        </Routes>
+        <ToastProvider>
+          <Routes>
+            <Route path="/" element={<h1>Landing</h1>} />
+            <Route path="/u/:username" element={<Profile api={api} />} />
+            <Route path="/profile" element={<MyProfile />} />
+          </Routes>
+        </ToastProvider>
       </AuthProvider>
     </MemoryRouter>,
   );
@@ -197,5 +202,88 @@ describe("Profile history (#176)", () => {
     expect(await screen.findByText(/Couldn't load matches/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("link", { name: /Theme m1/ })).toBeInTheDocument();
+  });
+});
+
+describe("Delete account (#196)", () => {
+  const kitProfile = { get: () => Promise.resolve(profile()) };
+  const openDialog = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "Delete account" }));
+    return screen.getByRole("dialog", { name: "Delete your account?" });
+  };
+  const submit = (password: string) => {
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: password } });
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+  };
+
+  it("is not offered on someone else's profile", async () => {
+    await setup("/u/kit", kitProfile, "amy");
+    expect(await screen.findByRole("heading", { name: "kit" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete account" })).not.toBeInTheDocument();
+  });
+
+  it("is not offered to a guest", async () => {
+    await setup("/u/kit", kitProfile);
+    expect(await screen.findByRole("heading", { name: "kit" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete account" })).not.toBeInTheDocument();
+  });
+
+  it("explains what is kept and deleted, and asks for the password", async () => {
+    await setup("/u/kit", kitProfile, "kit");
+    const dialog = await openDialog();
+    expect(dialog).toHaveTextContent(/can’t be undone/);
+    expect(dialog).toHaveTextContent(/@kit can be taken by someone else/);
+    const input = screen.getByLabelText("Password");
+    expect(input).toHaveAttribute("type", "password");
+    expect(input).toHaveAttribute("autocomplete", "current-password");
+  });
+
+  it("shows Wrong password. and stays signed in", async () => {
+    const { store } = await setup("/u/kit", kitProfile, "kit");
+    await openDialog();
+    submit("wrong horse");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Wrong password.");
+    expect(store.getState().status).toBe("signed-in");
+    expect(screen.getByRole("button", { name: "Delete my account" })).toBeEnabled();
+  });
+
+  it("tells you to sign in again when the session has ended", async () => {
+    const { authApi } = await setup("/u/kit", kitProfile, "kit");
+    vi.spyOn(authApi, "deleteAccount").mockRejectedValue(new AuthApiError("UNAUTHORIZED", "x"));
+    await openDialog();
+    submit("correct horse");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Your session has ended. Sign in again.",
+    );
+  });
+
+  it("sends nothing with an empty password", async () => {
+    const { authApi } = await setup("/u/kit", kitProfile, "kit");
+    const remove = vi.spyOn(authApi, "deleteAccount");
+    await openDialog();
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    expect(await screen.findByText("Enter your password.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Password")).toHaveAttribute("aria-invalid", "true");
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it("signs out, lands on the home page and confirms with a toast", async () => {
+    const { store, authApi } = await setup("/u/kit", kitProfile, "kit");
+    await openDialog();
+    submit("correct horse");
+    expect(await screen.findByRole("heading", { name: "Landing" })).toBeInTheDocument();
+    expect(screen.getByText("Your account was deleted.")).toBeInTheDocument();
+    expect(store.getState()).toMatchObject({ status: "guest", account: null });
+    expect(authApi.accounts.has("kit")).toBe(false);
+  });
+
+  it("deletes nothing on Cancel", async () => {
+    const { store, authApi } = await setup("/u/kit", kitProfile, "kit");
+    const remove = vi.spyOn(authApi, "deleteAccount");
+    await openDialog();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(remove).not.toHaveBeenCalled();
+    expect(store.getState().status).toBe("signed-in");
   });
 });

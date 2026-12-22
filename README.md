@@ -33,7 +33,7 @@ Join a room from any device, build a beat together on a **32-step (two-bar)** dr
 
 - **32-Step Sequencer & Keys Piano Roll:** Every mode has 6 percussion/sample tracks (`kick`, `snare`, `hat`, `clap`, `bass`, `synth`) plus a two-octave `C3–B4` Keys piano roll (up to 3-note chords per step), press-and-drag painting on desktop, landscape mobile studio support, per-track mix/effects (volume, mute, low-pass filter, reverb, delay), and live FFT visualizer.
 - **Outcome Screen & Export:** Finished sessions render a deterministic **DJ Sleeve** record, player credits, loop playback, and browser-side **WAV** (offline `OfflineContext` render) & **JSON** export.
-- **Optional Accounts, Elo Leaderboard & Profiles:** Guests play with zero sign-up. Signed-in accounts earn per-mode Elo ratings in Face-Off and Tag Team, appear on `/leaderboard`, customize avatars/bios on `/profile`, and browse public match history and finished records at `/u/:username`.
+- **Optional Accounts, Elo Leaderboard & Profiles:** Guests play with zero sign-up. Signed-in accounts earn per-mode Elo ratings in Face-Off and Tag Team, appear on `/leaderboard`, customize avatars/bios on `/profile`, can delete their account there (password required; past matches keep their nickname), and browse public match history and finished records at `/u/:username`.
 - **Spectators:** Anyone can join any room read-only via link or QR code without consuming player slots, hear the synchronized Reveal, and vote from their phones.
 
 ## Architecture

@@ -15,7 +15,7 @@ import { History, MongooseHistoryRepository, type HistoryRepository } from "./pr
 import { Profiles } from "./profiles/Profiles.js";
 import { RoomManager } from "./rooms/RoomManager.js";
 import { createHealthRouter } from "./routes/health.js";
-import { createAuthRouter, type AuthRateLimits } from "./routes/auth.js";
+import { createAuthRateLimits, createAuthRouter, type AuthRateLimits } from "./routes/auth.js";
 import { createLeaderboardRouter } from "./routes/leaderboard.js";
 import { createMatchesRouter } from "./routes/matches.js";
 import { createUsersRouter } from "./routes/users.js";
@@ -50,6 +50,8 @@ export function createApp(options: AppOptions = {}): Express {
   const users = options.users ?? new MongooseUserRepository();
   const auth = options.auth ?? new AuthService(users, new MongooseSessionRepository());
   const ratings = options.ratings ?? new MongooseRatingStore();
+  // One set of limits shared by the auth and users routers (plan §2.7).
+  const authLimits = options.authLimits ?? createAuthRateLimits();
 
   const leaderboard = options.leaderboard ?? new Leaderboard(ratings);
 
@@ -73,9 +75,9 @@ export function createApp(options: AppOptions = {}): Express {
   app.use("/api/rooms", createRoomsRouter(rooms));
   const history = new History(users, options.history ?? new MongooseHistoryRepository());
   app.use("/api/matches", createMatchesRouter(matchArchive, history));
-  app.use("/api/auth", createAuthRouter(auth, options.authLimits));
+  app.use("/api/auth", createAuthRouter(auth, authLimits));
   app.use("/api/leaderboard", createLeaderboardRouter(leaderboard, auth));
-  app.use("/api/users", createUsersRouter(new Profiles(users, ratings), auth, history));
+  app.use("/api/users", createUsersRouter(new Profiles(users, ratings), auth, history, authLimits));
 
   // Fallback for unknown endpoints
   app.use((_req, res) => {

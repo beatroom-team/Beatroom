@@ -6,11 +6,13 @@ import { SlidingWindowRateLimiter } from "../handlers/rateLimit.js";
 
 const MINUTE = 60_000;
 
-/** Sign-in and sign-up limits (plan §2.7). */
+/** Sign-in, sign-up and account deletion limits (plan §2.7). */
 export type AuthRateLimits = {
   loginPerIp: SlidingWindowRateLimiter;
   loginPerUsername: SlidingWindowRateLimiter;
   signupPerIp: SlidingWindowRateLimiter;
+  /** Keyed by account id, so a stolen token can't be used to guess the password. */
+  deletePerAccount: SlidingWindowRateLimiter;
 };
 
 export function createAuthRateLimits(now: () => number = Date.now): AuthRateLimits {
@@ -18,10 +20,11 @@ export function createAuthRateLimits(now: () => number = Date.now): AuthRateLimi
     loginPerIp: new SlidingWindowRateLimiter(10, 15 * MINUTE, now),
     loginPerUsername: new SlidingWindowRateLimiter(5, 15 * MINUTE, now),
     signupPerIp: new SlidingWindowRateLimiter(5, 60 * MINUTE, now),
+    deletePerAccount: new SlidingWindowRateLimiter(5, 15 * MINUTE, now),
   };
 }
 
-function tooMany(res: Response): void {
+export function tooMany(res: Response): void {
   res
     .status(429)
     .json({ code: ERROR_CODES.RATE_LIMITED, message: "Too many attempts. Try again later." });

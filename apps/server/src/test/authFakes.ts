@@ -3,6 +3,7 @@ import { AuthService, type SessionRepository, type UserRepository } from "../aut
 import { hashPassword } from "../auth/password.js";
 import type { SessionDocument } from "../db/models/SessionModel.js";
 import type { UserDocument } from "../db/models/UserModel.js";
+import type { Logger } from "../logger.js";
 
 /** In-memory repositories for auth tests (guide §9: never a real database). */
 export class MemoryUserRepository implements UserRepository {
@@ -31,6 +32,10 @@ export class MemoryUserRepository implements UserRepository {
     this.byId.set(id, updated);
     return Promise.resolve(updated);
   }
+
+  delete(id: string): Promise<boolean> {
+    return Promise.resolve(this.byId.delete(id));
+  }
 }
 
 export class MemorySessionRepository implements SessionRepository {
@@ -49,17 +54,23 @@ export class MemorySessionRepository implements SessionRepository {
     this.byId.delete(id);
     return Promise.resolve();
   }
+
+  deleteByUser(userId: string): Promise<void> {
+    for (const [id, session] of this.byId) if (session.userId === userId) this.byId.delete(id);
+    return Promise.resolve();
+  }
 }
 
 /** Cheap scrypt cost so tests stay fast. */
 export const fastHash = (password: string) => hashPassword(password, { N: 1024, r: 8, p: 1 });
 
-export function createTestAuth(options: { now?: () => number } = {}) {
+export function createTestAuth(options: { now?: () => number; log?: Logger } = {}) {
   const users = new MemoryUserRepository();
   const sessions = new MemorySessionRepository();
   let seq = 0;
   const auth = new AuthService(users, sessions, {
     now: options.now,
+    log: options.log,
     hash: fastHash,
     newId: () => `acc_${++seq}`,
     newToken: () => `token_${seq}_${Math.random().toString(36).slice(2)}`,

@@ -105,3 +105,32 @@ describe("GET /api/matches/:id (#176)", () => {
     expect((await get("/matches/recent")).status).toBe(200);
   });
 });
+
+describe("history after an account is deleted (#196)", () => {
+  it("keeps the match for the opponent, with the nickname but no account", async () => {
+    const { auth, users } = createTestAuth();
+    const kit = await auth.signup({ username: "kit", password: "correct horse" });
+    const amy = await auth.signup({ username: "amy", password: "correct horse" });
+    if (!kit.ok || !amy.ok) throw new Error("signup failed");
+    const history = new MemoryHistoryRepository(users);
+    history.matches.push(historyMatch("m1", 1_000, [kit.account.id], [amy.account.id]));
+    server = createServer(createApp({ auth, users, history }));
+    await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    const get = (path: string) => fetch(`http://127.0.0.1:${port}/api${path}`);
+    const before = MatchHistoryResponseSchema.parse(await (await get("/users/amy/matches")).json());
+
+    expect(await auth.deleteAccount(kit.account.id, "correct horse")).toEqual({ ok: true });
+
+    const after = MatchHistoryResponseSchema.parse(await (await get("/users/amy/matches")).json());
+    expect(after.items).toHaveLength(1);
+    const [item] = after.items;
+    expect(item).toMatchObject({ id: "m1", finals: before.items[0]?.finals, ratingChange: -16 });
+    expect(item?.sides.A).toEqual({ players: ["Kit"], accounts: [] });
+    expect(item?.sides.B.accounts).toEqual([{ username: "amy", displayName: "amy" }]);
+    expect((await get("/users/kit/matches")).status).toBe(404);
+
+    const { match } = MatchDetailResponseSchema.parse(await (await get("/matches/m1")).json());
+    expect(match.sides.A).toMatchObject({ players: ["Kit"], accounts: [], ratingChange: 16 });
+  });
+});

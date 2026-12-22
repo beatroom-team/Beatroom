@@ -1,7 +1,8 @@
 import { RATED_MODES, type PublicProfile } from "@beatroom/shared";
 import { useEffect, useState } from "react";
-import { Link, Navigate, useParams } from "react-router";
+import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { AccountButton } from "../components/auth";
+import { DeleteAccountForm } from "../components/profile/DeleteAccountForm";
 import { MatchHistoryList, RecordsList } from "../components/profile/HistoryLists";
 import { ProfileEditor } from "../components/profile/ProfileEditor";
 import { MODE_INFO } from "../components/room/ModePicker";
@@ -9,6 +10,7 @@ import { Avatar } from "../components/ui/Avatar";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Modal";
 import { Tabs } from "../components/ui/Tabs";
+import { useToast } from "../components/ui/Toast";
 import { getConfig } from "../config";
 import { createHttpProfileApi, type ProfileApi } from "../net/profileApi";
 import { useAuth } from "../store/AuthContext";
@@ -80,18 +82,29 @@ function Stats({ profile }: { profile: PublicProfile }) {
   );
 }
 
-/** A player's public profile at `/u/:username` (plan §2.8, #176). Yours has Edit. */
+/** A player's public profile at `/u/:username` (plan §2.8, #176). Yours has Edit and Delete. */
 export function Profile({ api: injected }: ProfileProps) {
   const { username = "" } = useParams();
   const [api] = useState(() => injected ?? createHttpProfileApi(getConfig().serverUrl));
   const account = useAuth((s) => s.account);
+  const deleteAccount = useAuth((s) => s.deleteAccount);
+  const navigate = useNavigate();
+  const toast = useToast();
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [tab, setTab] = useState<"matches" | "records">("matches");
   const mine = account !== null && account.username === username.toLowerCase();
 
   usePageTitle(load.status === "ready" ? load.profile.displayName : "Profile");
+
+  // Signing out unmounts the dialog (`mine` turns false), so the page, not the form, moves on.
+  async function onDelete(password: string) {
+    await deleteAccount(password);
+    void navigate("/", { replace: true });
+    toast.show("Your account was deleted.", "success");
+  }
 
   // Reload after a retry, or after your own edits (the account object changes).
   useEffect(() => {
@@ -194,12 +207,39 @@ export function Profile({ api: injected }: ProfileProps) {
               />
             )}
           </div>
+
+          {mine && (
+            <section
+              aria-labelledby="delete-account-heading"
+              className="mt-6 flex flex-col items-start gap-3 border-t border-surface-700 pt-6"
+            >
+              <h2 id="delete-account-heading" className="font-display text-xl font-semibold">
+                Delete account
+              </h2>
+              <p className="text-sm text-ink-muted">
+                Deletes your profile, ratings and sign-in for good. Matches you played stay.
+              </p>
+              <Button variant="secondary" onClick={() => setDeleting(true)}>
+                Delete account
+              </Button>
+            </section>
+          )}
         </>
       )}
 
       {mine && account && (
         <Modal open={editing} onClose={() => setEditing(false)} title="Edit profile">
           <ProfileEditor account={account} onDone={() => setEditing(false)} />
+        </Modal>
+      )}
+
+      {mine && account && (
+        <Modal open={deleting} onClose={() => setDeleting(false)} title="Delete your account?">
+          <DeleteAccountForm
+            username={account.username}
+            onDelete={onDelete}
+            onCancel={() => setDeleting(false)}
+          />
         </Modal>
       )}
     </main>
