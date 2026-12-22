@@ -1,5 +1,7 @@
 import {
+  CHAOS_ROUND_MS,
   EVENTS,
+  MIX_TRACK_IDS,
   createEmptyGrid,
   gridIdsForMode,
   type ClientToServerEvents,
@@ -120,6 +122,14 @@ export function roomStateFor(join: JoinRoomPayload, mode: Mode, selfId: string):
     users: [{ id: selfId, nickname: join.nickname, color: join.color, role: join.role }],
     version: 0,
     selfId,
+    ...(mode === "chaos" &&
+      join.role === "player" && {
+        chaos: {
+          ownership: { [selfId]: [...MIX_TRACK_IDS] },
+          frozen: {},
+          roundEndsAt: Date.now() + CHAOS_ROUND_MS,
+        },
+      }),
   };
 }
 

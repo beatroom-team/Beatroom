@@ -309,4 +309,82 @@ describe("Chaos event broadcasts and expiry (#58)", () => {
     expect(finalGrid.tracks.some((t) => t.muted)).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it("starts on first player join, re-deals on later joins/leaves, and stops when empty (#188)", () => {
+    const rooms = new RoomManager({ now: () => 1_000 });
+    const room = rooms.createRoom("chaos");
+    const { io, emitted } = createMockIO();
+    const engine = new ChaosEngine(io, { rng: () => 0.5, now: () => 1_000, log: silentLog });
+
+    // A spectator joining an empty room does not start a round.
+    const spec = rooms.addUser({
+      roomCode: room._id,
+      socketId: "s_spec",
+      nickname: "Sam",
+      color: "#aaa",
+      role: "spectator",
+    });
+    if (!spec.ok) throw new Error("expected ok");
+    engine.handlePlayerJoined(room, spec.user);
+    expect(room.chaos).toBeUndefined();
+
+    // First player starts the round and owns all 7 tracks.
+    const p1 = rooms.addUser({
+      roomCode: room._id,
+      socketId: "s_1",
+      nickname: "Alice",
+      color: "#ff0",
+      role: "player",
+    });
+    if (!p1.ok) throw new Error("expected ok");
+    engine.handlePlayerJoined(room, p1.user);
+    expect(room.chaos).toBeDefined();
+    const roundEndsAt = room.chaos!.roundEndsAt;
+    expect(room.chaos!.ownership[p1.user.id]).toHaveLength(7);
+
+    // Second player joins mid-round: ownership re-deals evenly without resetting the clock.
+    const p2 = rooms.addUser({
+      roomCode: room._id,
+      socketId: "s_2",
+      nickname: "Bob",
+      color: "#0ff",
+      role: "player",
+    });
+    if (!p2.ok) throw new Error("expected ok");
+    engine.handlePlayerJoined(room, p2.user);
+    expect(room.chaos!.roundEndsAt).toBe(roundEndsAt);
+    expect(room.chaos!.ownership[p1.user.id]).toHaveLength(4);
+    expect(room.chaos!.ownership[p2.user.id]).toHaveLength(3);
+    expect(emitted.at(-1)?.event).toBe(EVENTS.OWNERSHIP_CHANGED);
+
+    // Second player leaves: first player regains all 7 tracks.
+    rooms.removeUser("s_2");
+    engine.handlePlayerLeft(room, p2.user);
+    expect(room.chaos!.ownership[p1.user.id]).toHaveLength(7);
+    expect(room.chaos!.ownership[p2.user.id]).toBeUndefined();
+
+    // Last player leaves: round stops and all timers are cleared.
+    rooms.removeUser("s_1");
+    engine.handlePlayerLeft(room, p1.user);
+    expect(room.chaos).toBeUndefined();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("never starts a new Chaos round on a finished room (#188)", () => {
+    const rooms = new RoomManager({ now: () => 1_000 });
+    const room = rooms.createRoom("chaos");
+    room.finished = { name: "Done", finishedAt: 900, by: "u_old" };
+    const { io } = createMockIO();
+    const engine = new ChaosEngine(io, { rng: () => 0.5, now: () => 1_000, log: silentLog });
+    const p1 = rooms.addUser({
+      roomCode: room._id,
+      socketId: "s_1",
+      nickname: "Alice",
+      color: "#ff0",
+      role: "player",
+    });
+    if (!p1.ok) throw new Error("expected ok");
+    engine.handlePlayerJoined(room, p1.user);
+    expect(room.chaos).toBeUndefined();
+  });
 });

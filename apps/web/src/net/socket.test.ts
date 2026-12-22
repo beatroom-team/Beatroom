@@ -8,6 +8,7 @@ import {
   type User,
 } from "@beatroom/shared";
 import { describe, expect, it } from "vitest";
+import { createChaosStore } from "../store/chaosStore";
 import { createClockStore } from "../store/clockStore";
 import { INITIAL_MATCH } from "../store/matchState";
 import { createMatchStore } from "../store/matchStore";
@@ -29,6 +30,7 @@ function setup() {
   const store = createRoomStore();
   const clock = createClockStore();
   const match = createMatchStore();
+  const chaos = createChaosStore();
   const timers = createFakeTimer();
   const urls: string[] = [];
   const client = createSocketClient({
@@ -36,6 +38,7 @@ function setup() {
     store,
     clock,
     match,
+    chaos,
     timer: timers.timer,
     now: () => 1_000,
     connect: (url) => {
@@ -49,7 +52,7 @@ function setup() {
     socket.serverEmit(EVENTS.ROOM_STATE, roomStateFor(ARDA, "jam", "u-arda"));
     socket.emitted = [];
   };
-  return { socket, store, clock, match, timers, client, urls, joined };
+  return { socket, store, clock, match, chaos, timers, client, urls, joined };
 }
 
 /** What the client emitted, clock pings left out (they have their own tests). */
@@ -89,6 +92,10 @@ describe("createSocketClient", () => {
       EVENTS.REVEAL_PLAY,
       EVENTS.VOTE_PROGRESS,
       EVENTS.MATCH_RESULTS,
+      EVENTS.CHAOS_STARTED,
+      EVENTS.CHAOS_EVENT,
+      EVENTS.OWNERSHIP_CHANGED,
+      EVENTS.CHAOS_ENDED,
       EVENTS.ERROR,
       EVENTS.CLOCK_PONG,
       "connect",
@@ -98,8 +105,8 @@ describe("createSocketClient", () => {
     ]) {
       expect(socket.listenerCount(event), event).toBe(1);
     }
-    // Not wired yet: cursors (#34) and chaos events.
-    for (const event of [EVENTS.CURSOR_MOVED, EVENTS.CHAOS_STARTED]) {
+    // Not wired yet: cursors (#34).
+    for (const event of [EVENTS.CURSOR_MOVED]) {
       expect(socket.listenerCount(event), event).toBe(0);
     }
   });
@@ -589,5 +596,65 @@ describe("challenge events (#41)", () => {
     socket.serverEmit(EVENTS.PHASE_CHANGED, { phase: "themeDraw", endsAt: 5_000 });
     client.leave();
     expect(match.getState().phase).toBe("lobby");
+  });
+});
+
+describe("chaos events (#188)", () => {
+  it("hydrates chaos state from room-state and wires started, event, ownership and ended", () => {
+    const { socket, store, chaos, client } = setup();
+    client.joinRoom(ARDA);
+    socket.serverConnect();
+    socket.serverEmit(EVENTS.ROOM_STATE, {
+      ...roomStateFor(ARDA, "chaos", "u-arda"),
+      chaos: {
+        ownership: {
+          "u-arda": ["kick", "hat", "bass", "keys"],
+          "u-ben": ["snare", "clap", "synth"],
+        },
+        frozen: { kick: 15_000 },
+        roundEndsAt: 310_000,
+      },
+    });
+    expect(chaos.getState().chaos).toMatchObject({
+      ownership: { "u-arda": ["kick", "hat", "bass", "keys"], "u-ben": ["snare", "clap", "synth"] },
+      frozen: { kick: 15_000 },
+      roundEndsAt: 310_000,
+      ended: false,
+    });
+
+    // Mirror sends chaos-event followed by a room-state snapshot: banner stays intact.
+    socket.serverEmit(EVENTS.CHAOS_EVENT, {
+      type: "mirror",
+      params: { trackId: "kick" },
+      endsAt: null,
+    });
+    socket.serverEmit(EVENTS.ROOM_STATE, {
+      ...roomStateFor(ARDA, "chaos", "u-arda"),
+      chaos: {
+        ownership: {
+          "u-arda": ["kick", "hat", "bass", "keys"],
+          "u-ben": ["snare", "clap", "synth"],
+        },
+        frozen: {},
+        roundEndsAt: 310_000,
+      },
+    });
+    expect(chaos.getState().chaos?.lastEvent).toMatchObject({ type: "mirror", seq: 1 });
+
+    // Ownership update and round end with finalGrid.
+    socket.serverEmit(EVENTS.OWNERSHIP_CHANGED, {
+      ownership: { "u-arda": ["snare", "clap", "synth"], "u-ben": ["kick", "hat", "bass", "keys"] },
+    });
+    expect(chaos.getState().chaos?.ownership["u-arda"]).toEqual(["snare", "clap", "synth"]);
+
+    const finalGrid = createEmptyGrid();
+    finalGrid.tracks[0]!.pattern[3] = "u-ben";
+    socket.serverEmit(EVENTS.CHAOS_ENDED, { finalGrid });
+    expect(chaos.getState().chaos?.ended).toBe(true);
+    expect(store.getState().grids.main!.tracks[0]!.pattern[3]).toBe("u-ben");
+
+    // Leaving clears chaos state.
+    client.leave();
+    expect(chaos.getState().chaos).toBeNull();
   });
 });

@@ -11,6 +11,7 @@ import {
 import { io, type Socket } from "socket.io-client";
 import type { StoreApi } from "zustand/vanilla";
 import { getConfig } from "../config";
+import { chaosStore, createChaosStore, type ChaosStore } from "../store/chaosStore";
 import { clockStore, type ClockStore } from "../store/clockStore";
 import { matchStore, type MatchIntent, type MatchStore } from "../store/matchStore";
 import { roomStore, type RoomIntent, type RoomStore } from "../store/roomStore";
@@ -50,6 +51,8 @@ export interface SocketClientDeps {
   clock: StoreApi<ClockStore>;
   /** Duel and Team Battle state (#41). */
   match: StoreApi<MatchStore>;
+  /** Chaos round state (#188). */
+  chaos?: StoreApi<ChaosStore>;
   connect?: (url: string) => ClientSocket;
   /** Network timer for clock sync, injected in tests. */
   timer?: Timer;
@@ -73,17 +76,18 @@ const isMixTrackId = (id: string): id is MixTrackId =>
   (MIX_TRACK_IDS as readonly string[]).includes(id);
 
 /**
- * One typed socket for the app (guide §6.1): server events go into the room and match
- * stores, and their intents go out as events. Every handler is registered once, here, never
- * per join or per render. Components never call `emit`; they call store actions.
- * Clock sync (#30) runs on every connect. Challenge events (plan §10.3) feed the match store
- * (#41), never optimistically. Not wired yet: cursors (#34) and chaos events.
+ * One typed socket for the app (guide §6.1): server events go into the room, match and
+ * chaos stores, and their intents go out as events. Every handler is registered once, here,
+ * never per join or per render. Components never call `emit`; they call store actions.
+ * Clock sync (#30) runs on every connect. Challenge (plan §10.3) and Chaos (plan §10.4)
+ * events feed their stores, never optimistically. Not wired yet: cursors (#34).
  */
 export function createSocketClient({
   url,
   store,
   clock,
   match,
+  chaos = createChaosStore(),
   connect = ioConnect,
   timer,
   now,
@@ -97,6 +101,7 @@ export function createSocketClient({
   });
   const actions = () => store.getState();
   const matchActions = () => match.getState();
+  const chaosActions = () => chaos.getState();
   /** Who to join as; null when not in a room. */
   let identity: JoinRoomPayload | null = null;
   /** From join-room until room-state or an error: an error then means the join failed. */
@@ -137,6 +142,7 @@ export function createSocketClient({
     joining = false;
     actions().hydrate(payload);
     matchActions().hydrate(payload.match);
+    chaosActions().hydrate(payload.chaos);
   });
   socket.on(EVENTS.USER_JOINED, ({ user }) => actions().userJoined(user));
   socket.on(EVENTS.USER_LEFT, ({ user }) => actions().userLeft(user));
@@ -163,6 +169,16 @@ export function createSocketClient({
   });
   socket.on(EVENTS.VOTE_PROGRESS, (event) => matchActions().receiveVoteProgress(event));
   socket.on(EVENTS.MATCH_RESULTS, (event) => matchActions().receiveMatchResults(event));
+  // Chaos (plan §10.4, #188): server-authoritative round lifecycle, ownership and events.
+  socket.on(EVENTS.CHAOS_STARTED, (event) =>
+    chaosActions().receiveStarted(event.ownership, event.roundEndsAt),
+  );
+  socket.on(EVENTS.CHAOS_EVENT, (event) => chaosActions().receiveEvent(event));
+  socket.on(EVENTS.OWNERSHIP_CHANGED, (event) => chaosActions().receiveOwnership(event.ownership));
+  socket.on(EVENTS.CHAOS_ENDED, (event) => {
+    actions().receiveChaosEnded(event.finalGrid);
+    chaosActions().receiveEnded();
+  });
   socket.on(EVENTS.ERROR, (error) => {
     if (!joining) {
       actions().receiveError(error);
@@ -232,6 +248,7 @@ export function createSocketClient({
       // Never show the previous room while this one loads.
       actions().reset();
       matchActions().reset();
+      chaosActions().reset();
       if (socket.connected) {
         join();
         return;
@@ -247,6 +264,7 @@ export function createSocketClient({
       socket.disconnect();
       actions().setConnection("connecting");
       matchActions().reset();
+      chaosActions().reset();
     },
   };
 }
@@ -260,6 +278,7 @@ export function getSocketClient(): SocketClient {
     store: roomStore,
     clock: clockStore,
     match: matchStore,
+    chaos: chaosStore,
   });
   return appClient;
 }
