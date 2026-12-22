@@ -1,6 +1,6 @@
 import { STEPS, type Note } from "@beatroom/shared";
-import { motion } from "framer-motion";
-import { useEffect, useMemo, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Grid, type GridTrack } from "../../components/grid";
 import { PianoRoll } from "../../components/keys";
 import { cx } from "../../components/ui/cx";
@@ -76,6 +76,26 @@ export function Reveal({
   const playedSides = new Set<Side>(
     done ? SIDES : playing ? SIDES.slice(0, SIDES.indexOf(playing.side) + 1) : [],
   );
+  const playingSide = playing?.side;
+  const reduceMotion = useReducedMotion() ?? false;
+  const panels = useRef<Partial<Record<Side, HTMLElement | null>>>({});
+
+  // The grids are stacked: on a phone, or with keys, side B starts below the fold. Bring
+  // the side that starts playing into view unless its top half already is (#61).
+  useEffect(() => {
+    const panel = playingSide && panels.current[playingSide];
+    if (!panel) return;
+    const { top, bottom } = panel.getBoundingClientRect();
+    if (top >= 0 && (top + bottom) / 2 <= window.innerHeight) return;
+    panel.scrollIntoView({ block: "start", behavior: reduceMotion ? "auto" : "smooth" });
+  }, [playingSide, reduceMotion]);
+
+  // Said once per change; the visible heading counts down every second.
+  const announcement = playing
+    ? `${sideName(mode, playing.side)} is playing`
+    : moment.state === "waiting"
+      ? `${sideName(mode, moment.next)} plays next`
+      : "Both beats played";
   const totalSteps = loops * STEPS;
   const stepsIn = playing ? (playing.loop - 1) * STEPS + playing.step + 1 : 0;
 
@@ -83,7 +103,10 @@ export function Reveal({
     <div className="flex flex-col gap-4">
       <header className="flex flex-col items-center gap-2 text-center">
         <p className="text-xs font-medium tracking-widest text-ink-subtle uppercase">Reveal</p>
-        <h2 aria-live="polite" className="font-display text-3xl font-bold">
+        <p role="status" className="sr-only">
+          {announcement}
+        </p>
+        <h2 className="font-display text-3xl font-bold">
           {moment.state === "waiting" &&
             `${sideName(mode, moment.next)} plays in ${Math.ceil(moment.startsIn / 1000)}…`}
           {playing && `${sideName(mode, playing.side)} is playing`}
@@ -122,14 +145,18 @@ export function Reveal({
           return (
             <section
               key={side}
+              ref={(element) => {
+                panels.current[side] = element;
+              }}
               aria-label={sideName(mode, side)}
               aria-current={active ? "true" : undefined}
               className={cx(
-                "relative flex min-w-0 flex-col gap-3 overflow-x-auto rounded-panel bg-surface-900 p-4 shadow-panel transition-opacity duration-300",
+                "relative flex min-w-0 scroll-mt-4 flex-col gap-3 overflow-x-auto rounded-panel bg-surface-900 p-4 shadow-panel transition-opacity duration-300",
                 active ? "ring-2 ring-accent" : "opacity-80",
               )}
             >
-              {active && (
+              {/* The beat flash is off with reduced motion; the ring still marks the side. */}
+              {active && !reduceMotion && (
                 <motion.span
                   key={beat}
                   aria-hidden="true"
@@ -154,6 +181,7 @@ export function Reveal({
                     playheadStep={active ? playing.step : null}
                     onToggle={noop}
                     readOnly
+                    followPlayhead
                   />
                   {(sides[side].notes?.length ?? 0) > 0 && (
                     <PianoRoll
@@ -163,6 +191,7 @@ export function Reveal({
                       playheadStep={active ? playing.step : null}
                       onToggle={noop}
                       readOnly
+                      followPlayhead
                     />
                   )}
                 </>

@@ -11,6 +11,7 @@ import {
 } from "react";
 import { StepCell } from "../grid/StepCell";
 import { nextCell, type CellPos } from "../grid/gridNav";
+import { useFollowPlayhead } from "../grid/useFollowPlayhead";
 import { usePaintStroke } from "../grid/usePaintStroke";
 import { cx } from "../ui/cx";
 import { ROLL_PITCHES, blackKeyAbove, isOctaveStart, rowAuthors, rowName } from "./rollRows";
@@ -29,6 +30,8 @@ export interface PianoRollProps {
   onPreview?: (pitch: number) => void;
   /** Spectators, the Reveal, and keys owned by someone else in Chaos: navigable only. */
   readOnly?: boolean;
+  /** Keeps the playing step in view when the grid is wider than its panel (Reveal, #61). */
+  followPlayhead?: boolean;
   /** The keys track is muted: drawn dimmed. */
   muted?: boolean;
   className?: string;
@@ -123,10 +126,12 @@ export function PianoRoll({
   onToggle,
   onPreview,
   readOnly = false,
+  followPlayhead = false,
   muted = false,
   className,
 }: PianoRollProps) {
   const rootRef = useRef<HTMLDivElement>(null);
+  useFollowPlayhead(rootRef, playheadStep, followPlayhead);
   const [focus, setFocus] = useState<CellPos>({ row: 0, col: 0 });
   const rows = useMemo(
     () => ROLL_PITCHES.map((pitch) => ({ pitch, authors: rowAuthors(notes, pitch) })),

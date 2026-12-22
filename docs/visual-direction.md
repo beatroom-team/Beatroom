@@ -101,7 +101,7 @@ Section labels inside panels are small and quiet (`text-sm font-semibold text-in
 - Under 200 ms for UI feedback, 300 ms at most (guide §6.4). Ease out; no overshoot on controls.
 - A step lights up by fading in with a slight scale. The playhead moves in time with the music; it never animates on its own clock.
 - Event banners in Chaos are the one place with personality: each type enters differently (slide, drop, flip).
-- `prefers-reduced-motion`: framer-motion animations are reduced (`MotionConfig reducedMotion="user"`), CSS transitions are cut to ~0, the visualizer freezes, live cursors jump instead of gliding the landing page's snow is not drawn and its story chapters swap in place, without wipes and blurs.
+- `prefers-reduced-motion`: framer-motion animations are reduced (`MotionConfig reducedMotion="user"`), CSS transitions are cut to ~0, the visualizer freezes, live cursors jump instead of gliding, the Reveal's beat flash is off, the landing page's snow is not drawn and its story chapters swap in place, without wipes and blurs.
 - **Landing backdrop.** Behind the landing page sits a music studio at night, drawn in SVG ([`landing/StudioBackdrop.tsx`](../apps/web/src/landing/StudioBackdrop.tsx)): acoustic panels, monitors, speakers, a mixing desk and warm lamps on black. It is blurred and darkened so it reads as a room and never competes with the groovebox or the text; panels stay opaque on top of it. In December and January light snow falls over it ([`landing/Snow.tsx`](../apps/web/src/landing/Snow.tsx)) and pauses in hidden tabs.
 
 ## 6. Layout and screens
@@ -118,7 +118,7 @@ Inside a room, phones are used **sideways** (#151). An upright phone (`phone-por
 | Duel / Team lobby                | Sides stacked                                                     | Sides side by side                                |
 | Build (players)                  | Theme above the grid; tool dock along the bottom, Constraints open first | Same as the studio: grid full width, dock on the left edge |
 | Build (spectators)               | Constraints above the waiting card                                | Constraints in a right column from `xl`           |
-| Reveal                           | Grids stacked                                                     | Grids stacked, playing one highlighted            |
+| Reveal                           | Grids stacked; the page moves to the playing side and its grid turns pages with the playhead | Same, playing one highlighted                     |
 | Vote (spectators, mostly phones) | Two big buttons filling the width                                 | Same, centered                                    |
 | Results                          | Table fits at 360 px                                              | Same, centered                                    |
 

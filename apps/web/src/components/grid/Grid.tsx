@@ -9,6 +9,7 @@ import {
 import { cx } from "../ui/cx";
 import { nextCell, type CellPos } from "./gridNav";
 import { TrackRow, type GridTrack } from "./TrackRow";
+import { useFollowPlayhead } from "./useFollowPlayhead";
 import { usePaintStroke } from "./usePaintStroke";
 
 /** "kick" → "Kick". */
@@ -27,6 +28,8 @@ export interface GridProps {
   onToggle: (trackId: string, step: number) => void;
   /** Spectators and locked phases: navigable but not editable. */
   readOnly?: boolean;
+  /** Keeps the playing step in view when the grid is wider than its panel (Reveal, #61). */
+  followPlayhead?: boolean;
   trackName?: (trackId: string) => string;
   className?: string;
 }
@@ -44,10 +47,12 @@ export function Grid({
   playheadStep,
   onToggle,
   readOnly = false,
+  followPlayhead = false,
   trackName = defaultTrackName,
   className,
 }: GridProps) {
   const rootRef = useRef<HTMLDivElement>(null);
+  useFollowPlayhead(rootRef, playheadStep, followPlayhead);
   const [savedFocus, setFocus] = useState<CellPos>({ row: 0, col: 0 });
   const cols = tracks[0]?.pattern.length ?? 0;
   // Clamp so one cell stays tabbable if tracks are removed.

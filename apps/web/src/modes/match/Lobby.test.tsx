@@ -48,6 +48,16 @@ describe("Lobby", () => {
     expect(onChooseSide).toHaveBeenCalledWith("B");
   });
 
+  it("moves focus on to Ready once a side is taken (#61)", () => {
+    const lobby = (me: LobbyUser) => (
+      <Lobby mode="duel" users={[me, ben]} meId="ana" onChooseSide={vi.fn()} onSetReady={vi.fn()} />
+    );
+    const { rerender } = render(lobby(ana));
+    screen.getByRole("button", { name: "Join side A" }).focus();
+    rerender(lobby({ ...ana, side: "A" }));
+    expect(screen.getByRole("button", { name: "Ready" })).toHaveFocus();
+  });
+
   it("needs a side before Ready, then toggles it", () => {
     renderLobby([ana]);
     expect(screen.getByRole("button", { name: "Ready" })).toBeDisabled();

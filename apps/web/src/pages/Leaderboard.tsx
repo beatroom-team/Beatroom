@@ -50,7 +50,7 @@ function Row({ entry, mine }: { entry: LeaderboardEntry; mine: boolean }) {
         </span>
       </td>
       <td className="py-3 pr-3 text-right font-mono tabular-nums">{entry.rating}</td>
-      <td className="py-3 pr-4 text-right font-mono text-ink-muted tabular-nums">
+      <td className="py-3 pr-4 text-right font-mono whitespace-nowrap text-ink-muted tabular-nums">
         {entry.wins}–{entry.losses}
       </td>
     </tr>

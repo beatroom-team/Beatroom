@@ -47,6 +47,24 @@ describe("Vote", () => {
     expect(screen.getByText("4 votes")).toBeInTheDocument();
   });
 
+  it("keeps focus in the vote when the buttons lock (#61)", () => {
+    const vote = (myVote: "B" | null) => (
+      <Vote
+        players={{ A: ["Ana"], B: ["Ben"] }}
+        votes={{ A: 0, B: myVote ? 1 : 0 }}
+        endsAt={30_000}
+        now={() => 0}
+        canVote
+        myVote={myVote}
+        onVote={vi.fn()}
+      />
+    );
+    const { rerender } = render(vote(null));
+    screen.getByRole("button", { name: /^Vote for side B/ }).focus();
+    rerender(vote("B"));
+    expect(screen.getByRole("region", { name: "Vote" })).toHaveFocus();
+  });
+
   it("closes the buttons at time up", () => {
     vi.useFakeTimers();
     const start = Date.now();

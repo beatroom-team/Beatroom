@@ -1,9 +1,10 @@
 import { motion, useReducedMotion } from "framer-motion";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { cx } from "../../components/ui/cx";
+import { useKeepFocus } from "../../components/ui/useKeepFocus";
 import { SIDES, sideName, type MatchMode, type Side } from "./lobbyRules";
 import { SideTag } from "./sideIdentity";
 import { CRITERIA, formatPoints, leader, type MatchResults, type Score } from "./scoreDisplay";
@@ -67,6 +68,9 @@ export function Results({
   suspenseMs = 1500,
   mode = "duel",
 }: ResultsProps) {
+  // Back to the scores goes away with the records screen (#61).
+  const sectionRef = useRef<HTMLElement>(null);
+  useKeepFocus(sectionRef);
   const reduceMotion = useReducedMotion();
   const suspense = !reduceMotion && suspenseMs > 0;
   const [revealed, setRevealed] = useState(!suspense);
@@ -87,8 +91,10 @@ export function Results({
 
   return (
     <section
+      ref={sectionRef}
+      tabIndex={-1}
       aria-labelledby="results-title"
-      className="mx-auto flex w-full max-w-2xl flex-col items-center gap-6 text-center"
+      className="outline-none mx-auto flex w-full max-w-2xl flex-col items-center gap-6 text-center"
     >
       {sample && <Badge tone="warning">Sample scores until the server scores matches</Badge>}
 
