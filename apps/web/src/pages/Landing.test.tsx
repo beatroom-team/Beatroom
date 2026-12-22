@@ -23,6 +23,20 @@ describe("Landing", () => {
     expect(body.style.filter === "").toBe(reduce);
   });
 
+  it.each([
+    ["December", new Date(2026, 11, 23), true],
+    ["July", new Date(2026, 6, 4), false],
+  ])("has the tree and the snow pile only in winter (%s)", (_, date, shown) => {
+    vi.useFakeTimers({ now: date, toFake: ["Date"] });
+    try {
+      renderApp("/", createLocalRoomsApi());
+      expect(screen.queryByTestId("christmas-tree") !== null).toBe(shown);
+      expect(screen.queryByTestId("snow-pile") !== null).toBe(shown);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("creates a room with the picked mode and opens it", async () => {
     const api = createLocalRoomsApi(() => 0);
     const createRoom = vi.spyOn(api, "createRoom");

@@ -18,7 +18,10 @@ import { ConsoleScene } from "../landing/ConsoleScene";
 import { MobileMenu } from "../landing/MobileMenu";
 import { NavLink } from "../landing/NavLink";
 import { NAV_LINKS } from "../landing/navLinks";
+import { ChristmasTree } from "../landing/ChristmasTree";
 import { Snow } from "../landing/Snow";
+import { SnowPile } from "../landing/SnowPile";
+import { isSnowSeason } from "../landing/snowfall";
 import { StudioBackdrop } from "../landing/StudioBackdrop";
 import { ModePreview } from "../landing/ModePreviews";
 import "../landing/landing.css";
@@ -110,7 +113,7 @@ const ctaPrimary =
 const ctaSecondary =
   "landing-label inline-flex min-h-11 items-center justify-center rounded-[4px] border border-ink/35 px-5";
 const panel =
-  "landing-reveal flex flex-col gap-5 rounded-[6px] bg-surface-900 p-6 shadow-[inset_0_0_0_1px_rgb(239_232_218/0.1)] sm:p-8 md:p-10";
+  "flex flex-col gap-5 rounded-[6px] bg-surface-900 p-6 shadow-[inset_0_0_0_1px_rgb(239_232_218/0.1)] sm:p-8 md:p-10";
 
 /** Tracks progress through the pinned story section; re-renders only when it moves. */
 function useStoryProgress() {
@@ -177,6 +180,9 @@ export function Landing() {
     }
     void navigate(`/room/${code}`);
   }
+
+  const [winter] = useState(() => isSnowSeason(new Date()));
+  const startRef = useRef<HTMLDivElement>(null);
 
   const active = chapterAt(progress, CHAPTERS.length);
 
@@ -382,54 +388,68 @@ export function Landing() {
           </ol>
         </section>
 
-        <div id="start" className="mx-auto max-w-[1320px] scroll-mt-20 px-6 pb-28 md:px-8">
-          <div className="grid gap-4 md:grid-cols-[3fr_2fr]">
-            <section aria-labelledby="create-title" className={panel}>
-              <p className="landing-label text-ink-subtle">Start</p>
-              <h2 id="create-title" className="font-display text-[34px] font-semibold">
-                Create a room
-              </h2>
-              <ModePicker value={mode} onChange={setMode} />
-              <Button size="lg" disabled={creating} onClick={() => void create(mode)}>
-                {slowCreate ? "Waking up the server…" : creating ? "Creating…" : "Create room"}
-              </Button>
-              <p role="status" className="min-h-5 text-sm text-ink-subtle">
-                {slowCreate &&
-                  "The server naps when nobody is around. This can take up to a minute."}
-              </p>
-            </section>
+        <div id="start" className={cx("scroll-mt-20 pb-28", winter && "pt-56")}>
+          {/* Revealed as one, so the winter snow stays on top of the panels as they rise. */}
+          <div className="landing-reveal relative">
+            <div className="relative mx-auto max-w-[1320px] px-6 md:px-8">
+              {winter && (
+                <ChristmasTree className="absolute right-10 bottom-full h-48 md:right-20 md:h-54" />
+              )}
+              <div ref={startRef} className="grid gap-4 md:grid-cols-[3fr_2fr]">
+                <section aria-labelledby="create-title" className={panel}>
+                  <p className="landing-label text-ink-subtle">Start</p>
+                  <h2 id="create-title" className="font-display text-[34px] font-semibold">
+                    Create a room
+                  </h2>
+                  <ModePicker value={mode} onChange={setMode} />
+                  <Button size="lg" disabled={creating} onClick={() => void create(mode)}>
+                    {slowCreate ? "Waking up the server…" : creating ? "Creating…" : "Create room"}
+                  </Button>
+                  <p role="status" className="min-h-5 text-sm text-ink-subtle">
+                    {slowCreate &&
+                      "The server naps when nobody is around. This can take up to a minute."}
+                  </p>
+                </section>
 
-            <section
-              id="join"
-              aria-labelledby="join-room-title"
-              className={cx(panel, "scroll-mt-20")}
-            >
-              <p className="landing-label text-ink-subtle">Got a code?</p>
-              <h2 id="join-room-title" className="font-display text-[34px] font-semibold">
-                Join a room
-              </h2>
-              <form noValidate onSubmit={join} className="flex flex-col gap-4">
-                <Input
-                  label="Room code or link"
-                  placeholder="k7x2mq"
-                  autoComplete="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  value={joinInput}
-                  onChange={(event) => {
-                    setJoinInput(event.target.value);
-                    setJoinError(null);
-                  }}
-                  error={joinError ?? undefined}
-                />
-                <Button type="submit" variant="secondary" size="lg">
-                  Join
-                </Button>
-              </form>
-              <p className="text-sm text-ink-subtle">
-                Got a QR code? Scan it with your camera to open the room.
-              </p>
-            </section>
+                <section
+                  id="join"
+                  aria-labelledby="join-room-title"
+                  className={cx(panel, "scroll-mt-20")}
+                >
+                  <p className="landing-label text-ink-subtle">Got a code?</p>
+                  <h2 id="join-room-title" className="font-display text-[34px] font-semibold">
+                    Join a room
+                  </h2>
+                  <form noValidate onSubmit={join} className="flex flex-col gap-4">
+                    <Input
+                      label="Room code or link"
+                      placeholder="k7x2mq"
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      value={joinInput}
+                      onChange={(event) => {
+                        setJoinInput(event.target.value);
+                        setJoinError(null);
+                      }}
+                      error={joinError ?? undefined}
+                    />
+                    <Button type="submit" variant="secondary" size="lg">
+                      Join
+                    </Button>
+                  </form>
+                  <p className="text-sm text-ink-subtle">
+                    Got a QR code? Scan it with your camera to open the room.
+                  </p>
+                </section>
+              </div>
+            </div>
+            {winter && (
+              <SnowPile
+                ledgeRef={startRef}
+                className="absolute inset-x-0 -top-20 h-[400px] w-full"
+              />
+            )}
           </div>
         </div>
       </main>
