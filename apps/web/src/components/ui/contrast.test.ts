@@ -18,6 +18,15 @@ function contrast(a: string, b: string): number {
   return (hi! + 0.05) / (lo! + 0.05);
 }
 
+/** `top` at `alpha` over `bottom`. */
+function mix(top: string, bottom: string, alpha: number): string {
+  const channel = (hex: string, i: number) => parseInt(hex.slice(i, i + 2), 16);
+  return `#${[1, 3, 5]
+    .map((i) => Math.round(channel(top, i) * alpha + channel(bottom, i) * (1 - alpha)))
+    .map((c) => c.toString(16).padStart(2, "0"))
+    .join("")}`;
+}
+
 function token(name: string): string {
   const match = new RegExp(`--color-${name}:\\s*(#[0-9a-fA-F]{6})`).exec(css);
   if (!match?.[1]) throw new Error(`no token --color-${name}`);
@@ -52,6 +61,15 @@ const PAIRS: [text: string, background: string][] = [
 describe("design token contrast (WCAG AA)", () => {
   it.each(PAIRS)("%s on %s is at least 4.5:1", (text, background) => {
     expect(contrast(token(text), token(background))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(["accent", "success", "warning", "danger"])("%s badge text on its tint", (tone) => {
+    // Badge fills are 15% of the tone over the surface (Badge.tsx).
+    const text = tone === "accent" ? "accent-strong" : tone;
+    for (const surface of ["surface-950", "surface-900", "surface-800"]) {
+      const tint = mix(token(tone), token(surface), 0.15);
+      expect(contrast(token(text), tint)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it("filled buttons keep white text readable", () => {

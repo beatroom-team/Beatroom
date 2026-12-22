@@ -212,23 +212,25 @@ export function JamView({
       />
 
       {finished ? (
-        <Outcome
-          mode="jam"
-          record={{ name: finished.name, bpm, tracks, notes: keys?.notes ?? NO_NOTES }}
-          review={finished.review}
-          people={people}
-          colorFor={colorFor}
-          playheadStep={playheadStep}
-          playing={status !== "stopped"}
-          canControl={!readOnly}
-          onPlay={onPlay}
-          onStop={onStop}
-          onExport={() => {
-            const record = { name: finished.name, bpm, tracks, notes: keys?.notes ?? NO_NOTES };
-            downloadText(recordFileName(record.name), recordToJson(record));
-          }}
-          onExportWav={() => exportRoomWav("main")}
-        />
+        <main>
+          <Outcome
+            mode="jam"
+            record={{ name: finished.name, bpm, tracks, notes: keys?.notes ?? NO_NOTES }}
+            review={finished.review}
+            people={people}
+            colorFor={colorFor}
+            playheadStep={playheadStep}
+            playing={status !== "stopped"}
+            canControl={!readOnly}
+            onPlay={onPlay}
+            onStop={onStop}
+            onExport={() => {
+              const record = { name: finished.name, bpm, tracks, notes: keys?.notes ?? NO_NOTES };
+              downloadText(recordFileName(record.name), recordToJson(record));
+            }}
+            onExportWav={() => exportRoomWav("main")}
+          />
+        </main>
       ) : (
         <>
           <TransportBar

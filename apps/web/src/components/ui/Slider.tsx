@@ -30,7 +30,7 @@ export function Slider({
   const percent = ((value - min) / (max - min)) * 100;
 
   return (
-    <div className={cx("flex flex-col gap-1.5", className)}>
+    <div className={cx("flex flex-col", className)}>
       <div className="flex items-baseline justify-between text-sm">
         <label htmlFor={id} className="font-medium text-ink-muted">
           {label}
@@ -49,9 +49,10 @@ export function Slider({
         disabled={disabled}
         aria-valuetext={format(value)}
         onChange={(event) => onChange(Number(event.target.value))}
-        className="h-2 w-full cursor-pointer appearance-none rounded-full accent-accent disabled:opacity-40"
+        // 24 px tall to grab (WCAG 2.5.8); only the 8 px in the middle are painted.
+        className="h-6 w-full cursor-pointer appearance-none accent-accent disabled:opacity-40"
         style={{
-          background: `linear-gradient(to right, var(--color-accent) ${percent}%, var(--color-surface-600) ${percent}%)`,
+          background: `linear-gradient(to right, var(--color-accent) ${percent}%, var(--color-surface-600) ${percent}%) center / 100% 8px no-repeat`,
         }}
       />
     </div>

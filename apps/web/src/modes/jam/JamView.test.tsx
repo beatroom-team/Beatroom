@@ -230,6 +230,28 @@ describe("JamView", () => {
     expect(screen.queryByRole("button", { name: "Finish work" })).not.toBeInTheDocument();
   });
 
+  it("moves focus from the Finish work dialog to the outcome screen (#61)", async () => {
+    setup();
+    const opener = screen.getByRole("button", { name: "Finish work" });
+    opener.focus();
+    fireEvent.click(opener);
+    const name = screen.getByRole("textbox", { name: "Record name" });
+    expect(name).toHaveFocus();
+    fireEvent.submit(name.closest("form")!);
+    expect(opener).toHaveFocus();
+    act(() =>
+      roomStore.getState().receiveWorkFinished({
+        name: "Night Drive",
+        finishedAt: 1,
+        by: "me",
+        review: reviewOf("Tight work."),
+        version: 3,
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("region", { name: "Night Drive" })).toHaveFocus();
+  });
+
   it("finishes the work: names the record, then everyone lands on the outcome (#140)", async () => {
     setup();
     fireEvent.click(screen.getByRole("button", { name: "Finish work" }));

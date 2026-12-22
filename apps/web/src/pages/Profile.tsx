@@ -7,11 +7,12 @@ import { ProfileEditor } from "../components/profile/ProfileEditor";
 import { MODE_INFO } from "../components/room/ModePicker";
 import { Avatar } from "../components/ui/Avatar";
 import { Button } from "../components/ui/Button";
-import { cx } from "../components/ui/cx";
 import { Modal } from "../components/ui/Modal";
+import { Tabs } from "../components/ui/Tabs";
 import { getConfig } from "../config";
 import { createHttpProfileApi, type ProfileApi } from "../net/profileApi";
 import { useAuth } from "../store/AuthContext";
+import { usePageTitle } from "./usePageTitle";
 
 type Load =
   | { status: "loading" }
@@ -37,13 +38,13 @@ function Header() {
     <header className="flex items-center gap-4">
       <Link
         to="/"
-        className="text-sm text-ink-muted underline-offset-4 hover:text-ink hover:underline"
+        className="py-1 text-sm text-ink-muted underline-offset-4 hover:text-ink hover:underline"
       >
         ← Beatroom
       </Link>
       <Link
         to="/leaderboard"
-        className="text-sm text-ink-muted underline-offset-4 hover:text-ink hover:underline"
+        className="py-1 text-sm text-ink-muted underline-offset-4 hover:text-ink hover:underline"
       >
         Leaderboard
       </Link>
@@ -90,6 +91,8 @@ export function Profile({ api: injected }: ProfileProps) {
   const [tab, setTab] = useState<"matches" | "records">("matches");
   const mine = account !== null && account.username === username.toLowerCase();
 
+  usePageTitle(load.status === "ready" ? load.profile.displayName : "Profile");
+
   // Reload after a retry, or after your own edits (the account object changes).
   useEffect(() => {
     let current = true;
@@ -114,6 +117,7 @@ export function Profile({ api: injected }: ProfileProps) {
     <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-6 p-6">
       <Header />
 
+      {load.status !== "ready" && <h1 className="font-display text-3xl font-bold">Profile</h1>}
       {load.status === "loading" && (
         <p role="status" className="text-ink-muted">
           Loading the profile…
@@ -165,38 +169,31 @@ export function Profile({ api: injected }: ProfileProps) {
           <h2 className="font-display text-xl font-semibold">Ratings</h2>
           <Stats profile={load.profile} />
 
+          <Tabs
+            label="History"
+            tabs={TABS}
+            value={tab}
+            onChange={setTab}
+            panelId="history-panel"
+            className="self-start"
+          />
           <div
-            role="tablist"
-            aria-label="History"
-            className="flex gap-1 self-start rounded-control bg-surface-800 p-1"
+            id="history-panel"
+            role="tabpanel"
+            aria-label={tab === "matches" ? "Matches" : "Records"}
           >
-            {TABS.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={tab === t.id}
-                onClick={() => setTab(t.id)}
-                className={cx(
-                  "rounded-control px-4 py-2 text-sm font-medium transition-colors duration-150",
-                  tab === t.id ? "bg-surface-700 text-ink" : "text-ink-muted hover:text-ink",
-                )}
-              >
-                {t.label}
-              </button>
-            ))}
+            {tab === "matches" ? (
+              <MatchHistoryList
+                username={load.profile.username}
+                load={(page) => api.matches(load.profile.username, page)}
+              />
+            ) : (
+              <RecordsList
+                username={load.profile.username}
+                load={(page) => api.records(load.profile.username, page)}
+              />
+            )}
           </div>
-          {tab === "matches" ? (
-            <MatchHistoryList
-              username={load.profile.username}
-              load={(page) => api.matches(load.profile.username, page)}
-            />
-          ) : (
-            <RecordsList
-              username={load.profile.username}
-              load={(page) => api.records(load.profile.username, page)}
-            />
-          )}
         </>
       )}
 
@@ -213,10 +210,12 @@ export function Profile({ api: injected }: ProfileProps) {
 export function MyProfile() {
   const status = useAuth((s) => s.status);
   const account = useAuth((s) => s.account);
+  usePageTitle("Your profile");
   if (status === "signed-in" && account) return <Navigate to={`/u/${account.username}`} replace />;
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-6 p-6">
       <Header />
+      <h1 className="font-display text-3xl font-bold">Your profile</h1>
       {status === "checking" ? (
         <p role="status" className="text-ink-muted">
           Loading…

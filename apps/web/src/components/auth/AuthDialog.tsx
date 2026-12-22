@@ -5,9 +5,14 @@ import { useAuth } from "../../store/AuthContext";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { Modal } from "../ui/Modal";
-import { cx } from "../ui/cx";
+import { Tabs } from "../ui/Tabs";
 
 export type AuthMode = "sign-in" | "sign-up";
+
+const AUTH_TABS = [
+  { id: "sign-in", label: "Sign in" },
+  { id: "sign-up", label: "Create account" },
+] as const;
 
 export interface AuthDialogProps {
   open: boolean;
@@ -79,67 +84,59 @@ export function AuthDialog({ open, onClose, initialMode = "sign-in" }: AuthDialo
     }
   }
 
-  const tab = (value: AuthMode, label: string) => (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={mode === value}
-      onClick={() => switchMode(value)}
-      className={cx(
-        "flex-1 rounded-control px-3 py-2 text-sm font-medium transition-colors duration-150",
-        mode === value ? "bg-surface-700 text-ink" : "text-ink-muted hover:text-ink",
-      )}
-    >
-      {label}
-    </button>
-  );
-
   return (
     <Modal
       open={open}
       onClose={onClose}
       title={mode === "sign-in" ? "Sign in" : "Create an account"}
     >
+      <Tabs
+        label="Account"
+        tabs={AUTH_TABS}
+        value={mode}
+        onChange={switchMode}
+        panelId="auth-panel"
+        stretch
+        className="mb-5"
+      />
       <div
-        role="tablist"
-        aria-label="Account"
-        className="mb-5 flex gap-1 rounded-control bg-surface-800 p-1"
+        id="auth-panel"
+        role="tabpanel"
+        aria-label={mode === "sign-in" ? "Sign in" : "Create account"}
       >
-        {tab("sign-in", "Sign in")}
-        {tab("sign-up", "Create account")}
-      </div>
-      <form noValidate onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
-        <Input
-          label="Username"
-          autoComplete="username"
-          autoCapitalize="none"
-          spellCheck={false}
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          hint={mode === "sign-up" ? "3–20 letters, numbers or _" : undefined}
-          error={usernameError}
-        />
-        <Input
-          label="Password"
-          type="password"
-          autoComplete={mode === "sign-in" ? "current-password" : "new-password"}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          hint={mode === "sign-up" ? "At least 8 characters" : undefined}
-          error={passwordError}
-        />
-        {serverError && (
-          <p role="alert" className="text-sm text-danger">
-            {serverError}
+        <form noValidate onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
+          <Input
+            label="Username"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            hint={mode === "sign-up" ? "3–20 letters, numbers or _" : undefined}
+            error={usernameError}
+          />
+          <Input
+            label="Password"
+            type="password"
+            autoComplete={mode === "sign-in" ? "current-password" : "new-password"}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            hint={mode === "sign-up" ? "At least 8 characters" : undefined}
+            error={passwordError}
+          />
+          {serverError && (
+            <p role="alert" className="text-sm text-danger">
+              {serverError}
+            </p>
+          )}
+          <Button type="submit" size="lg" disabled={busy}>
+            {busy ? "One moment…" : mode === "sign-in" ? "Sign in" : "Create account"}
+          </Button>
+          <p className="text-center text-xs text-ink-muted">
+            You can always play as a guest without an account.
           </p>
-        )}
-        <Button type="submit" size="lg" disabled={busy}>
-          {busy ? "One moment…" : mode === "sign-in" ? "Sign in" : "Create account"}
-        </Button>
-        <p className="text-center text-xs text-ink-muted">
-          You can always play as a guest without an account.
-        </p>
-      </form>
+        </form>
+      </div>
     </Modal>
   );
 }

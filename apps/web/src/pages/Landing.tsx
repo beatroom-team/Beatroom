@@ -8,6 +8,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import { useReducedMotion } from "framer-motion";
 import { Link, useNavigate } from "react-router";
 import { ModePicker, MODE_INFO } from "../components/room/ModePicker";
 import { Button } from "../components/ui/Button";
@@ -21,6 +22,7 @@ import "../landing/landing.css";
 import { chapterAt, chapterPhase, elementPhase, scrollProgress } from "../landing/scrollStory";
 import { useRoomsApi } from "../net/RoomsApiContext";
 import { useCreateRoom } from "../net/useCreateRoom";
+import { usePageTitle } from "./usePageTitle";
 import { parseRoomCode } from "../net/roomCode";
 import { MAX_PLAYERS, ROOM_MODES, type RoomMode } from "../net/roomsApi";
 
@@ -148,6 +150,8 @@ function useStoryProgress() {
 export function Landing() {
   const api = useRoomsApi();
   const navigate = useNavigate();
+  usePageTitle();
+  const reduceMotion = useReducedMotion() ?? false;
   const { sectionRef, progress, getProgress } = useStoryProgress();
 
   const [mode, setMode] = useState<RoomMode>("jam");
@@ -189,16 +193,16 @@ export function Landing() {
             ROOM
           </a>
           <div className="landing-label hidden flex-1 justify-center gap-7 md:flex">
-            <a href="#modes" className="hover:text-[var(--brass)]">
+            <a href="#modes" className="py-1 hover:text-[var(--brass)]">
               Modes
             </a>
-            <a href="#how" className="hover:text-[var(--brass)]">
+            <a href="#how" className="py-1 hover:text-[var(--brass)]">
               How it works
             </a>
-            <a href="#start" className="hover:text-[var(--brass)]">
+            <a href="#start" className="py-1 hover:text-[var(--brass)]">
               Join a room
             </a>
-            <Link to="/leaderboard" className="hover:text-[var(--brass)]">
+            <Link to="/leaderboard" className="py-1 hover:text-[var(--brass)]">
               Leaderboard
             </Link>
           </div>
@@ -209,218 +213,232 @@ export function Landing() {
         </div>
       </nav>
 
-      <section
-        id="top"
-        ref={sectionRef}
-        aria-label="What Beatroom is"
-        className="relative h-[420vh]"
-      >
-        <div className="sticky top-0 h-dvh overflow-hidden">
-          {/* A soft shade between the 3D device and the copy, so flying parts pass behind
+      <main>
+        <section
+          id="top"
+          ref={sectionRef}
+          aria-label="What Beatroom is"
+          className="relative h-[420vh]"
+        >
+          <div className="sticky top-0 h-dvh overflow-hidden">
+            {/* A soft shade between the 3D device and the copy, so flying parts pass behind
               the text without fighting it. It runs out to the window's left edge, so on
               screens wider than the stage no strip of backdrop shows beside it. It ends
               where 58% of the stage would: the margin plus 58% of the (max 1320px) stage. */}
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-y-0 left-0 z-[5] hidden w-[calc((100%-min(100%,1320px))/2+min(100%,1320px)*0.58)] bg-gradient-to-r from-surface-800 via-surface-800/80 to-transparent md:block"
-          />
-          <div className="relative mx-auto grid h-full max-w-[1320px] grid-rows-[auto_1fr] px-6 pt-24 md:grid-cols-[5fr_7fr] md:grid-rows-1 md:items-center md:gap-10 md:px-8 md:pt-0">
-            <div className="relative z-10 h-[300px] md:h-[340px]">
-              {CHAPTERS.map((chapter, i) => {
-                const phase = chapterPhase(progress, i, CHAPTERS.length);
-                const hidden = Math.abs(phase) >= 0.5;
-                const Heading = i === 0 ? "h1" : "h2";
-                const parts = chapter.cta ? 5 : 4;
-                const el = (k: number) => elementPhase(phase, k, parts);
-                return (
-                  <div
-                    key={chapter.label}
-                    aria-hidden={hidden || undefined}
-                    className="absolute inset-0 flex flex-col justify-center gap-5"
-                    style={{ visibility: Math.abs(phase) < 1 ? "visible" : "hidden" }}
-                  >
-                    <p className="landing-label text-[var(--brass)]" style={labelWipe(el(0))}>
-                      {chapter.label}
-                    </p>
-                    <Heading className="font-display text-[clamp(36px,4.3vw,66px)] leading-none font-semibold">
-                      <MaskedLine phase={el(1)}>{chapter.title[0]}</MaskedLine>
-                      <MaskedLine phase={el(2)}>{chapter.title[1]}</MaskedLine>
-                    </Heading>
-                    <p
-                      className="max-w-[27em] text-lg leading-relaxed text-ink-muted"
-                      style={bodyBlur(el(3))}
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-y-0 left-0 z-[5] hidden w-[calc((100%-min(100%,1320px))/2+min(100%,1320px)*0.58)] bg-gradient-to-r from-surface-800 via-surface-800/80 to-transparent md:block"
+            />
+            <div className="relative mx-auto grid h-full max-w-[1320px] grid-rows-[auto_1fr] px-6 pt-24 md:grid-cols-[5fr_7fr] md:grid-rows-1 md:items-center md:gap-10 md:px-8 md:pt-0">
+              <div className="relative z-10 h-[300px] md:h-[340px]">
+                {CHAPTERS.map((chapter, i) => {
+                  const phase = chapterPhase(progress, i, CHAPTERS.length);
+                  const hidden = Math.abs(phase) >= 0.5;
+                  const Heading = i === 0 ? "h1" : "h2";
+                  const parts = chapter.cta ? 5 : 4;
+                  // Reduced motion: chapters swap in place, without the wipes and blurs (#61).
+                  const el = (k: number) => (reduceMotion ? 0 : elementPhase(phase, k, parts));
+                  return (
+                    <div
+                      key={chapter.label}
+                      aria-hidden={hidden || undefined}
+                      className="absolute inset-0 flex flex-col justify-center gap-5"
+                      style={{ visibility: Math.abs(phase) < 1 ? "visible" : "hidden" }}
                     >
-                      {chapter.body}
-                    </p>
-                    {chapter.cta && (
-                      <div className="flex flex-wrap gap-3" style={bodyBlur(el(4))}>
-                        <a href="#start" className={ctaPrimary} tabIndex={hidden ? -1 : undefined}>
-                          Create a room
-                        </a>
-                        <a
-                          href="#start"
-                          className={ctaSecondary}
-                          tabIndex={hidden ? -1 : undefined}
-                        >
-                          Join with a code
-                        </a>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-              <ol
-                aria-hidden
-                className="landing-label absolute -bottom-14 left-0 flex gap-4 text-[11px]"
-              >
-                {CHAPTERS.map((chapter, i) => (
-                  <li
-                    key={chapter.label}
-                    className={cx(
-                      "border-b pb-1.5",
-                      i === active
-                        ? "border-[var(--brass)] text-ink"
-                        : "border-ink/15 text-ink-subtle",
-                    )}
-                  >
-                    0{i + 1}
-                  </li>
-                ))}
-              </ol>
-            </div>
-            {/* On wider screens the canvas spans the whole stage, behind the copy, so the
+                      <p className="landing-label text-[var(--brass)]" style={labelWipe(el(0))}>
+                        {chapter.label}
+                      </p>
+                      <Heading className="font-display text-[clamp(36px,4.3vw,66px)] leading-none font-semibold">
+                        <MaskedLine phase={el(1)}>{chapter.title[0]}</MaskedLine>
+                        <MaskedLine phase={el(2)}>{chapter.title[1]}</MaskedLine>
+                      </Heading>
+                      <p
+                        className="max-w-[27em] text-lg leading-relaxed text-ink-muted"
+                        style={bodyBlur(el(3))}
+                      >
+                        {chapter.body}
+                      </p>
+                      {chapter.cta && (
+                        <div className="flex flex-wrap gap-3" style={bodyBlur(el(4))}>
+                          <a
+                            href="#start"
+                            className={ctaPrimary}
+                            tabIndex={hidden ? -1 : undefined}
+                          >
+                            Create a room
+                          </a>
+                          <a
+                            href="#start"
+                            className={ctaSecondary}
+                            tabIndex={hidden ? -1 : undefined}
+                          >
+                            Join with a code
+                          </a>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+                <ol
+                  aria-hidden
+                  className="landing-label absolute -bottom-14 left-0 flex gap-4 text-[11px]"
+                >
+                  {CHAPTERS.map((chapter, i) => (
+                    <li
+                      key={chapter.label}
+                      className={cx(
+                        "border-b pb-1.5",
+                        i === active
+                          ? "border-[var(--brass)] text-ink"
+                          : "border-ink/15 text-ink-subtle",
+                      )}
+                    >
+                      0{i + 1}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+              {/* On wider screens the canvas spans the whole stage, behind the copy, so the
               flying keys have room to come towards the viewer without being cropped. */}
-            <div className="relative h-full min-h-[320px] md:absolute md:inset-0 md:min-h-0">
-              <ConsoleScene getProgress={getProgress} />
+              <div className="relative h-full min-h-[320px] md:absolute md:inset-0 md:min-h-0">
+                <ConsoleScene getProgress={getProgress} />
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section
-        id="modes"
-        aria-labelledby="modes-title"
-        className="mx-auto max-w-[1320px] px-6 py-24 md:px-8"
-      >
-        <div className="landing-reveal flex flex-wrap items-end justify-between gap-4 border-b border-ink/12 pb-5">
-          <div className="flex flex-col gap-3.5">
-            <p className="landing-label text-ink-subtle">The modes</p>
-            <h2
-              id="modes-title"
-              className="font-display text-[clamp(34px,4vw,56px)] leading-none font-semibold"
-            >
-              Four ways into the room.
-            </h2>
-          </div>
-          <p className="landing-label text-ink-subtle">Same instrument · different rules</p>
-        </div>
-        <ul>
-          {ROOM_MODES.map((m) => (
-            <li
-              key={m}
-              className="landing-reveal group flex flex-wrap items-center gap-8 border-b border-ink/12 py-8"
-            >
-              <div className="flex min-w-0 flex-[1_1_340px] flex-col gap-2.5">
-                <h3 className="font-display text-[clamp(36px,4.4vw,60px)] leading-none font-semibold transition-[color,translate] duration-500 group-hover:translate-x-3 group-hover:text-[var(--brass)]">
-                  {MODE_INFO[m].name}
-                </h3>
-                <p className="landing-label text-[var(--brass)]">{MODE_ROWS[m].tag}</p>
-                <p className="text-[15px] text-ink-muted">{MODE_INFO[m].blurb}</p>
-              </div>
-              <div className="min-w-0 flex-[1_1_360px] rounded-[4px] bg-[var(--well)] p-3.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)]">
-                <ModePreview mode={m} />
-              </div>
-              <p className="landing-label flex-[1_0_140px] md:text-right">
-                {MAX_PLAYERS[m]} players
-              </p>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section
-        id="how"
-        aria-labelledby="how-title"
-        className="mx-auto flex max-w-[1320px] flex-col gap-7 px-6 pb-24 md:px-8"
-      >
-        <h2 id="how-title" className="landing-label landing-reveal text-ink-subtle">
-          How it works
-        </h2>
-        <ol className="grid border-t border-ink/12 md:grid-cols-3">
-          {HOW_STEPS.map(([title, body], i) => (
-            <li
-              key={title}
-              className={cx(
-                "landing-reveal flex flex-col gap-3 py-7 md:px-7",
-                i === 0 ? "md:pl-0" : "md:border-l md:border-ink/12",
-              )}
-            >
-              <span
-                aria-hidden
-                className="font-display text-[44px] font-semibold text-[var(--brass)]"
+        <section
+          id="modes"
+          aria-labelledby="modes-title"
+          className="mx-auto max-w-[1320px] px-6 py-24 md:px-8"
+        >
+          <div className="landing-reveal flex flex-wrap items-end justify-between gap-4 border-b border-ink/12 pb-5">
+            <div className="flex flex-col gap-3.5">
+              <p className="landing-label text-ink-subtle">The modes</p>
+              <h2
+                id="modes-title"
+                className="font-display text-[clamp(34px,4vw,56px)] leading-none font-semibold"
               >
-                0{i + 1}
-              </span>
-              <h3 className="font-display text-[22px] font-semibold">{title}</h3>
-              <p className="leading-relaxed text-ink-muted">{body}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
+                Four ways into the room.
+              </h2>
+            </div>
+            <p className="landing-label text-ink-subtle">Same instrument · different rules</p>
+          </div>
+          <ul>
+            {ROOM_MODES.map((m) => (
+              <li
+                key={m}
+                className="landing-reveal group flex flex-wrap items-center gap-8 border-b border-ink/12 py-8"
+              >
+                <div className="flex min-w-0 flex-[1_1_340px] flex-col gap-2.5">
+                  <h3 className="font-display text-[clamp(36px,4.4vw,60px)] leading-none font-semibold transition-[color,translate] duration-500 group-hover:translate-x-3 group-hover:text-[var(--brass)]">
+                    {MODE_INFO[m].name}
+                  </h3>
+                  <p className="landing-label text-[var(--brass)]">{MODE_ROWS[m].tag}</p>
+                  <p className="text-[15px] text-ink-muted">{MODE_INFO[m].blurb}</p>
+                </div>
+                <div className="min-w-0 flex-[1_1_360px] rounded-[4px] bg-[var(--well)] p-3.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)]">
+                  <ModePreview mode={m} />
+                </div>
+                <p className="landing-label flex-[1_0_140px] md:text-right">
+                  {MAX_PLAYERS[m]} players
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
 
-      <div id="start" className="mx-auto max-w-[1320px] px-6 pb-28 md:px-8">
-        <div className="grid gap-4 md:grid-cols-[3fr_2fr]">
-          <section aria-labelledby="create-title" className={panel}>
-            <p className="landing-label text-ink-subtle">Start</p>
-            <h2 id="create-title" className="font-display text-[34px] font-semibold">
-              Create a room
-            </h2>
-            <ModePicker value={mode} onChange={setMode} />
-            <Button size="lg" disabled={creating} onClick={() => void create(mode)}>
-              {slowCreate ? "Waking up the server…" : creating ? "Creating…" : "Create room"}
-            </Button>
-            <p role="status" className="min-h-5 text-sm text-ink-subtle">
-              {slowCreate && "The server naps when nobody is around. This can take up to a minute."}
-            </p>
-          </section>
+        <section
+          id="how"
+          aria-labelledby="how-title"
+          className="mx-auto flex max-w-[1320px] flex-col gap-7 px-6 pb-24 md:px-8"
+        >
+          <h2 id="how-title" className="landing-label landing-reveal text-ink-subtle">
+            How it works
+          </h2>
+          <ol className="grid border-t border-ink/12 md:grid-cols-3">
+            {HOW_STEPS.map(([title, body], i) => (
+              <li
+                key={title}
+                className={cx(
+                  "landing-reveal flex flex-col gap-3 py-7 md:px-7",
+                  i === 0 ? "md:pl-0" : "md:border-l md:border-ink/12",
+                )}
+              >
+                <span
+                  aria-hidden
+                  className="font-display text-[44px] font-semibold text-[var(--brass)]"
+                >
+                  0{i + 1}
+                </span>
+                <h3 className="font-display text-[22px] font-semibold">{title}</h3>
+                <p className="leading-relaxed text-ink-muted">{body}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
 
-          <section aria-labelledby="join-room-title" className={panel}>
-            <p className="landing-label text-ink-subtle">Got a code?</p>
-            <h2 id="join-room-title" className="font-display text-[34px] font-semibold">
-              Join a room
-            </h2>
-            <form noValidate onSubmit={join} className="flex flex-col gap-4">
-              <Input
-                label="Room code or link"
-                placeholder="k7x2mq"
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                value={joinInput}
-                onChange={(event) => {
-                  setJoinInput(event.target.value);
-                  setJoinError(null);
-                }}
-                error={joinError ?? undefined}
-              />
-              <Button type="submit" variant="secondary" size="lg">
-                Join
+        <div id="start" className="mx-auto max-w-[1320px] px-6 pb-28 md:px-8">
+          <div className="grid gap-4 md:grid-cols-[3fr_2fr]">
+            <section aria-labelledby="create-title" className={panel}>
+              <p className="landing-label text-ink-subtle">Start</p>
+              <h2 id="create-title" className="font-display text-[34px] font-semibold">
+                Create a room
+              </h2>
+              <ModePicker value={mode} onChange={setMode} />
+              <Button size="lg" disabled={creating} onClick={() => void create(mode)}>
+                {slowCreate ? "Waking up the server…" : creating ? "Creating…" : "Create room"}
               </Button>
-            </form>
-            <p className="text-sm text-ink-subtle">
-              Got a QR code? Scan it with your camera to open the room.
-            </p>
-          </section>
+              <p role="status" className="min-h-5 text-sm text-ink-subtle">
+                {slowCreate &&
+                  "The server naps when nobody is around. This can take up to a minute."}
+              </p>
+            </section>
+
+            <section aria-labelledby="join-room-title" className={panel}>
+              <p className="landing-label text-ink-subtle">Got a code?</p>
+              <h2 id="join-room-title" className="font-display text-[34px] font-semibold">
+                Join a room
+              </h2>
+              <form noValidate onSubmit={join} className="flex flex-col gap-4">
+                <Input
+                  label="Room code or link"
+                  placeholder="k7x2mq"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  value={joinInput}
+                  onChange={(event) => {
+                    setJoinInput(event.target.value);
+                    setJoinError(null);
+                  }}
+                  error={joinError ?? undefined}
+                />
+                <Button type="submit" variant="secondary" size="lg">
+                  Join
+                </Button>
+              </form>
+              <p className="text-sm text-ink-subtle">
+                Got a QR code? Scan it with your camera to open the room.
+              </p>
+            </section>
+          </div>
         </div>
-      </div>
+      </main>
 
       <footer className="border-t border-ink/10">
         <div className="landing-label mx-auto flex max-w-[1320px] flex-wrap justify-between gap-4 px-6 py-7 text-[11px] text-ink-subtle md:px-8">
           <span>© 2026 Beatroom</span>
           <span className="flex gap-6">
-            <a href="#modes">Modes</a>
-            <a href="#how">How it works</a>
-            <a href="#start">Join</a>
+            <a href="#modes" className="py-1.5">
+              Modes
+            </a>
+            <a href="#how" className="py-1.5">
+              How it works
+            </a>
+            <a href="#start" className="py-1.5">
+              Join
+            </a>
           </span>
         </div>
       </footer>

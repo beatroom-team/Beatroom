@@ -45,7 +45,14 @@ export const TrackRow = memo(function TrackRow({
   onToggle,
 }: TrackRowProps) {
   return (
-    <div role="row" className={cx("flex w-max items-center gap-1", track.muted && "opacity-40")}>
+    // Muted: only the steps dim, so the name stays readable (#61).
+    <div
+      role="row"
+      className={cx(
+        "flex w-max items-center gap-1",
+        track.muted && "[&>[role=gridcell]]:opacity-40",
+      )}
+    >
       <div
         role="rowheader"
         aria-label={rowLabel(name, track)}

@@ -8,6 +8,7 @@ import { ExportWavButton } from "../../components/studio/ExportWavButton";
 import { Avatar } from "../../components/ui/Avatar";
 import { Button } from "../../components/ui/Button";
 import { cx } from "../../components/ui/cx";
+import { useKeepFocus } from "../../components/ui/useKeepFocus";
 import type { RoomMode } from "../../net/roomsApi";
 import { useCreateRoom } from "../../net/useCreateRoom";
 import { BeatReviewPanel } from "./BeatReviewPanel";
@@ -68,6 +69,9 @@ export function Outcome({
 }: OutcomeProps) {
   const modeName = MODE_INFO[mode].name;
   const newRoom = useCreateRoom();
+  // Finish work and See the records both go away with the screen they were on (#61).
+  const sectionRef = useRef<HTMLElement>(null);
+  useKeepFocus(sectionRef);
   const credits = useMemo(
     () => contributors(record.tracks, record.notes, people),
     [record.tracks, record.notes, people],
@@ -95,8 +99,10 @@ export function Outcome({
 
   return (
     <section
+      ref={sectionRef}
+      tabIndex={-1}
       aria-labelledby="outcome-title"
-      className={cx("flex w-full flex-col gap-6", className)}
+      className={cx("outline-none flex w-full flex-col gap-6", className)}
     >
       {children}
       <div className="flex flex-col items-center gap-6 rounded-panel bg-surface-900 p-6 shadow-panel md:flex-row md:items-center md:gap-8">
@@ -211,7 +217,7 @@ export function Outcome({
               ? "Creating…"
               : `New ${modeName} room`}
         </Button>
-        <Link to="/" className="text-ink-muted underline underline-offset-4 hover:text-ink">
+        <Link to="/" className="py-1 text-ink-muted underline underline-offset-4 hover:text-ink">
           Home
         </Link>
       </nav>

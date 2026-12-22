@@ -17,6 +17,7 @@ import type { RoomInfo } from "../net/roomsApi";
 import { getSocketClient, leaveRoom } from "../net/socket";
 import { useRoomStore } from "../store/roomStore";
 import { selectConnection, selectJoinError, selectMeId } from "../store/selectors";
+import { usePageTitle } from "./usePageTitle";
 import { useRollbackToast } from "../store/useRollbackToast";
 
 type RoomLoad =
@@ -54,6 +55,13 @@ export function Room() {
   const joinError = useRoomStore(selectJoinError);
   const connection = useRoomStore(selectConnection);
   useRollbackToast();
+  usePageTitle(
+    load.status === "ready"
+      ? `${MODE_INFO[load.room.mode].name} room ${load.room.code}`
+      : load.status === "missing"
+        ? "Room not found"
+        : "Room",
+  );
 
   // Leave (disconnect) when the page goes away or the room changes.
   useEffect(() => () => leaveRoom(), [code]);
@@ -154,7 +162,8 @@ export function Room() {
         ) : (
           <ChaosView roomCode={room.code} me={self} />
         )}
-        <RotatePrompt />
+        {/* Only players tap pads; spectators watch and vote upright (#61). */}
+        {me.role === "player" && <RotatePrompt />}
       </StudioGate>
       <AudioResumeBanner signal={audio} />
       <SyncDebug />

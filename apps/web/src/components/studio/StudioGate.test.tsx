@@ -63,6 +63,15 @@ describe("StudioGate", () => {
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   });
 
+  it("keeps focus on the way in: the Enter button, then the studio (#61)", async () => {
+    const { unlockCall, loadCall } = setup();
+    expect(enterButton()).toHaveFocus();
+    fireEvent.click(enterButton());
+    unlockCall.resolve();
+    loadCall.resolve();
+    expect(await screen.findByRole("group", { name: "Jam studio" })).toHaveFocus();
+  });
+
   it("ignores double clicks while starting", () => {
     const { unlock } = setup();
     const button = enterButton();

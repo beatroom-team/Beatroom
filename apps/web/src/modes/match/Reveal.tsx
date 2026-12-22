@@ -126,7 +126,7 @@ export function Reveal({
               aria-current={active ? "true" : undefined}
               className={cx(
                 "relative flex min-w-0 flex-col gap-3 overflow-x-auto rounded-panel bg-surface-900 p-4 shadow-panel transition-opacity duration-300",
-                active ? "ring-2 ring-accent" : "opacity-60",
+                active ? "ring-2 ring-accent" : "opacity-80",
               )}
             >
               {active && (

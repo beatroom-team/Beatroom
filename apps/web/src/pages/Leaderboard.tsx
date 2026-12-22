@@ -12,9 +12,11 @@ import { MODE_INFO } from "../components/room/ModePicker";
 import { Avatar } from "../components/ui/Avatar";
 import { Button } from "../components/ui/Button";
 import { cx } from "../components/ui/cx";
+import { Tabs } from "../components/ui/Tabs";
 import { getConfig } from "../config";
 import { createHttpLeaderboardApi, type LeaderboardApi } from "../net/leaderboardApi";
 import { useAuth } from "../store/AuthContext";
+import { usePageTitle } from "./usePageTitle";
 
 type Load =
   | { status: "loading" }
@@ -82,6 +84,7 @@ function MyStanding({ data }: { data: LeaderboardResponse }) {
  * server; nothing is computed here.
  */
 export function Leaderboard({ api: injected }: LeaderboardProps) {
+  usePageTitle("Leaderboard");
   const [api] = useState(() => injected ?? createHttpLeaderboardApi(getConfig().serverUrl));
   const account = useAuth((s) => s.account);
   const [mode, setMode] = useState<RatedMode>("duel");
@@ -118,7 +121,7 @@ export function Leaderboard({ api: injected }: LeaderboardProps) {
       <header className="flex items-center gap-4">
         <Link
           to="/"
-          className="text-sm text-ink-muted underline-offset-4 hover:text-ink hover:underline"
+          className="py-1 text-sm text-ink-muted underline-offset-4 hover:text-ink hover:underline"
         >
           ← Beatroom
         </Link>
@@ -127,97 +130,91 @@ export function Leaderboard({ api: injected }: LeaderboardProps) {
 
       <h1 className="font-display text-3xl font-bold">Leaderboard</h1>
 
+      <Tabs
+        label="Mode"
+        tabs={RATED_MODES.map((m) => ({ id: m, label: MODE_INFO[m].name }))}
+        value={mode}
+        onChange={setMode}
+        panelId="leaderboard-panel"
+        className="self-start"
+      />
+
       <div
-        role="tablist"
-        aria-label="Mode"
-        className="flex gap-1 self-start rounded-control bg-surface-800 p-1"
+        id="leaderboard-panel"
+        role="tabpanel"
+        aria-label={MODE_INFO[mode].name}
+        className="flex flex-col gap-6"
       >
-        {RATED_MODES.map((m) => (
-          <button
-            key={m}
-            type="button"
-            role="tab"
-            aria-selected={mode === m}
-            onClick={() => setMode(m)}
-            className={cx(
-              "rounded-control px-4 py-2 text-sm font-medium transition-colors duration-150",
-              mode === m ? "bg-surface-700 text-ink" : "text-ink-muted hover:text-ink",
-            )}
-          >
-            {MODE_INFO[m].name}
-          </button>
-        ))}
-      </div>
-
-      {load.status === "loading" && (
-        <p role="status" className="text-ink-muted">
-          Loading the leaderboard…
-        </p>
-      )}
-
-      {load.status === "error" && (
-        <div className="flex flex-col items-start gap-3">
-          <p role="alert" className="text-ink-muted">
-            {load.message}
+        {load.status === "loading" && (
+          <p role="status" className="text-ink-muted">
+            Loading the leaderboard…
           </p>
-          <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
-            Try again
-          </Button>
-        </div>
-      )}
+        )}
 
-      {load.status === "ready" && (
-        <>
-          <MyStanding data={load.data} />
-          {load.data.entries.length === 0 ? (
-            <p className="rounded-panel bg-surface-900 p-6 text-ink-muted">
-              No one is ranked in {MODE_INFO[mode].name} yet. Players show up after{" "}
-              {LEADERBOARD_MIN_PLAYED} rated matches.
+        {load.status === "error" && (
+          <div className="flex flex-col items-start gap-3">
+            <p role="alert" className="text-ink-muted">
+              {load.message}
             </p>
-          ) : (
-            <div className="overflow-x-auto rounded-panel bg-surface-900">
-              <table className="w-full text-sm">
-                <caption className="sr-only">{MODE_INFO[mode].name} ratings, best first</caption>
-                <thead>
-                  <tr className="text-left text-xs text-ink-muted">
-                    <th scope="col" className="py-3 pr-3 pl-4 font-medium">
-                      Rank
-                    </th>
-                    <th scope="col" className="py-3 pr-3 font-medium">
-                      Player
-                    </th>
-                    <th scope="col" className="py-3 pr-3 text-right font-medium">
-                      Rating
-                    </th>
-                    <th scope="col" className="py-3 pr-4 text-right font-medium">
-                      W–L
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {load.data.entries.map((entry) => (
-                    <Row
-                      key={entry.username}
-                      entry={entry}
-                      mine={entry.username === account?.username}
-                    />
-                  ))}
-                  {myRank && !listed && (
-                    <>
-                      <tr aria-hidden className="border-t border-surface-700">
-                        <td colSpan={4} className="py-1 text-center text-ink-subtle">
-                          ⋯
-                        </td>
-                      </tr>
-                      <Row entry={myRank.entry} mine />
-                    </>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </>
-      )}
+            <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
+              Try again
+            </Button>
+          </div>
+        )}
+
+        {load.status === "ready" && (
+          <>
+            <MyStanding data={load.data} />
+            {load.data.entries.length === 0 ? (
+              <p className="rounded-panel bg-surface-900 p-6 text-ink-muted">
+                No one is ranked in {MODE_INFO[mode].name} yet. Players show up after{" "}
+                {LEADERBOARD_MIN_PLAYED} rated matches.
+              </p>
+            ) : (
+              <div className="overflow-x-auto rounded-panel bg-surface-900">
+                <table className="w-full text-sm">
+                  <caption className="sr-only">{MODE_INFO[mode].name} ratings, best first</caption>
+                  <thead>
+                    <tr className="text-left text-xs text-ink-muted">
+                      <th scope="col" className="py-3 pr-3 pl-4 font-medium">
+                        Rank
+                      </th>
+                      <th scope="col" className="py-3 pr-3 font-medium">
+                        Player
+                      </th>
+                      <th scope="col" className="py-3 pr-3 text-right font-medium">
+                        Rating
+                      </th>
+                      <th scope="col" className="py-3 pr-4 text-right font-medium">
+                        W–L
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {load.data.entries.map((entry) => (
+                      <Row
+                        key={entry.username}
+                        entry={entry}
+                        mine={entry.username === account?.username}
+                      />
+                    ))}
+                    {myRank && !listed && (
+                      <>
+                        <tr aria-hidden className="border-t border-surface-700">
+                          <td colSpan={4} className="py-1 text-center text-ink-subtle">
+                            ⋯
+                          </td>
+                        </tr>
+                        <Row entry={myRank.entry} mine />
+                      </>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
+        )}
+      </div>
     </main>
   );
 }
