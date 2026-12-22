@@ -112,7 +112,7 @@ Inside a room, phones are used **sideways** (#151). An upright phone (`phone-por
 
 | Screen                           | Phone (≥ 360 px)                                                  | Desktop                                           |
 | -------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------- |
-| Landing                          | Create and join stacked                                           | Side by side                                      |
+| Landing                          | Create and join stacked; nav links behind a Menu button           | Side by side; nav links inline                    |
 | Join                             | One column form                                                   | Same, centered, max ~28 rem                       |
 | Jam / Chaos studio               | Header wraps; grid scrolls sideways inside its panel; tool dock along the bottom, open tool under the grid | Grid full width (up to `max-w-screen-2xl`); tool dock on the left edge, icons magnify on hover with a name tag |
 | Duel / Team lobby                | Sides stacked                                                     | Sides side by side                                |
