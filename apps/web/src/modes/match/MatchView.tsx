@@ -1,5 +1,5 @@
 import type { MatchResultsPayload } from "@beatroom/shared";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { StoreApi } from "zustand/vanilla";
 import { getAudioEngine } from "../../audio";
@@ -11,6 +11,7 @@ import { ShareDialog } from "../../components/room/ShareDialog";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { cx } from "../../components/ui/cx";
+import { useKeepFocus } from "../../components/ui/useKeepFocus";
 import { clockStore, serverNow, type ClockStore } from "../../store/clockStore";
 import {
   matchStore,
@@ -101,6 +102,9 @@ export function MatchView({
   const spectator = me.role === "spectator";
   const serverClock = useCallback(() => serverNow(clock, now), [clock, now]);
   const phase = useMatchStore(selectPhase);
+  // Each phase replaces the last one's controls.
+  const mainRef = useRef<HTMLElement>(null);
+  useKeepFocus(mainRef, phase);
   const phaseEndsAt = useMatchStore(selectPhaseEndsAt);
   const theme = useMatchStore(selectTheme);
   const buildEndsAt = useMatchStore(selectBuildEndsAt);
@@ -187,7 +191,11 @@ export function MatchView({
       </header>
       <ShareDialog open={shareOpen} onClose={() => setShareOpen(false)} roomCode={roomCode} />
 
-      <main className="flex flex-1 flex-col justify-center">
+      <main
+        ref={mainRef}
+        tabIndex={-1}
+        className="flex flex-1 flex-col justify-center outline-none"
+      >
         {phase === "lobby" && (
           <Lobby
             mode={mode}

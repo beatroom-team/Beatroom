@@ -1,10 +1,28 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import type * as FramerMotion from "framer-motion";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { SLOW_CREATE_MS } from "../landing/useDelayedFlag";
 import { RoomsApiError, createLocalRoomsApi, type RoomsApi } from "../net/roomsApi";
 import { renderApp } from "../test/renderApp";
 
+const motion = vi.hoisted(() => ({ reduce: false }));
+vi.mock("framer-motion", async (importOriginal) => ({
+  ...(await importOriginal<typeof FramerMotion>()),
+  useReducedMotion: () => motion.reduce,
+}));
+afterEach(() => {
+  motion.reduce = false;
+});
+
 describe("Landing", () => {
+  it.each([true, false])("animates the story copy unless motion is reduced (%s, #61)", (reduce) => {
+    motion.reduce = reduce;
+    renderApp("/", createLocalRoomsApi());
+    // The second chapter has not arrived yet, so its copy waits blurred.
+    const body = within(screen.getByRole("main")).getByText(/^Every step someone lights/);
+    expect(body.style.filter === "").toBe(reduce);
+  });
+
   it("creates a room with the picked mode and opens it", async () => {
     const api = createLocalRoomsApi(() => 0);
     const createRoom = vi.spyOn(api, "createRoom");

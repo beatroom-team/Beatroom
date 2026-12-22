@@ -245,28 +245,30 @@ export function ChaosView({ roomCode, me, now = serverClock }: ChaosViewProps) {
 
       {ended ? (
         // The round is over: the outcome screen (#139, plan §2.5) takes over the page.
-        <Outcome
-          mode="chaos"
-          record={{ name: recordName, bpm, tracks, notes: keys?.notes ?? [] }}
-          review={finished?.review ?? chaos?.review}
-          people={people}
-          colorFor={colorFor}
-          playheadStep={playheadStep}
-          playing={status !== "stopped"}
-          canControl={me.role === "player"}
-          onPlay={onPlay}
-          onStop={onStop}
-          onExport={() => downloadText(beatFileName(roomCode), beatToJson(roomStore.getState()))}
-          onExportWav={() => exportRoomWav("main")}
-        >
-          {me.role === "player" && !finished && (
-            <div className="flex justify-center">
-              <Button variant="secondary" size="sm" onClick={() => setNaming(true)}>
-                Name this record
-              </Button>
-            </div>
-          )}
-        </Outcome>
+        <main>
+          <Outcome
+            mode="chaos"
+            record={{ name: recordName, bpm, tracks, notes: keys?.notes ?? [] }}
+            review={finished?.review ?? chaos?.review}
+            people={people}
+            colorFor={colorFor}
+            playheadStep={playheadStep}
+            playing={status !== "stopped"}
+            canControl={me.role === "player"}
+            onPlay={onPlay}
+            onStop={onStop}
+            onExport={() => downloadText(beatFileName(roomCode), beatToJson(roomStore.getState()))}
+            onExportWav={() => exportRoomWav("main")}
+          >
+            {me.role === "player" && !finished && (
+              <div className="flex justify-center">
+                <Button variant="secondary" size="sm" onClick={() => setNaming(true)}>
+                  Name this record
+                </Button>
+              </div>
+            )}
+          </Outcome>
+        </main>
       ) : (
         <EventBanner event={chaos?.lastEvent ?? null} now={now} />
       )}

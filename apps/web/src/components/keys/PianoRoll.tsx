@@ -74,7 +74,7 @@ const RollRow = memo(function RollRow({
           "relative flex h-[calc(var(--spacing-cell)*0.66)] w-24 shrink-0 items-center justify-end rounded-r-[4px] pr-2 font-mono text-[11px]",
           "border-y border-r border-black/25 bg-gradient-to-r from-[#bdb5a5] via-[#efe8da] to-[#fbf7ee]",
           "shadow-[inset_-4px_0_0_rgb(255_255_255/0.6),inset_0_-2px_0_rgb(0_0_0/0.12),3px_0_4px_-2px_rgb(0_0_0/0.6)]",
-          octave ? "font-bold text-surface-900" : "text-surface-900/60",
+          octave ? "font-bold text-surface-900" : "text-surface-900/75",
         )}
       >
         {blackKeyAbove(pitch) && (
@@ -204,7 +204,7 @@ export function PianoRoll({
         // A piano-roll window: keyboard on the left, a continuous note grid on the right.
         "flex max-w-full flex-col overflow-x-auto select-none rounded-[6px] border border-black/60 bg-[#1d1b19] p-2",
         "shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_6px_16px_-8px_rgb(0_0_0/0.8)]",
-        muted && "opacity-40",
+        muted && "[&_[role=gridcell]]:opacity-40",
         className,
       )}
     >

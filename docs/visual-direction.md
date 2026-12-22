@@ -75,6 +75,8 @@ The player colors are far apart in hue, so four people on one Wild Card grid sta
 
 Every text/background pair the components use passes WCAG AA (4.5:1). Text on a light fill is always `surface-950`, never white. [`contrast.test.ts`](../apps/web/src/components/ui/contrast.test.ts) checks this against `index.css`. If you change a color and it fails, pick a different value; don't loosen the test.
 
+A muted track dims only its steps, never its name. Badge fills are 15% of their tone, so the text on them keeps 4.5:1.
+
 ## 3. Type
 
 Two web fonts, linked in `index.html` (to be self-hosted before launch), with system fallbacks:
@@ -99,14 +101,14 @@ Section labels inside panels are small and quiet (`text-sm font-semibold text-in
 - Under 200 ms for UI feedback, 300 ms at most (guide §6.4). Ease out; no overshoot on controls.
 - A step lights up by fading in with a slight scale. The playhead moves in time with the music; it never animates on its own clock.
 - Event banners in Chaos are the one place with personality: each type enters differently (slide, drop, flip).
-- `prefers-reduced-motion`: framer-motion animations are reduced (`MotionConfig reducedMotion="user"`), CSS transitions are cut to ~0, the visualizer freezes, live cursors jump instead of gliding and the landing page's snow is not drawn.
+- `prefers-reduced-motion`: framer-motion animations are reduced (`MotionConfig reducedMotion="user"`), CSS transitions are cut to ~0, the visualizer freezes, live cursors jump instead of gliding the landing page's snow is not drawn and its story chapters swap in place, without wipes and blurs.
 - **Landing backdrop.** Behind the landing page sits a music studio at night, drawn in SVG ([`landing/StudioBackdrop.tsx`](../apps/web/src/landing/StudioBackdrop.tsx)): acoustic panels, monitors, speakers, a mixing desk and warm lamps on black. It is blurred and darkened so it reads as a room and never competes with the groovebox or the text; panels stay opaque on top of it. In December and January light snow falls over it ([`landing/Snow.tsx`](../apps/web/src/landing/Snow.tsx)) and pauses in hidden tabs.
 
 ## 6. Layout and screens
 
 Mobile-first. The breakpoints are Tailwind's: `sm` 640, `md` 768, `lg` 1024, `xl` 1280.
 
-Inside a room, phones are used **sideways** (#151). An upright phone (`phone-portrait`: portrait and under 600 px wide) sees a full-screen prompt to turn it, with a Stay upright way out. A sideways phone (`phone-landscape`: landscape and at most 500 px tall) gets `--spacing-cell` of 1.75 rem and narrower track names, so the grid scrolls sideways much less. Both variants are defined in `index.css`.
+Inside a room, phones are used **sideways** (#151). An upright phone (`phone-portrait`: portrait and under 600 px wide) sees a full-screen prompt to turn it, with a Stay upright way out. Spectators don't: they watch and vote upright (#61). A sideways phone (`phone-landscape`: landscape and at most 500 px tall) gets `--spacing-cell` of 1.75 rem and narrower track names, so the grid scrolls sideways much less. Both variants are defined in `index.css`.
 
 | Screen                           | Phone (≥ 360 px)                                                  | Desktop                                           |
 | -------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------- |
@@ -124,5 +126,6 @@ Rules that apply everywhere:
 
 - The page never scrolls sideways. Only the grid may scroll horizontally, inside its panel.
 - Headers wrap instead of overflowing.
-- Touch targets are at least 44 px.
+- Touch targets are at least 44 px. Text links and sliders, which are thinner, are at least 24 px tall.
+- Every page has one `<main>`, one `<h1>` and its own browser tab title (`usePageTitle`). When a screen replaces another, focus moves to the new one (`useKeepFocus`).
 - Spectators can do everything on a phone: watch, listen, vote, see results.

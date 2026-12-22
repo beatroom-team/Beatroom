@@ -153,6 +153,25 @@ describe("Room", () => {
     );
   });
 
+  it("asks players, not spectators, to turn an upright phone (#61)", async () => {
+    renderApp("/room/k7x2mq", createLocalRoomsApi());
+    await joinAs("Jury", "spectator");
+    await screen.findByRole("grid", { name: "Shared grid" });
+    expect(screen.queryByTestId("rotate-prompt")).not.toBeInTheDocument();
+    cleanup();
+
+    renderApp("/room/k7x2mq", createLocalRoomsApi());
+    await joinAs("Arda");
+    await screen.findByRole("grid", { name: "Shared grid" });
+    expect(screen.getByTestId("rotate-prompt")).toBeInTheDocument();
+  });
+
+  it("names the browser tab after the room (#61)", async () => {
+    renderApp("/room/k7x2mq", createLocalRoomsApi());
+    await screen.findByRole("textbox", { name: "Nickname" });
+    expect(document.title).toBe("Open Floor room k7x2mq · Beatroom");
+  });
+
   it("accepts room links typed in capitals", async () => {
     renderApp("/room/K7X2MQ", createLocalRoomsApi());
     expect(await screen.findByRole("heading", { name: "Join room k7x2mq" })).toBeInTheDocument();

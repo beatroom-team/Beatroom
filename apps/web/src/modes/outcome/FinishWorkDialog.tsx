@@ -54,7 +54,6 @@ export function FinishWorkDialog({ open, suggestion, onFinish, onClose }: Finish
           }}
           hint={`Up to ${RECORD_NAME_MAX} characters`}
           error={error}
-          autoFocus
           autoComplete="off"
         />
         <div className="flex justify-end gap-2">

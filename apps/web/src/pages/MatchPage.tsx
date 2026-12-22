@@ -12,6 +12,7 @@ import { getConfig } from "../config";
 import { SIDE_COLOR, sideName } from "../modes/match/lobbyRules";
 import { CRITERIA, formatPoints } from "../modes/match/scoreDisplay";
 import { SideTag } from "../modes/match/sideIdentity";
+import { usePageTitle } from "./usePageTitle";
 import { createHttpProfileApi, type ProfileApi } from "../net/profileApi";
 
 type Load =
@@ -94,6 +95,7 @@ export function MatchPage({ api: injected }: MatchPageProps) {
   const [api] = useState(() => injected ?? createHttpProfileApi(getConfig().serverUrl));
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
+  usePageTitle(load.status === "ready" ? `Match: ${load.match.theme.title}` : "Match");
 
   useEffect(() => {
     let current = true;
@@ -120,13 +122,14 @@ export function MatchPage({ api: injected }: MatchPageProps) {
       <header className="flex items-center gap-4">
         <Link
           to="/"
-          className="text-sm text-ink-muted underline-offset-4 hover:text-ink hover:underline"
+          className="py-1 text-sm text-ink-muted underline-offset-4 hover:text-ink hover:underline"
         >
           ← Beatroom
         </Link>
         <AccountButton className="ml-auto" />
       </header>
 
+      {load.status !== "ready" && <h1 className="font-display text-3xl font-bold">Match</h1>}
       {load.status === "loading" && (
         <p role="status" className="text-ink-muted">
           Loading the match…

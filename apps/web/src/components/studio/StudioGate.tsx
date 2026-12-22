@@ -67,11 +67,26 @@ export interface StudioGateProps extends StudioAudio {
   children: ReactNode;
 }
 
+const focusOnMount = (element: HTMLElement | null) => element?.focus({ preventScroll: true });
+
 /** "Enter studio" gate and loading screen in front of every mode (#17, plan §6.1). */
 export function StudioGate({ roomCode, mode, unlock, load, children }: StudioGateProps) {
   const [state, enter] = useStudioGate({ unlock, load });
 
-  if (state.status === "ready") return <>{children}</>;
+  if (state.status === "ready") {
+    // The button that had focus is gone: start keyboard and screen reader users here (#61).
+    return (
+      <div
+        ref={focusOnMount}
+        tabIndex={-1}
+        role="group"
+        aria-label={`${mode} studio`}
+        className="outline-none"
+      >
+        {children}
+      </div>
+    );
+  }
 
   const starting = state.status === "unlocking" || state.status === "loading";
   const percent = state.status === "loading" ? Math.round(state.progress * 100) : 0;
@@ -136,7 +151,8 @@ export function StudioGate({ roomCode, mode, unlock, load, children }: StudioGat
                   {state.message}
                 </p>
               )}
-              <Button size="lg" className="w-full" onClick={enter}>
+              {/* The join form (or the loading bar) had focus and is gone (#61). */}
+              <Button size="lg" className="w-full" onClick={enter} autoFocus>
                 {state.status === "error" ? "Try again" : "Enter studio"}
               </Button>
             </motion.div>
