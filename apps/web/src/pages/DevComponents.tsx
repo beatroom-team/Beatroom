@@ -178,6 +178,18 @@ function OutcomeDemo({ bpm }: { bpm: number }) {
           { step: 10, pitch: 69, by: "emir" },
         ],
       }}
+      review={{
+        text: "The groove has found its feet. One more track with its own pattern would round it out. The energy sits comfortably in the middle.",
+        ratings: {
+          groove: {
+            value: 4,
+            reason: "Kick on 1, 5, 9 and 13, snare on 5 and 13, 0% of hits offbeat",
+          },
+          variety: { value: 4, reason: "4 of 7 tracks active, 4 different patterns" },
+          melody: { value: 3, reason: "3 notes over 3 pitches, with small leaps" },
+          energy: { value: 2, reason: "Hi-hat on 16 of 32 steps at 120 BPM" },
+        },
+      }}
       people={[
         { id: "arda", nickname: "Arda", color: demoColorFor("arda") },
         { id: "emir", nickname: "Emir", color: demoColorFor("emir") },

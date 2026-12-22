@@ -252,6 +252,7 @@ describe("JamView", () => {
       }),
     );
     expect(screen.getByRole("heading", { name: "Night Drive" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Beat review" })).toHaveTextContent("Tight work.");
     expect(screen.queryByRole("grid", { name: "Shared grid" })).not.toBeInTheDocument();
     // The header no longer offers it (the dialog fades out on its own).
     expect(

@@ -107,10 +107,11 @@ describe("ChaosView (#188)", () => {
     expect(screen.getByRole("rowheader", { name: "Kick (Bob's)" })).toBeInTheDocument();
 
     act(() => {
-      chaosStore.getState().receiveEnded();
+      chaosStore.getState().receiveEnded(reviewOf("Wild."));
     });
     const title = screen.getByRole("heading", { name: /^Wild Card Session · / });
     expect(screen.getByRole("region", { name: title.textContent ?? "" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Beat review" })).toHaveTextContent("Wild.");
     expect(screen.getByRole("button", { name: "Export JSON" })).toBeInTheDocument();
     fakeAudioEngine.exportWav.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "Export WAV" }));
@@ -170,7 +171,7 @@ describe("ChaosView (#188)", () => {
     expect(screen.queryByRole("button", { name: "Name this record" })).not.toBeInTheDocument();
 
     act(() => {
-      chaosStore.getState().receiveEnded();
+      chaosStore.getState().receiveEnded(reviewOf("Wild."));
     });
     fireEvent.click(screen.getByRole("button", { name: "Name this record" }));
     const dialog = screen.getByRole("dialog", { name: "Finish work" });
@@ -190,6 +191,7 @@ describe("ChaosView (#188)", () => {
       }),
     );
     expect(screen.getByRole("heading", { name: "Chaos Theory" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Beat review" })).toHaveTextContent("Named.");
     expect(screen.queryByRole("button", { name: "Name this record" })).not.toBeInTheDocument();
   });
 });

@@ -366,6 +366,7 @@ function MatchResults({
     <Outcome
       mode={mode}
       record={record}
+      review={results.reviews[view]}
       people={people}
       colorFor={colorFor}
       playheadStep={transport.playing ? playheadStep : null}

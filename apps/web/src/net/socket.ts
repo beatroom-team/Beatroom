@@ -177,7 +177,7 @@ export function createSocketClient({
   socket.on(EVENTS.OWNERSHIP_CHANGED, (event) => chaosActions().receiveOwnership(event.ownership));
   socket.on(EVENTS.CHAOS_ENDED, (event) => {
     actions().receiveChaosEnded(event.finalGrid);
-    chaosActions().receiveEnded();
+    chaosActions().receiveEnded(event.review);
   });
   socket.on(EVENTS.ERROR, (error) => {
     if (!joining) {

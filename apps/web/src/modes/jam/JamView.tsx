@@ -215,6 +215,7 @@ export function JamView({
         <Outcome
           mode="jam"
           record={{ name: finished.name, bpm, tracks, notes: keys?.notes ?? NO_NOTES }}
+          review={finished.review}
           people={people}
           colorFor={colorFor}
           playheadStep={playheadStep}
