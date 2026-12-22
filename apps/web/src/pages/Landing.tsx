@@ -41,7 +41,7 @@ const CHAPTERS = [
   },
   {
     label: "02 · The grid",
-    title: ["Sixteen steps.", "Four hands on them."],
+    title: ["Thirty-two steps.", "Four hands on them."],
     body: "Every step someone lights shows up for the whole room in their color, on the next beat.",
     cta: false,
   },
