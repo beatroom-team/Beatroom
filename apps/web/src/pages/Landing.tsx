@@ -9,12 +9,15 @@ import {
   type ReactNode,
 } from "react";
 import { useReducedMotion } from "framer-motion";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { ModePicker, MODE_INFO } from "../components/room/ModePicker";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import { cx } from "../components/ui/cx";
 import { ConsoleScene } from "../landing/ConsoleScene";
+import { MobileMenu } from "../landing/MobileMenu";
+import { NavLink } from "../landing/NavLink";
+import { NAV_LINKS } from "../landing/navLinks";
 import { Snow } from "../landing/Snow";
 import { StudioBackdrop } from "../landing/StudioBackdrop";
 import { ModePreview } from "../landing/ModePreviews";
@@ -107,7 +110,7 @@ const ctaPrimary =
 const ctaSecondary =
   "landing-label inline-flex min-h-11 items-center justify-center rounded-[4px] border border-ink/35 px-5";
 const panel =
-  "landing-reveal flex flex-col gap-5 rounded-[6px] bg-surface-900 p-8 shadow-[inset_0_0_0_1px_rgb(239_232_218/0.1)] md:p-10";
+  "landing-reveal flex flex-col gap-5 rounded-[6px] bg-surface-900 p-6 shadow-[inset_0_0_0_1px_rgb(239_232_218/0.1)] sm:p-8 md:p-10";
 
 /** Tracks progress through the pinned story section; re-renders only when it moves. */
 function useStoryProgress() {
@@ -183,7 +186,7 @@ export function Landing() {
       <StudioBackdrop className="fixed inset-0 -z-20" />
       <Snow className="fixed inset-0 -z-10" />
       <nav aria-label="Main" className="sticky top-0 z-20 border-b border-ink/5 bg-surface-800/90">
-        <div className="mx-auto flex max-w-[1320px] items-center gap-6 px-6 py-3.5 md:px-8">
+        <div className="mx-auto flex max-w-[1320px] items-center gap-2 px-4 py-3.5 sm:gap-6 sm:px-6 md:px-8">
           <a
             href="#top"
             className="font-display border-[1.5px] border-ink px-2 py-1 text-base leading-none font-extrabold"
@@ -193,23 +196,24 @@ export function Landing() {
             ROOM
           </a>
           <div className="landing-label hidden flex-1 justify-center gap-7 md:flex">
-            <a href="#modes" className="py-1 hover:text-[var(--brass)]">
-              Modes
-            </a>
-            <a href="#how" className="py-1 hover:text-[var(--brass)]">
-              How it works
-            </a>
-            <a href="#start" className="py-1 hover:text-[var(--brass)]">
-              Join a room
-            </a>
-            <Link to="/leaderboard" className="py-1 hover:text-[var(--brass)]">
-              Leaderboard
-            </Link>
+            {NAV_LINKS.map((link) => (
+              <NavLink
+                key={link.to}
+                to={link.to}
+                label={link.label}
+                className="py-1 hover:text-[var(--brass)]"
+              />
+            ))}
           </div>
-          <AccountButton className="ml-auto" />
-          <a href="#start" className={cx(ctaPrimary, "min-h-10")}>
-            Start a room
+          <AccountButton className="ml-auto max-md:whitespace-nowrap" />
+          <a
+            href="#start"
+            aria-label="Start a room"
+            className={cx(ctaPrimary, "min-h-10 max-sm:px-3 max-md:whitespace-nowrap")}
+          >
+            Start<span className="hidden sm:inline"> a room</span>
           </a>
+          <MobileMenu />
         </div>
       </nav>
 
@@ -378,7 +382,7 @@ export function Landing() {
           </ol>
         </section>
 
-        <div id="start" className="mx-auto max-w-[1320px] px-6 pb-28 md:px-8">
+        <div id="start" className="mx-auto max-w-[1320px] scroll-mt-20 px-6 pb-28 md:px-8">
           <div className="grid gap-4 md:grid-cols-[3fr_2fr]">
             <section aria-labelledby="create-title" className={panel}>
               <p className="landing-label text-ink-subtle">Start</p>
@@ -395,7 +399,11 @@ export function Landing() {
               </p>
             </section>
 
-            <section aria-labelledby="join-room-title" className={panel}>
+            <section
+              id="join"
+              aria-labelledby="join-room-title"
+              className={cx(panel, "scroll-mt-20")}
+            >
               <p className="landing-label text-ink-subtle">Got a code?</p>
               <h2 id="join-room-title" className="font-display text-[34px] font-semibold">
                 Join a room
