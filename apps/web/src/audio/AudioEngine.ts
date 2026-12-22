@@ -9,22 +9,23 @@ import {
 } from "@beatroom/shared";
 import {
   Channel,
+  Compressor,
   FeedbackDelay,
   Filter,
   Gain,
+  Limiter,
   OfflineContext,
   Player,
-  PolySynth,
   Reverb,
+  Sampler,
   Sequence,
-  Synth,
+  ToneAudioBuffer,
   getContext,
   getDraw,
   getTransport,
   now as toneNow,
   start as toneStart,
   type BaseContext,
-  type ToneAudioBuffer,
 } from "tone";
 import type { GridId, RoomState } from "../store/roomState";
 import {
@@ -39,11 +40,15 @@ import {
   type SequencerGrid,
 } from "./sequencer";
 import {
+  KEYS_ATTACK_SEC,
   KEYS_NOTE_DURATION,
+  KEYS_PIANO_URLS,
   KEYS_PREVIEW_SEC,
-  KEYS_SYNTH_OPTIONS,
+  KEYS_RELEASE_SEC,
   KEYS_VELOCITY,
   KEYS_VOICE_DB,
+  MASTER_COMPRESSOR_OPTIONS,
+  MASTER_LIMITER_DB,
 } from "./keysVoice";
 import {
   DEFAULT_MIX,
@@ -102,6 +107,8 @@ export interface AudioEngineDeps {
   getOffset?: () => number;
   /** Sample URL per track id. Defaults to /samples/<id>.wav. */
   urls?: ReadonlyMap<string, string>;
+  /** Multi-sample piano URLs per pitch name. Defaults to Salamander Grand Piano notes. */
+  pianoUrls?: Readonly<Record<string, string>>;
   /** The page and window the resume watcher listens to (#32). Default: the real ones. */
   doc?: VisibilityDoc;
   win?: ListenerTarget;
@@ -173,15 +180,21 @@ interface TrackChain extends MixNodes {
   player: Player;
 }
 
-/** The keys track (plan §2.4): a PolySynth into the same mix nodes as a drum track. */
+/** The keys track (plan §2.4): a piano Sampler into the same mix nodes as a drum track. */
 interface KeysChain extends MixNodes {
-  synth: PolySynth;
+  synth: Sampler;
 }
 
 /** The send effects every track shares: six tracks, one reverb, one delay. */
 interface SharedEffects {
   reverb: Reverb;
   delay: FeedbackDelay;
+}
+
+/** Master bus: light glue compression into a -1 dB limiter before the destination. */
+interface MasterBus {
+  compressor: Compressor;
+  limiter: Limiter;
 }
 
 /** What a step plays on: the live chains, or the export's offline copies of them. */
@@ -198,21 +211,41 @@ function inContext(context: BaseContext | undefined): { context?: BaseContext } 
   return context ? { context } : {};
 }
 
-/** The shared reverb and delay, the delay synced to an eighth note at `bpm`. */
-function buildEffects(bpm: number, context?: BaseContext): SharedEffects {
+/** Builds the master glue bus: Compressor → Limiter(-1 dB) → destination. */
+function buildMaster(context?: BaseContext): MasterBus {
+  const limiter = new Limiter({
+    threshold: MASTER_LIMITER_DB,
+    ...inContext(context),
+  }).toDestination();
+  const compressor = new Compressor({
+    ...MASTER_COMPRESSOR_OPTIONS,
+    ...inContext(context),
+  }).connect(limiter);
+  return { compressor, limiter };
+}
+
+/** The shared reverb and delay, the delay synced to an eighth note at `bpm`, routed into master. */
+function buildEffects(bpm: number, master: MasterBus, context?: BaseContext): SharedEffects {
   return {
-    reverb: new Reverb({ decay: REVERB_DECAY_SEC, wet: 1, ...inContext(context) }).toDestination(),
+    reverb: new Reverb({ decay: REVERB_DECAY_SEC, wet: 1, ...inContext(context) }).connect(
+      master.compressor,
+    ),
     delay: new FeedbackDelay({
       delayTime: eighthNoteSec(bpm),
       feedback: DELAY_FEEDBACK,
       wet: 1,
       ...inContext(context),
-    }).toDestination(),
+    }).connect(master.compressor),
   };
 }
 
-/** Builds one track's mix nodes with `mix` (see `MixNodes`). */
-function buildMix(mix: MixValues, effects: SharedEffects, context?: BaseContext): MixNodes {
+/** Builds one track's mix nodes with `mix` (see `MixNodes`), routed into the master bus. */
+function buildMix(
+  mix: MixValues,
+  effects: SharedEffects,
+  master: MasterBus,
+  context?: BaseContext,
+): MixNodes {
   const nodes: MixNodes = {
     filter: new Filter({
       type: "lowpass",
@@ -223,7 +256,7 @@ function buildMix(mix: MixValues, effects: SharedEffects, context?: BaseContext)
       volume: mix.volume,
       mute: mix.muted,
       ...inContext(context),
-    }).toDestination(),
+    }).connect(master.compressor),
     reverbSend: new Gain({ gain: mix.effects.reverbWet, ...inContext(context) }).connect(
       effects.reverb,
     ),
@@ -241,20 +274,32 @@ function buildMix(mix: MixValues, effects: SharedEffects, context?: BaseContext)
 function buildChain(
   mix: MixValues,
   effects: SharedEffects,
+  master: MasterBus,
   context?: BaseContext,
   buffer?: ToneAudioBuffer,
 ): TrackChain {
   const player = new Player({ ...(buffer ? { url: buffer } : {}), ...inContext(context) });
-  const chain: TrackChain = { player, ...buildMix(mix, effects, context) };
+  const chain: TrackChain = { player, ...buildMix(mix, effects, master, context) };
   chain.player.connect(chain.filter);
   return chain;
 }
 
-/** Builds the keys chain: a soft PolySynth into the keys mix nodes (see `KeysChain`). */
-function buildKeysChain(mix: MixValues, effects: SharedEffects, context?: BaseContext): KeysChain {
-  const synth = new PolySynth({ voice: Synth, options: KEYS_SYNTH_OPTIONS, ...inContext(context) });
+/** Builds the keys chain: a multi-sampled Salamander Grand Piano Sampler into the keys mix nodes. */
+function buildKeysChain(
+  mix: MixValues,
+  effects: SharedEffects,
+  master: MasterBus,
+  context?: BaseContext,
+  buffers: Readonly<Record<string, ToneAudioBuffer>> = {},
+): KeysChain {
+  const synth = new Sampler({
+    urls: { ...buffers },
+    attack: KEYS_ATTACK_SEC,
+    release: KEYS_RELEASE_SEC,
+    ...inContext(context),
+  });
   synth.volume.value = KEYS_VOICE_DB;
-  const chain: KeysChain = { synth, ...buildMix(mix, effects, context) };
+  const chain: KeysChain = { synth, ...buildMix(mix, effects, master, context) };
   chain.synth.connect(chain.filter);
   return chain;
 }
@@ -281,6 +326,11 @@ function playGridStep(
 function disposeEffects(effects: SharedEffects): void {
   effects.reverb.dispose();
   effects.delay.dispose();
+}
+
+function disposeMaster(master: MasterBus): void {
+  master.compressor.dispose();
+  master.limiter.dispose();
 }
 
 function disposeMix(chain: MixNodes): void {
@@ -316,9 +366,12 @@ export class AudioEngine {
   private readonly now: () => number;
   private readonly getOffset: () => number;
   private readonly urls: ReadonlyMap<string, string>;
+  private readonly pianoUrls: Readonly<Record<string, string>>;
   private readonly chains = new Map<string, TrackChain>();
+  private pianoBuffers: Record<string, ToneAudioBuffer> = {};
   private keysChain: KeysChain | null = null;
   private effects: SharedEffects | null = null;
+  private master: MasterBus | null = null;
   /** Latest clamped mix per track id, kept before load() so load() builds with it. */
   private readonly mixes = new Map<string, MixValues>();
   private sequence: Sequence<number> | null = null;
@@ -356,6 +409,7 @@ export class AudioEngine {
     now,
     getOffset = () => 0,
     urls = sampleUrls(),
+    pianoUrls = KEYS_PIANO_URLS,
     doc = globalThis.document,
     win = globalThis.window,
     onLoaded = () => {},
@@ -364,6 +418,7 @@ export class AudioEngine {
     this.now = now;
     this.getOffset = getOffset;
     this.urls = urls;
+    this.pianoUrls = pianoUrls;
     this.doc = doc;
     this.win = win;
     this.onLoaded = onLoaded;
@@ -395,13 +450,16 @@ export class AudioEngine {
       return;
     }
     onProgress(0);
-    const effects = buildEffects(this.bpm);
+    const master = buildMaster();
+    const effects = buildEffects(this.bpm, master);
     const created = new Map<string, TrackChain>();
     for (const id of this.urls.keys()) {
-      created.set(id, buildChain(this.mixes.get(id) ?? DEFAULT_MIX, effects));
+      created.set(id, buildChain(this.mixes.get(id) ?? DEFAULT_MIX, effects, master));
     }
-    const keys = buildKeysChain(this.mixes.get(KEYS_TRACK_ID) ?? DEFAULT_MIX, effects);
 
+    const pianoEntries = Object.entries(this.pianoUrls);
+    const totalFiles = this.urls.size + pianoEntries.length;
+    const loadedPiano: Record<string, ToneAudioBuffer> = {};
     const errors: Error[] = [];
     let loaded = 0;
     const reverbReady = effects.reverb.ready.catch((cause: unknown) => {
@@ -413,23 +471,45 @@ export class AudioEngine {
         try {
           await created.get(id)?.player.load(url);
           loaded += 1;
-          onProgress(loaded / this.urls.size);
+          onProgress(loaded / totalFiles);
         } catch (cause) {
           errors.push(new Error(`Couldn't load the ${id} sound (${url}).`, { cause }));
+        }
+      }),
+      ...pianoEntries.map(async ([note, url]) => {
+        const buffer = new ToneAudioBuffer();
+        try {
+          await buffer.load(url);
+          loadedPiano[note] = buffer;
+          loaded += 1;
+          onProgress(loaded / totalFiles);
+        } catch (cause) {
+          buffer.dispose();
+          errors.push(new Error(`Couldn't load the piano ${note} sound (${url}).`, { cause }));
         }
       }),
     ]);
     const [firstError] = errors;
     if (firstError) {
       created.forEach(disposeChain);
-      disposeKeys(keys);
+      Object.values(loadedPiano).forEach((buffer) => buffer.dispose());
       disposeEffects(effects);
+      disposeMaster(master);
       throw firstError;
     }
 
+    const keys = buildKeysChain(
+      this.mixes.get(KEYS_TRACK_ID) ?? DEFAULT_MIX,
+      effects,
+      master,
+      undefined,
+      loadedPiano,
+    );
     created.forEach((chain, id) => this.chains.set(id, chain));
+    this.pianoBuffers = loadedPiano;
     this.keysChain = keys;
     this.effects = effects;
+    this.master = master;
     getTransport().bpm.value = this.bpm;
     this.sequence = new Sequence<number>(
       (time, step) => this.onStep(time, step),
@@ -709,9 +789,15 @@ export class AudioEngine {
       disposeKeys(this.keysChain);
       this.keysChain = null;
     }
+    Object.values(this.pianoBuffers).forEach((buffer) => buffer.dispose());
+    this.pianoBuffers = {};
     if (this.effects) {
       disposeEffects(this.effects);
       this.effects = null;
+    }
+    if (this.master) {
+      disposeMaster(this.master);
+      this.master = null;
     }
     this.emit(null);
     this.listeners.clear();
@@ -761,7 +847,8 @@ export class AudioEngine {
     const plan = planExport(beat);
     const { grid } = beat;
     const context = new OfflineContext(EXPORT_CHANNELS, plan.durationSec, EXPORT_SAMPLE_RATE);
-    const effects = buildEffects(plan.bpm, context);
+    const master = buildMaster(context);
+    const effects = buildEffects(plan.bpm, master, context);
     const chains = new Map<string, TrackChain>();
     const instruments: Instruments = { chains, keys: null };
     let sequence: Sequence<number> | null = null;
@@ -771,11 +858,11 @@ export class AudioEngine {
         if (!live || chains.has(track.id)) continue;
         chains.set(
           track.id,
-          buildChain(clampTrackMix(track), effects, context, live.player.buffer),
+          buildChain(clampTrackMix(track), effects, master, context, live.player.buffer),
         );
       }
       const keysMix = grid.keys ? clampTrackMix(grid.keys) : DEFAULT_MIX;
-      instruments.keys = buildKeysChain(keysMix, effects, context);
+      instruments.keys = buildKeysChain(keysMix, effects, master, context, this.pianoBuffers);
       await effects.reverb.ready;
 
       // Half a step of slack, so float error on the first step past the end can't sound.
@@ -804,6 +891,7 @@ export class AudioEngine {
       chains.forEach(disposeChain);
       if (instruments.keys) disposeKeys(instruments.keys);
       disposeEffects(effects);
+      disposeMaster(master);
       context.dispose();
     }
   }
