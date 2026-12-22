@@ -14,7 +14,7 @@ import {
   type DockToolId,
 } from "../../components/dock";
 import { PianoRoll, pitchUnder } from "../../components/keys";
-import { PresenceBar, type PresenceUser } from "../../components/presence";
+import { ConnectionBanner, PresenceBar, type PresenceUser } from "../../components/presence";
 import { ShareDialog } from "../../components/room/ShareDialog";
 import { MODE_INFO } from "../../components/room/ModePicker";
 import { TrackControlsPanel, type TrackPatch } from "../../components/tracks";
@@ -29,6 +29,7 @@ import { serverNow } from "../../store/clockStore";
 import { transportStatus } from "../../store/roomState";
 import {
   selectBpm,
+  selectConnection,
   selectFinished,
   selectKeys,
   selectTracks,
@@ -36,17 +37,9 @@ import {
   selectUsers,
 } from "../../store/selectors";
 import { useVisualPlayhead } from "../jam/useVisualPlayhead";
-import {
-  CHAOS_ROUND_MS,
-  canEditTrack,
-  formatClock,
-  isFrozen,
-  ownerOf,
-  type ChaosState,
-} from "./chaosRules";
+import { canEditTrack, formatClock, isFrozen, ownerOf, type ChaosState } from "./chaosRules";
 import { EventBanner } from "./EventBanner";
 import { beatFileName, beatToJson, downloadText } from "./exportBeat";
-import { useChaosStandIn } from "./useChaosStandIn";
 import { FinishWorkDialog } from "../outcome/FinishWorkDialog";
 import { Outcome } from "../outcome/Outcome";
 import { exportRoomWav } from "../outcome/exportRoomWav";
@@ -57,9 +50,6 @@ export interface ChaosViewProps {
   me: PresenceUser;
   /** Server time in ms; defaults to the synced clock (#30). */
   now?: () => number;
-  rng?: () => number;
-  roundMs?: number;
-  practiceStepMs?: number;
 }
 
 const selectMainTracks = selectTracks("main");
@@ -84,21 +74,15 @@ const serverClock = () => serverNow();
  * color, while server events shake things up. Reads the room store for the grid and the
  * chaos store for ownership, freezes, events and the round.
  */
-export function ChaosView({
-  roomCode,
-  me,
-  now = serverClock,
-  rng = Math.random,
-  roundMs = CHAOS_ROUND_MS,
-  practiceStepMs = 3000,
-}: ChaosViewProps) {
-  useChaosStandIn({ roomCode, me, now, rng, roundMs, practiceStepMs });
+export function ChaosView({ roomCode, me, now = serverClock }: ChaosViewProps) {
   const chaos = useChaosStore((s) => s.chaos);
   const tracks = useRoomStore(selectMainTracks);
   const keys = useRoomStore(selectMainKeys);
   const bpm = useRoomStore(selectBpm);
   const transport = useRoomStore(selectTransport);
   const people = useRoomStore(selectUsers);
+  const connection = useRoomStore(selectConnection);
+  const readOnly = me.role === "spectator";
   const [shareOpen, setShareOpen] = useState(false);
   // Owners opens first: in Chaos, who may edit what is the round's first question.
   const [tool, setTool] = useState<DockToolId | null>("owners");
@@ -117,23 +101,23 @@ export function ChaosView({
   const decorated = useMemo<GridTrack[]>(
     () =>
       tracks.map((t) => {
-        if (!chaos) return t;
+        if (!chaos) return { ...t, locked: true };
         const owner = person(ownerOf(chaos.ownership, t.id));
         const frozen = isFrozen(chaos, t.id, time);
         const whose = owner?.id === me.id ? "yours" : owner ? `${owner.nickname}'s` : undefined;
         return {
           ...t,
           accent: owner?.color,
-          locked: !canEditTrack(chaos, me.id, t.id, time),
+          locked: readOnly || !canEditTrack(chaos, me.id, t.id, time),
           status: [whose, frozen && "frozen"].filter(Boolean).join(", ") || undefined,
         };
       }),
-    [tracks, chaos, person, me.id, time],
+    [tracks, chaos, person, me.id, readOnly, time],
   );
   // The keys track has an owner like any drum track (plan §2.3, §2.4).
   const keysOwner = chaos ? person(ownerOf(chaos.ownership, KEYS)) : undefined;
   const keysFrozen = chaos ? isFrozen(chaos, KEYS, time) : false;
-  const keysLocked = !chaos || !canEditTrack(chaos, me.id, KEYS, time);
+  const keysLocked = readOnly || !chaos || !canEditTrack(chaos, me.id, KEYS, time);
   const keysWhose =
     keysOwner?.id === me.id ? "yours" : keysOwner ? `${keysOwner.nickname}'s` : undefined;
   const keysStatus = [keysWhose, keysFrozen && "frozen"].filter(Boolean).join(", ") || undefined;
@@ -171,11 +155,11 @@ export function ChaosView({
     [me.id, now],
   );
   const { play: onPlay, stop: onStop, setBpm: onBpmChange } = roomStore.getState();
-  const ended = chaos?.ended ?? false;
   // Named once per visit; players will name it themselves with Finish work (#140).
   const [defaultName] = useState(() => defaultRecordName(MODE_INFO.chaos.name, new Date(now())));
   // Players can name the record once the round is over (#140, plan §2.6).
   const finished = useRoomStore(selectFinished);
+  const ended = (chaos?.ended ?? false) || finished !== null;
   const [naming, setNaming] = useState(false);
   const recordName = finished?.name ?? defaultName;
 
@@ -183,7 +167,13 @@ export function ChaosView({
   // The open dock tool's content. Mixer and Effects show only the tracks you own.
   const toolPanels: Partial<Record<DockToolId, ReactNode>> = {
     keys: (
-      <LiveCursors channel={cursorChannel} me={me} area="keys" pitchAt={pitchUnder}>
+      <LiveCursors
+        channel={cursorChannel}
+        me={me}
+        readOnly={readOnly}
+        area="keys"
+        pitchAt={pitchUnder}
+      >
         <PianoRoll
           label={`${MODE_INFO.chaos.name} keys`}
           notes={keys?.notes ?? []}
@@ -223,6 +213,7 @@ export function ChaosView({
         ended ? "max-w-6xl" : DOCK_PAGE_CLASS,
       )}
     >
+      <ConnectionBanner status={connection} />
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="sr-only">{`${MODE_INFO.chaos.name} room ${roomCode}`}</h1>
         <div className="flex flex-wrap items-center gap-3">
@@ -231,6 +222,7 @@ export function ChaosView({
           </Link>
           <Badge tone="danger">{MODE_INFO.chaos.name}</Badge>
           <span className="font-mono text-sm text-ink-muted">{roomCode}</span>
+          {readOnly && <Badge>Spectator</Badge>}
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {chaos && !ended && <Countdown endsAt={chaos.roundEndsAt} now={now} label="Round" />}
@@ -283,6 +275,7 @@ export function ChaosView({
           <TransportBar
             status={status}
             bpm={bpm}
+            readOnly={readOnly}
             onPlay={onPlay}
             onStop={onStop}
             onBpmChange={onBpmChange}
@@ -294,10 +287,12 @@ export function ChaosView({
               className="flex min-w-0 flex-col gap-3 rounded-panel bg-surface-900 p-4 shadow-panel"
             >
               <h2 id="chaos-grid-title" className="text-sm font-semibold text-ink-muted">
-                Shared grid · you can edit only your tracks
+                {readOnly
+                  ? "Shared grid · watching live"
+                  : "Shared grid · you can edit only your tracks"}
               </h2>
               <div className="overflow-x-auto">
-                <LiveCursors channel={cursorChannel} me={me}>
+                <LiveCursors channel={cursorChannel} me={me} readOnly={readOnly}>
                   <Grid
                     label={`${MODE_INFO.chaos.name} grid`}
                     tracks={decorated}
@@ -345,11 +340,12 @@ function Ownership({
   meId: string;
   time: number;
 }) {
+  const players = people.filter((u) => u.role === "player");
   const frozen = Object.entries(chaos.frozen).filter(([, until]) => until > time);
   return (
     <div className="flex flex-col gap-3">
       <ul aria-label="Who owns what" className="flex flex-col gap-2">
-        {people.map((u) => (
+        {players.map((u) => (
           <li key={u.id} className="flex items-center gap-2 text-sm">
             <span
               aria-hidden="true"

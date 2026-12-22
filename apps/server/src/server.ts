@@ -155,6 +155,7 @@ export function createBeatroomServer(options: ServerOptions): BeatroomServerBund
       onUserJoined: (room, user, socket) => {
         persistence.cancelIdleEviction(room._id);
         tryRestoreDisconnectedPlayer(room, user, socket, log);
+        chaosEngine.handlePlayerJoined(room, user);
         options.hooks?.onUserJoined?.(room, user, socket);
       },
       onUserLeft: (room, user) => {
@@ -162,6 +163,7 @@ export function createBeatroomServer(options: ServerOptions): BeatroomServerBund
           now: options.now,
           log,
         });
+        chaosEngine.handlePlayerLeft(room, user);
         options.hooks?.onUserLeft?.(room, user);
         persistence.handleUserLeft(room);
       },

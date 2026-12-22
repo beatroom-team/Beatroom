@@ -27,6 +27,7 @@ describe("a Chaos round over real sockets (#58)", () => {
 
   it("sends Tempo Shift and Mute Roulette to everyone and enforces the mute", async () => {
     const rng = rngOf(
+      ...[0], // auto-started round on Alice's join (stopped before fake-timer restart below)
       ...[0], // first event after 25 s
       ...[0, 0.5, 0], // the 1st type, Tempo Shift: up, by 10
       ...[0], // next event 25 s later
@@ -101,5 +102,49 @@ describe("a Chaos round over real sockets (#58)", () => {
     for (const change of await restore) {
       expect(change).toMatchObject({ patch: { muted: false }, version: room.version });
     }
+  });
+
+  it("auto-starts one shared Chaos round for real players without practice bots (#188)", async () => {
+    server = await startTestServer({ rng: () => 0.5 });
+    const room = server.bundle.rooms.createRoom("chaos");
+
+    const alice = await server.connect();
+    const aliceStatePromise = waitForEvent(alice, EVENTS.ROOM_STATE);
+    alice.emit(EVENTS.JOIN_ROOM, {
+      roomCode: room._id,
+      nickname: "Alice",
+      color: "#ff5d73",
+      role: "player",
+    });
+    const aliceState = await aliceStatePromise;
+
+    expect(aliceState.users).toHaveLength(1);
+    expect(aliceState.chaos).toBeDefined();
+    expect(aliceState.chaos!.ownership[aliceState.selfId]).toHaveLength(7);
+
+    // Bob joins the same room as a real player (not forced to spectator, no practice bots).
+    const aliceOwnershipUpdate = waitForEvent(alice, EVENTS.OWNERSHIP_CHANGED);
+    const aliceSeesBob = waitForEvent(alice, EVENTS.USER_JOINED);
+    const bob = await server.connect();
+    const bobStatePromise = waitForEvent(bob, EVENTS.ROOM_STATE);
+    bob.emit(EVENTS.JOIN_ROOM, {
+      roomCode: room._id,
+      nickname: "Bob",
+      color: "#00ffaa",
+      role: "player",
+    });
+    const [bobState, ownershipUpdate, joinedEvent] = await Promise.all([
+      bobStatePromise,
+      aliceOwnershipUpdate,
+      aliceSeesBob,
+    ]);
+
+    expect(joinedEvent.user.nickname).toBe("Bob");
+    expect(bobState.users.map((u) => u.nickname)).toEqual(["Alice", "Bob"]);
+    expect(bobState.chaos).toBeDefined();
+    expect(bobState.chaos!.roundEndsAt).toBe(aliceState.chaos!.roundEndsAt);
+    expect(bobState.chaos!.ownership).toEqual(ownershipUpdate.ownership);
+    expect(bobState.chaos!.ownership[aliceState.selfId]).toHaveLength(4);
+    expect(bobState.chaos!.ownership[bobState.selfId]).toHaveLength(3);
   });
 });

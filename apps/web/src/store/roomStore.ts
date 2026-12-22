@@ -97,6 +97,8 @@ export interface RoomActions {
   receiveTransportStopped: () => void;
   /** reveal-play (plan §6.5): the side's grid as the server locked it, now shared. */
   receiveRevealedGrid: (side: Side, grid: Grid) => void;
+  /** chaos-ended (plan §10.4): replaces main with the server's settled final grid. */
+  receiveChaosEnded: (finalGrid: Grid) => void;
   /** match-started: the server set the room's tempo to the theme's (no bpm-changed). */
   receiveThemeBpm: (bpm: number) => void;
   setConnection: (status: ConnectionStatus) => void;
@@ -195,6 +197,8 @@ export function createRoomStore({
       receiveTransportStopped: () => set({ transport: { playing: false, startAt: null } }),
       receiveRevealedGrid: (side, grid) =>
         set((s) => ({ grids: { ...s.grids, [side]: roomGrid(grid) } })),
+      receiveChaosEnded: (finalGrid) =>
+        set((s) => ({ grids: { ...s.grids, main: roomGrid(finalGrid) } })),
       receiveThemeBpm: (bpm) => set({ bpm }),
       setConnection: (connection) => set({ connection }),
       setJoinError: (joinError) => set({ joinError }),

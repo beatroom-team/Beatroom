@@ -1,0 +1,11 @@
+Beatroom — SE 3355 Web Programming Final Project Links
+Group: Beatroom (Arda Özcan, Mehmet Murt, Emir Ersan)
+
+GitHub Repository:
+https://github.com/beatroom-team/Beatroom
+
+Live Frontend URL (Vercel):
+[ADD_VERCEL_FRONTEND_URL_HERE]
+
+Live Backend API URL (Render):
+[ADD_RENDER_BACKEND_URL_HERE]

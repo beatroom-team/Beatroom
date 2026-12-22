@@ -9,7 +9,7 @@ import { logger, type Logger } from "../logger.js";
 import { roomChannel } from "../rooms/channels.js";
 import { findMixTrack, touch } from "../rooms/mutations.js";
 import { broadcastFilteredSnapshots } from "../rooms/snapshot.js";
-import type { LiveRoom } from "../rooms/types.js";
+import type { LiveRoom, LiveUser } from "../rooms/types.js";
 import type { BeatroomIO } from "../server.js";
 import {
   DEFAULT_CHAOS_EVENTS,
@@ -71,9 +71,7 @@ export class ChaosEngine {
   startRound(room: LiveRoom): boolean {
     if (room.mode !== "chaos") return false;
 
-    const playerIds = Array.from(room.users.values())
-      .filter((u) => u.role === "player")
-      .map((u) => u.id);
+    const playerIds = this.playerIdsOf(room);
 
     if (playerIds.length === 0) return false;
 
@@ -106,6 +104,56 @@ export class ChaosEngine {
 
     this.scheduleNextEvent(room);
     return true;
+  }
+
+  /**
+   * Starts the Chaos round when the first player joins an unfinished Chaos room, or
+   * re-deals track ownership across all seated players when another player joins mid-round
+   * (#188, plan §2.3). Spectators never start a round or claim tracks.
+   */
+  handlePlayerJoined(room: LiveRoom, user: LiveUser): void {
+    if (room.mode !== "chaos" || user.role !== "player" || room.finished) return;
+    if (!room.chaos) {
+      this.startRound(room);
+      return;
+    }
+
+    const playerIds = this.playerIdsOf(room);
+    if (playerIds.length === 0) return;
+
+    room.chaos.ownership = assignTrackOwnership(playerIds);
+    this.io.to(roomChannel(room._id)).emit(EVENTS.OWNERSHIP_CHANGED, {
+      ownership: { ...room.chaos.ownership },
+    });
+    this.log.info(room._id, "Chaos ownership updated on join", { players: playerIds.length });
+  }
+
+  /**
+   * Re-deals track ownership across remaining players when a player leaves mid-round, or
+   * stops the round cleanly if the last player left (#188).
+   */
+  handlePlayerLeft(room: LiveRoom, user: LiveUser): void {
+    if (room.mode !== "chaos" || user.role !== "player" || !room.chaos) return;
+
+    const remaining = this.playerIdsOf(room);
+    if (remaining.length === 0) {
+      this.stopRound(room);
+      room.chaos = undefined;
+      this.log.info(room._id, "Chaos round stopped (no players left)");
+      return;
+    }
+
+    room.chaos.ownership = assignTrackOwnership(remaining);
+    this.io.to(roomChannel(room._id)).emit(EVENTS.OWNERSHIP_CHANGED, {
+      ownership: { ...room.chaos.ownership },
+    });
+    this.log.info(room._id, "Chaos ownership updated on leave", { players: remaining.length });
+  }
+
+  private playerIdsOf(room: LiveRoom): string[] {
+    return Array.from(room.users.values())
+      .filter((u) => u.role === "player")
+      .map((u) => u.id);
   }
 
   /** Stops all timers for a room's active Chaos round (called on eviction or shutdown). */
