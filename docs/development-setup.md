@@ -152,9 +152,9 @@ The three dots in `@beatroom/server...` also build `packages/shared`, first; the
 | `CLIENT_ORIGIN` | The Vercel production origin, e.g. `https://<app>.vercel.app`, optionally more, separated by commas |
 | `LLM_API_KEY` | Optional |
 
-Render sets `PORT`; do not set it. Do not set `NODE_ENV=production` either: the install would skip TypeScript and the build would fail.
+Render sets `PORT` and `RENDER_EXTERNAL_URL`; do not set them. Do not set `NODE_ENV=production` either: the install would skip TypeScript and the build would fail.
 
-After a deploy the log shows "Listening on port" and "Connected to MongoDB". `/api/health` answers 200 even without the database, so Render does not restart a server that still works; its `db` field tells you the state. The free tier sleeps after about 15 minutes idle and takes up to a minute to wake ([plan §15](implementation-plan.md#15-risks-and-mitigations), #168).
+After a deploy the log shows "Listening on port" and "Connected to MongoDB". `/api/health` answers 200 even without the database, so Render does not restart a server that still works; its `db` field tells you the state. The free tier sleeps after about 15 minutes idle and takes up to a minute to wake. From 09:00 to 02:00 Istanbul time the server pings itself every 10 minutes to stay awake (the log shows "Keep-awake pings on"), which uses about 530 to 560 of the workspace's 750 free hours a month: **don't run another always-on free service in the same workspace**, or all of them can be suspended until the next month ([plan §15](implementation-plan.md#15-risks-and-mitigations), #168).
 
 ## 8. Smoke-testing a deploy
 

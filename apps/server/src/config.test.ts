@@ -30,6 +30,15 @@ describe("parseEnv", () => {
     expect(parseEnv({ ...VALID_ENV, LLM_API_KEY: "   " }).llmApiKey).toBeUndefined();
   });
 
+  it("reads Render's own URL, and ignores a missing or unusable one", () => {
+    const publicUrl = (value?: string) =>
+      parseEnv({ ...VALID_ENV, RENDER_EXTERNAL_URL: value }).publicUrl;
+    expect(publicUrl("https://app.onrender.com/")).toBe("https://app.onrender.com");
+    expect(publicUrl()).toBeUndefined();
+    expect(publicUrl("")).toBeUndefined();
+    expect(publicUrl("app.onrender.com")).toBeUndefined();
+  });
+
   it("accepts local mongodb:// URIs", () => {
     const parsed = parseEnv({
       ...VALID_ENV,
