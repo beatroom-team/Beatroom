@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Countdown } from "../../components/ui/Countdown";
 import { cx } from "../../components/ui/cx";
 import { useTimeUp } from "./BuildPhase";
@@ -40,6 +41,16 @@ export function Vote({
   const shares = voteShares(votes);
   const locked = timeUp || myVote !== null;
 
+  // The vote buttons lock once used, and a disabled button can't keep focus: hand it to the
+  // section, next to the thank-you (#61).
+  const sectionRef = useRef<HTMLElement>(null);
+  const choicesRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (locked && choicesRef.current?.contains(document.activeElement)) {
+      sectionRef.current?.focus({ preventScroll: true });
+    }
+  }, [locked]);
+
   let prompt: string;
   if (!canVote) prompt = "Spectators are voting for their favorite beat.";
   else if (myVote) prompt = `You voted for ${sideName(mode, myVote, true)}. Thanks!`;
@@ -48,8 +59,10 @@ export function Vote({
 
   return (
     <section
+      ref={sectionRef}
+      tabIndex={-1}
       aria-labelledby="vote-title"
-      className="mx-auto flex w-full max-w-xl flex-col items-center gap-6 text-center"
+      className="outline-none mx-auto flex w-full max-w-xl flex-col items-center gap-6 text-center"
     >
       <header className="flex flex-col items-center gap-3">
         <h2 id="vote-title" className="font-display text-3xl font-bold">
@@ -62,7 +75,7 @@ export function Vote({
       </header>
 
       {canVote && (
-        <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
+        <div ref={choicesRef} className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
           {SIDES.map((side) => {
             const chosen = myVote === side;
             return (

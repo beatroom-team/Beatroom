@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { watchingLabel } from "../../components/presence";
 import { MODE_INFO } from "../../components/room/ModePicker";
 import { Avatar } from "../../components/ui/Avatar";
@@ -59,6 +60,14 @@ export function Lobby({ mode, users, meId, onChooseSide, onSetReady }: LobbyProp
   const seats = seatsPerSide(mode);
   const status = lobbyStatus(users, mode);
 
+  // Taking a side removes the button that did it: go on to Ready, the next step (#61).
+  const readyRef = useRef<HTMLDivElement>(null);
+  const mySide = me?.side;
+  useEffect(() => {
+    const lost = document.activeElement === null || document.activeElement === document.body;
+    if (mySide && lost) readyRef.current?.querySelector("button")?.focus();
+  }, [mySide]);
+
   return (
     <section aria-labelledby="lobby-title" className="mx-auto flex w-full max-w-3xl flex-col gap-6">
       <header className="text-center">
@@ -116,7 +125,7 @@ export function Lobby({ mode, users, meId, onChooseSide, onSetReady }: LobbyProp
       )}
 
       {isPlayer ? (
-        <div className="flex justify-center">
+        <div ref={readyRef} className="flex justify-center">
           <Button
             size="lg"
             variant={me.ready ? "secondary" : "primary"}

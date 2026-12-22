@@ -80,6 +80,8 @@ export const StepCell = memo(function StepCell({
           // Touch never paints (usePaintStroke): a swipe in any direction scrolls the grid
           // or the page, a pinch zooms, and a tap toggles with no double-tap delay.
           "touch-manipulation",
+          // Above its neighbours, or they paint over the focus ring (#61).
+          "focus-visible:z-10",
           readOnly && "cursor-default",
           current && (pad ? "brightness-150" : "bg-surface-600"),
         )}

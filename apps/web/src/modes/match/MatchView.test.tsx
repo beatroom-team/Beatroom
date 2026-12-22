@@ -349,6 +349,12 @@ describe("MatchView on the server's match (#41)", () => {
     expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
     act(() => roomStore.getState().receiveTransportStopped());
     expect(screen.getByRole("button", { name: "Play the loop" })).toBeInTheDocument();
+
+    // Back on the scores, focus follows instead of falling to the page (#61).
+    const back = screen.getByRole("button", { name: "Back to the scores" });
+    back.focus();
+    fireEvent.click(back);
+    expect(screen.getByRole("region", { name: /wins!$/ })).toHaveFocus();
   });
 
   it("gives spectators the records to hear, with no loop controls and no rematch", () => {

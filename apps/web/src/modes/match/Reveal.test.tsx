@@ -57,6 +57,33 @@ describe("Reveal", () => {
     expect(screen.getByText("Up next")).toBeInTheDocument();
   });
 
+  it("announces each change once, not every second of the count-in (#61)", () => {
+    renderReveal();
+    expect(screen.getByRole("status")).toHaveTextContent("Side A plays next");
+    advance(1010);
+    expect(screen.getByRole("status")).toHaveTextContent("Side A is playing");
+  });
+
+  it("brings the side that starts playing into view when it is below the fold (#61)", () => {
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.getAttribute("aria-label") ?? "");
+    };
+    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      const top = this.getAttribute("aria-label") === "Side B" ? 2000 : 0;
+      return { top, bottom: top + 400, left: 0, right: 0 } as DOMRect;
+    });
+    renderReveal();
+    advance(1010);
+    expect(scrolled).toEqual([]);
+    advance(8000);
+    expect(scrolled).toEqual(["Side B"]);
+    rect.mockRestore();
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  });
+
   it("moves to side B, then finishes once", () => {
     const onDone = renderReveal();
     advance(1000 + 8000 + 10);
