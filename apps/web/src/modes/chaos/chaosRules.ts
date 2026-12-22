@@ -3,6 +3,7 @@
  * (#57) decides and enforces all of this; the client mirrors it only to color tracks,
  * lock what you can't edit and announce events. TODO(#5): event types from @beatroom/shared.
  */
+import type { BeatReview } from "@beatroom/shared";
 
 export type ChaosEventType = "tempoShift" | "trackSwap" | "freeze" | "mirror" | "muteRoulette";
 
@@ -25,6 +26,8 @@ export interface ChaosState {
   lastEvent: (ChaosEvent & { seq: number }) | null;
   /** chaos-ended arrived: final playback. */
   ended: boolean;
+  /** The final beat's review, from chaos-ended (#141). Feedback only. */
+  review: BeatReview | null;
 }
 
 export const CHAOS_ROUND_MS = 5 * 60_000;
@@ -34,7 +37,7 @@ export const CHAOS_EFFECT_MS = 10_000;
 
 /** chaos-started `{ ownership, roundEndsAt }`. */
 export function chaosStarted(ownership: Ownership, roundEndsAt: number): ChaosState {
-  return { ownership, frozen: {}, roundEndsAt, lastEvent: null, ended: false };
+  return { ownership, frozen: {}, roundEndsAt, lastEvent: null, ended: false, review: null };
 }
 
 /** chaos-event: remember it for the banner; Freeze also locks its track until `endsAt`. */

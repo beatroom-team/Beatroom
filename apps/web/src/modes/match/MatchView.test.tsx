@@ -320,7 +320,10 @@ describe("MatchView on the server's match (#41)", () => {
     // On the scores, the screen hears the winner.
     expect(fakeAudioEngine.setActiveGrid).toHaveBeenLastCalledWith("B");
 
+    // The reviews stay with the records, never on the scores (#141).
+    expect(screen.queryByRole("region", { name: "Beat review" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "See the records" }));
+    expect(screen.getByRole("region", { name: "Beat review" })).toHaveTextContent("Side A review.");
     expect(
       screen.getByRole("heading", { name: /^Face-Off Session · .* · Side A$/ }),
     ).toBeInTheDocument();
@@ -329,6 +332,7 @@ describe("MatchView on the server's match (#41)", () => {
 
     act(() => roomStore.getState().receiveTransportStarted({ bpm: 85, startAt: 200_000 }));
     fireEvent.click(screen.getByRole("button", { name: "Side B" }));
+    expect(screen.getByRole("region", { name: "Beat review" })).toHaveTextContent("Side B review.");
     expect(fakeAudioEngine.setActiveGrid).toHaveBeenLastCalledWith("B");
     expect(roomSent).toEqual([{ kind: "play" }]);
 

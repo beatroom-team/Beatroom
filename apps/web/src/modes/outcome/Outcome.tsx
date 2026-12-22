@@ -1,3 +1,4 @@
+import type { BeatReview } from "@beatroom/shared";
 import { useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router";
 import { Grid, type GridTrack } from "../../components/grid";
@@ -9,6 +10,7 @@ import { Button } from "../../components/ui/Button";
 import { cx } from "../../components/ui/cx";
 import type { RoomMode } from "../../net/roomsApi";
 import { useCreateRoom } from "../../net/useCreateRoom";
+import { BeatReviewPanel } from "./BeatReviewPanel";
 import { contributors, recordFileName, type OutcomeRecord, type Person } from "./outcomeRules";
 import { Sleeve } from "./Sleeve";
 import { designSleeve } from "./sleeveDesign";
@@ -17,6 +19,8 @@ export interface OutcomeProps {
   /** The room's mode: named on the record, and the mode "New room" starts. */
   mode: RoomMode;
   record: OutcomeRecord & { tracks: readonly GridTrack[] };
+  /** The server's beat review (#141); without one the panel is left out. */
+  review?: BeatReview | null | undefined;
   /** Everyone in the room, to name and color the contributors. */
   people: readonly Person[];
   colorFor: (userId: string) => string;
@@ -48,6 +52,7 @@ function countLabel(n: number, one: string): string {
 export function Outcome({
   mode,
   record,
+  review,
   people,
   colorFor,
   playheadStep,
@@ -160,6 +165,8 @@ export function Outcome({
           </div>
         </div>
       </div>
+
+      {review && <BeatReviewPanel review={review} />}
 
       <section
         aria-labelledby="outcome-beat-title"

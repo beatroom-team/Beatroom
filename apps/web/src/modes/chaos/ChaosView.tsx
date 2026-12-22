@@ -248,6 +248,7 @@ export function ChaosView({ roomCode, me, now = serverClock }: ChaosViewProps) {
         <Outcome
           mode="chaos"
           record={{ name: recordName, bpm, tracks, notes: keys?.notes ?? [] }}
+          review={finished?.review ?? chaos?.review}
           people={people}
           colorFor={colorFor}
           playheadStep={playheadStep}

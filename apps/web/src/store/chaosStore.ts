@@ -1,4 +1,4 @@
-import type { RoomStatePayload } from "@beatroom/shared";
+import type { BeatReview, RoomStatePayload } from "@beatroom/shared";
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import {
@@ -20,7 +20,7 @@ export interface ChaosActions {
   /** ownership-changed. */
   receiveOwnership: (ownership: Ownership) => void;
   /** chaos-ended; the final grid arrives through the room store. */
-  receiveEnded: () => void;
+  receiveEnded: (review: BeatReview) => void;
   /** Clears chaos state on leave or before joining another room. */
   reset: () => void;
 }
@@ -56,6 +56,7 @@ export function createChaosStore(): StoreApi<ChaosStore> {
             roundEndsAt: incoming.roundEndsAt,
             lastEvent: sameRound ? (s.chaos?.lastEvent ?? null) : null,
             ended: false,
+            review: null,
           },
         };
       }),
@@ -65,7 +66,8 @@ export function createChaosStore(): StoreApi<ChaosStore> {
       set((s) => (s.chaos ? { chaos: chaosEventReceived(s.chaos, event) } : s)),
     receiveOwnership: (ownership) =>
       set((s) => (s.chaos ? { chaos: ownershipChanged(s.chaos, ownership) } : s)),
-    receiveEnded: () => set((s) => (s.chaos ? { chaos: { ...s.chaos, ended: true } } : s)),
+    receiveEnded: (review) =>
+      set((s) => (s.chaos ? { chaos: { ...s.chaos, ended: true, review } } : s)),
     reset: () => set({ chaos: null }),
   }));
 }

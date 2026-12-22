@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { SLOW_CREATE_MS } from "../../landing/useDelayedFlag";
 import { RoomsApiError, type RoomMode, type RoomsApi } from "../../net/roomsApi";
 import { TestProviders } from "../../test/TestProviders";
+import { reviewOf } from "../../test/reviewFixture";
 import { Outcome, type OutcomeProps } from "./Outcome";
 
 const row = (...authors: (string | null)[]) => [
@@ -55,6 +56,29 @@ describe("Outcome", () => {
     const credits = within(screen.getByRole("list", { name: "Played on this record" }));
     expect(credits.getByText("Ana").parentElement).toHaveTextContent("Ana · 2 steps");
     expect(credits.getByText("Bo").parentElement).toHaveTextContent("Bo · 1 step, 1 note");
+  });
+
+  it("shows the beat review with every rating and its reason (#141)", () => {
+    setup({ review: reviewOf("The groove is the star of this record.") });
+    const panel = within(screen.getByRole("region", { name: "Beat review" }));
+    expect(panel.getByText("The groove is the star of this record.")).toBeInTheDocument();
+    expect(panel.getAllByRole("term").map((t) => t.textContent)).toEqual([
+      "Groove",
+      "Variety",
+      "Melody",
+      "Energy",
+    ]);
+    expect(panel.getAllByRole("definition").map((d) => d.textContent)).toEqual([
+      "4 of 5Kick on 1 and 9, snare on 5 and 13, 0% of hits offbeat",
+      "3 of 53 of 7 tracks active, 3 different patterns",
+      "1 of 5No keys notes",
+      "2 of 5Hi-hat on 8 of 32 steps at 96 BPM",
+    ]);
+  });
+
+  it("leaves the review panel out when the server sent none", () => {
+    setup();
+    expect(screen.queryByRole("region", { name: "Beat review" })).not.toBeInTheDocument();
   });
 
   it("prints the record on its DJ sleeve, the same one for the same beat (#140)", () => {

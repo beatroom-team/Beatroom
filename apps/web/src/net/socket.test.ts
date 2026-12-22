@@ -655,6 +655,7 @@ describe("chaos events (#188)", () => {
     finalGrid.tracks[0]!.pattern[3] = "u-ben";
     socket.serverEmit(EVENTS.CHAOS_ENDED, { finalGrid, review: reviewOf("Wild.") });
     expect(chaos.getState().chaos?.ended).toBe(true);
+    expect(chaos.getState().chaos?.review).toEqual(reviewOf("Wild."));
     expect(store.getState().grids.main!.tracks[0]!.pattern[3]).toBe("u-ben");
 
     // Leaving clears chaos state.
