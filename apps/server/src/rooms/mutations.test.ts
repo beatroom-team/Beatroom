@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyFinishWork, applySetNote, applySetTrack, applyToggleStep } from "./mutations.js";
 import { RoomManager } from "./RoomManager.js";
+import { reviewRecord } from "../scoring/review/reviewBeat.js";
 import { buildRoomState } from "./snapshot.js";
 
 describe("room mutations", () => {
@@ -111,17 +112,20 @@ describe("applyFinishWork (plan §2.6)", () => {
     const room = rooms.createRoom("jam");
     room.dirty = false;
     const before = room.version;
+    const review = reviewRecord(room.grids.main!, room.bpm);
     const change = applyFinishWork(room, "u1", "Night Drive", 5_000);
     expect(room.finished).toEqual({
       name: "Night Drive",
       finishedAt: 5_000,
       by: "u1",
+      review,
       accountIds: [],
     });
     expect(change).toEqual({
       name: "Night Drive",
       finishedAt: 5_000,
       by: "u1",
+      review,
       version: before + 1,
     });
     expect(room.dirty).toBe(true);
@@ -154,7 +158,12 @@ describe("applyFinishWork records the accounts (#176)", () => {
     expect(room.finished?.accountIds).toEqual(["acc_amy", "acc_kit"]);
     expect(change).not.toHaveProperty("accountIds");
     const snapshot = buildRoomState(room, kit);
-    expect(snapshot.finished).toEqual({ name: "Night Drive", finishedAt: 5_000, by: kit.id });
+    expect(snapshot.finished).toEqual({
+      name: "Night Drive",
+      finishedAt: 5_000,
+      by: kit.id,
+      review: change.review,
+    });
     expect(snapshot.finished).not.toHaveProperty("accountIds");
   });
 });

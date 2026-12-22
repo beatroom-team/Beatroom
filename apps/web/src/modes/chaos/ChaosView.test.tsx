@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PresenceUser } from "../../components/presence";
+import { reviewOf } from "../../test/reviewFixture";
 import { TestProviders } from "../../test/TestProviders";
 import { fakeAudioEngine } from "../../test/fakeAudioEngine";
 import { chaosStore } from "../../store/chaosStore";
@@ -180,9 +181,13 @@ describe("ChaosView (#188)", () => {
     expect(sent).toContainEqual({ kind: "finishWork", name: "Chaos Theory" });
 
     act(() =>
-      roomStore
-        .getState()
-        .receiveWorkFinished({ name: "Chaos Theory", finishedAt: 1, by: "u-arda", version: 9 }),
+      roomStore.getState().receiveWorkFinished({
+        name: "Chaos Theory",
+        finishedAt: 1,
+        by: "u-arda",
+        review: reviewOf("Named."),
+        version: 9,
+      }),
     );
     expect(screen.getByRole("heading", { name: "Chaos Theory" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Name this record" })).not.toBeInTheDocument();

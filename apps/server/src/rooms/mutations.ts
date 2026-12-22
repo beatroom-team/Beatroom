@@ -1,4 +1,5 @@
 import {
+  createEmptyGrid,
   KEYS_TRACK_ID,
   setNote,
   type Grid,
@@ -13,6 +14,7 @@ import {
   type TrackChangedPayload,
   type WorkFinishedPayload,
 } from "@beatroom/shared";
+import { reviewRecord } from "../scoring/review/reviewBeat.js";
 import type { LiveRoom } from "./types.js";
 
 /** A drum track or the keys track: both carry volume, mute and effects. */
@@ -161,7 +163,8 @@ export function applyFinishWork(
       ),
     ),
   ].sort();
-  room.finished = { name, finishedAt: nowMs, by: userId, accountIds };
+  const review = reviewRecord(room.grids.main ?? createEmptyGrid(), room.bpm);
+  room.finished = { name, finishedAt: nowMs, by: userId, review, accountIds };
   touch(room, nowMs);
-  return { name, finishedAt: nowMs, by: userId, version: room.version };
+  return { name, finishedAt: nowMs, by: userId, review, version: room.version };
 }

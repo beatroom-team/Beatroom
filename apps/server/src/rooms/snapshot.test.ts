@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RoomManager } from "./RoomManager.js";
+import { reviewRecord } from "../scoring/review/reviewBeat.js";
 import { buildRoomState } from "./snapshot.js";
 
 describe("buildRoomState", () => {
@@ -68,6 +69,11 @@ describe("buildRoomState and Finish work (plan §2.6)", () => {
     if (!added.ok) throw new Error("setup failed");
     expect(buildRoomState(room, added.user).finished).toBeUndefined();
     room.finished = { name: "Night Drive", finishedAt: 5_000, by: "u1" };
-    expect(buildRoomState(room, added.user).finished).toEqual(room.finished);
+    // A record finished before #141 has no stored review: the snapshot computes the same one.
+    const review = reviewRecord(room.grids.main!, room.bpm);
+    expect(buildRoomState(room, added.user).finished).toEqual({ ...room.finished, review });
+    const stored = { ...review, text: "Stored." };
+    room.finished.review = stored;
+    expect(buildRoomState(room, added.user).finished?.review).toEqual(stored);
   });
 });

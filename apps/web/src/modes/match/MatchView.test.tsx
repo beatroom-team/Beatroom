@@ -8,6 +8,7 @@ import {
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { reviewOf } from "../../test/reviewFixture";
 import { TestProviders } from "../../test/TestProviders";
 import { fakeAudioEngine } from "../../test/fakeAudioEngine";
 import { createClockStore } from "../../store/clockStore";
@@ -47,6 +48,7 @@ const RESULTS: MatchResultsPayload = {
   },
   winner: "B",
   judgeComment: "B swung harder.",
+  reviews: { A: reviewOf("Side A review."), B: reviewOf("Side B review.") },
 };
 
 /** This device's clock; the server is OFFSET ms ahead of it. */

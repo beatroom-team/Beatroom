@@ -111,6 +111,8 @@ export type FinishedRecord = {
   finishedAt: number;
   /** userId of the player who finished it. */
   by: string;
+  /** Beat review (plan §7). Missing on records finished before #141. */
+  review?: BeatReview;
   /**
    * Server only: the accounts in the room as players when it was finished, for profile
    * records (plan §2.8). Never in snapshots or `work-finished`.
@@ -119,7 +121,26 @@ export type FinishedRecord = {
 };
 
 /** A finished record as clients see it (snapshots, `work-finished`). */
-export type PublicFinishedRecord = Omit<FinishedRecord, "accountIds">;
+export type PublicFinishedRecord = Omit<FinishedRecord, "accountIds" | "review"> & {
+  review: BeatReview;
+};
+
+/** The beat review's ratings, in display order (plan §7). */
+export const REVIEW_CATEGORIES = ["groove", "variety", "melody", "energy"] as const;
+export type ReviewCategory = (typeof REVIEW_CATEGORIES)[number];
+
+export type ReviewRating = {
+  value: 1 | 2 | 3 | 4 | 5;
+  /** One line built from the numbers behind the rating. */
+  reason: string;
+};
+
+/** Feedback only (plan §7): never part of Score, never read by scoring. */
+export type BeatReview = {
+  /** 2–4 sentences. */
+  text: string;
+  ratings: Record<ReviewCategory, ReviewRating>;
+};
 
 export type TransportState = {
   playing: boolean;

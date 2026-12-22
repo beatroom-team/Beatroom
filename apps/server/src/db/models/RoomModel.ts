@@ -2,6 +2,28 @@ import { MODES, type Room } from "@beatroom/shared";
 import mongoose, { Schema, type Model } from "mongoose";
 import { GridSchema } from "./gridSchema.js";
 
+const ReviewRatingSchema = new Schema(
+  {
+    value: { type: Number, min: 1, max: 5, required: true },
+    reason: { type: String, required: true },
+  },
+  { _id: false },
+);
+
+/** Beat review (plan §7, §9.1): feedback only. */
+const BeatReviewSchema = new Schema(
+  {
+    text: { type: String, required: true },
+    ratings: {
+      groove: { type: ReviewRatingSchema, required: true },
+      variety: { type: ReviewRatingSchema, required: true },
+      melody: { type: ReviewRatingSchema, required: true },
+      energy: { type: ReviewRatingSchema, required: true },
+    },
+  },
+  { _id: false },
+);
+
 /**
  * Persisted Room schema (plan §9.1, guide §5.7).
  * Intentionally excludes all in-memory-only fields (users, transport, match, chaos, dirty).
@@ -25,6 +47,8 @@ const RoomSchema = new Schema<Room>(
           name: { type: String, required: true },
           finishedAt: { type: Number, required: true },
           by: { type: String, required: true },
+          // Missing on records finished before #141.
+          review: { type: BeatReviewSchema, required: false },
           accountIds: { type: [String], default: undefined },
         },
         { _id: false },

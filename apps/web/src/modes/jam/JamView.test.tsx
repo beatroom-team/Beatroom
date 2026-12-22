@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { reviewOf } from "../../test/reviewFixture";
 import { TestProviders } from "../../test/TestProviders";
 import { clockStore } from "../../store/clockStore";
 import { roomStore, type RoomIntent } from "../../store/roomStore";
@@ -242,9 +243,13 @@ describe("JamView", () => {
     expect(screen.getByRole("grid", { name: "Shared grid" })).toBeInTheDocument();
 
     act(() =>
-      roomStore
-        .getState()
-        .receiveWorkFinished({ name: "Night Drive", finishedAt: 1, by: "me", version: 3 }),
+      roomStore.getState().receiveWorkFinished({
+        name: "Night Drive",
+        finishedAt: 1,
+        by: "me",
+        review: reviewOf("Tight work."),
+        version: 3,
+      }),
     );
     expect(screen.getByRole("heading", { name: "Night Drive" })).toBeInTheDocument();
     expect(screen.queryByRole("grid", { name: "Shared grid" })).not.toBeInTheDocument();

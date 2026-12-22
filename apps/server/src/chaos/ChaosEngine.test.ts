@@ -19,6 +19,7 @@ import { createLogger } from "../logger.js";
 import { roomChannel } from "../rooms/channels.js";
 import { canEditTrack } from "../rooms/permissions.js";
 import { RoomManager } from "../rooms/RoomManager.js";
+import { reviewRecord } from "../scoring/review/reviewBeat.js";
 import type { BeatroomIO } from "../server.js";
 import { chaosRoom } from "../test/chaosFixtures.js";
 import { ChaosEngine } from "./ChaosEngine.js";
@@ -305,7 +306,9 @@ describe("Chaos event broadcasts and expiry (#58)", () => {
     const [restored, ended] = emitted.slice(-2);
     expect((restored!.payload as TrackChangedPayload).patch).toEqual({ muted: false });
     expect(ended!.event).toBe(EVENTS.CHAOS_ENDED);
-    const { finalGrid } = ended!.payload as ChaosEndedPayload;
+    const { finalGrid, review } = ended!.payload as ChaosEndedPayload;
+    // The review reads the settled beat, after the mute was undone (#141).
+    expect(review).toEqual(reviewRecord(finalGrid, room.bpm));
     expect(finalGrid.tracks.some((t) => t.muted)).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
   });
