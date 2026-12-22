@@ -64,6 +64,12 @@ const EnvSchema = z.object({
     .trim()
     .optional()
     .transform((val) => (val && val.length > 0 ? val : undefined)),
+  // Set by Render itself. Anything unusable only turns the keep-awake pings off.
+  RENDER_EXTERNAL_URL: z
+    .string()
+    .optional()
+    .transform((val) => (val && /^https?:/i.test(val) && URL.canParse(val) ? val : undefined))
+    .transform((val) => (val ? new URL(val).origin : undefined)),
 });
 
 export type ServerConfig = {
@@ -72,6 +78,8 @@ export type ServerConfig = {
   /** Exact origins allowed by CORS, for REST and Socket.io. */
   clientOrigins: readonly string[];
   llmApiKey: string | undefined;
+  /** The server's public URL on Render, for keep-awake pings (#168); undefined elsewhere. */
+  publicUrl: string | undefined;
 };
 
 /** Validates raw environment variables. Throws a readable error on missing or invalid config. */
@@ -86,6 +94,7 @@ export function parseEnv(env: Record<string, string | undefined>): ServerConfig 
     mongodbUri: result.data.MONGODB_URI,
     clientOrigins: result.data.CLIENT_ORIGIN,
     llmApiKey: result.data.LLM_API_KEY,
+    publicUrl: result.data.RENDER_EXTERNAL_URL,
   };
 }
 

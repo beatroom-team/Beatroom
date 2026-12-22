@@ -1,5 +1,6 @@
 import { loadConfig } from "./config.js";
 import { connectDatabase, disconnectDatabase } from "./db/connect.js";
+import { startKeepAwake } from "./keepAwake.js";
 import { logger } from "./logger.js";
 import { createJudgeFromConfig } from "./scoring/judge.js";
 import { createBeatroomServer } from "./server.js";
@@ -22,10 +23,13 @@ httpServer.listen(config.port, () => {
   logger.info("server", `Listening on port ${config.port}`);
 });
 
+const stopKeepAwake = startKeepAwake({ publicUrl: config.publicUrl, logger });
+
 void connectDatabase(config.mongodbUri, logger);
 
 function shutdown(signal: NodeJS.Signals): void {
   logger.info("server", `Received ${signal}, shutting down`);
+  stopKeepAwake();
   persistence.stopAll();
   void io.close(() => {
     httpServer.close(() => {

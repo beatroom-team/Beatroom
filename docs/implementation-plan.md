@@ -982,7 +982,7 @@ flowchart LR
 
 - Server environment variables: `MONGODB_URI`, `CLIENT_ORIGIN` (CORS; can list several exact origins, separated by commas), `LLM_API_KEY` (optional).
 - Web environment variable: `VITE_SERVER_URL`.
-- Free-tier servers sleep when idle: wake the server a few minutes before the demo.
+- Free-tier servers sleep after 15 minutes without a request. **Decision (#168): stay on the free tier.** From 09:00 to 02:00 Istanbul time the server requests its own `/api/health` every 10 minutes through `RENDER_EXTERNAL_URL` (set by Render), so once awake it stays awake. Not around the clock: a Render workspace has 750 free hours a month, and running out suspends all its free services until the next month. The day's first visitor still wakes it, so open the site a few minutes before the demo.
 - Smoke test: `pnpm smoke` ([development setup](development-setup.md#8-smoke-testing-a-deploy)).
 
 ---
@@ -1000,7 +1000,7 @@ flowchart LR
 | LLM slow or down | Results screen hangs | 3 s timeout, template fallback |
 | Safari / iOS audio quirks | Silent on iPhone | Test early; resume AudioContext on visibility change |
 | Account takeover | Someone plays as another user | scrypt-hashed passwords, sign-in rate limits per IP and per username, one error for unknown user and wrong password, hashed revocable session tokens (§2.7) |
-| Server sleeps on free tier | Slow first join in demo | Warm up before the demo; the landing page pings `/api/health` as it opens, so the server boots while the user picks a mode, and a room link wakes it with its own room lookup (#168); after 2 s the landing page says the server is waking up, and rooms requests give up after 70 s so the user can retry (#169) |
+| Server sleeps on free tier | Slow first join in demo | Warm up before the demo; the server keeps itself awake from 09:00 to 02:00 (§14); the landing page pings `/api/health` as it opens, so the server boots while the user picks a mode, and a room link wakes it with its own room lookup (#168); after 2 s the landing page says the server is waking up, and rooms requests give up after 70 s so the user can retry (#169) |
 | Scope creep | Unfinished MVP | Jam + Duel first; Team Battle next; Chaos last |
 
 ---
