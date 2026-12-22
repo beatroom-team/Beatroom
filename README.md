@@ -7,23 +7,20 @@ Join a room from any device, build a beat together on a **32-step (two-bar)** dr
 ## Live Demo
 
 - **Web App (Vercel):** https://beatroom-jade.vercel.app
-- **Backend Server Health (Render):** `https://<YOUR-RENDER-SERVICE>.onrender.com/api/health` *(replace with live Render URL)*
+- **Backend Server Health (Render):** https://beatroom-server.onrender.com/api/health
 
 > Note: The backend runs on Render's free tier and sleeps after ~15 minutes of inactivity. Opening the landing page automatically nudges `/api/health` to wake the server (~30–60 s cold start).
 
 ## Screenshots
 
-<!-- TODO(#64): Replace placeholders below with screenshots provided by DinVisel -->
-
 | Screen | Preview |
 |---|---|
-| **Landing & 3D Groovebox** | `<!-- ![Landing page](docs/screenshots/landing.png) -->` |
-| **Open Floor (Jam) 32-Step Studio & Piano Roll** | `<!-- ![Open Floor studio](docs/screenshots/jam-studio.png) -->` |
-| **Face-Off (Duel) — Build & Synced Reveal** | `<!-- ![Face-Off build and reveal](docs/screenshots/duel-reveal.png) -->` |
-| **Spectator Voting (Mobile)** | `<!-- ![Mobile spectator voting](docs/screenshots/mobile-voting.png) -->` |
-| **Results & DJ Sleeve Outcome** | `<!-- ![Results and outcome sleeve](docs/screenshots/results-outcome.png) -->` |
-| **Wild Card (Chaos) Mode** | `<!-- ![Wild Card chaos mode](docs/screenshots/chaos-mode.png) -->` |
-| **Leaderboard & Player Profile** | `<!-- ![Leaderboard and profile](docs/screenshots/leaderboard-profile.png) -->` |
+| **Landing & 3D Groovebox** | ![Landing page with the "Make the beat. Together." headline and the 3D Beatroom groovebox](docs/screenshots/landing.jpg) |
+| **Create or Join a Room** | ![Create a room panel with the four modes next to the Join a room code field](docs/screenshots/create-room.png) |
+| **Open Floor (Jam) 32-Step Studio & Piano Roll** | ![Open Floor studio with the 6-track 32-step pattern and the Keys piano roll](docs/screenshots/jam-studio.png) |
+| **Per-Track Effects** | ![Effects panel with filter, reverb and delay knobs for each track](docs/screenshots/effects.png) |
+| **Face-Off (Duel) Lobby** | ![Face-Off lobby with Side A and Side B players and their ready states](docs/screenshots/face-off-lobby.png) |
+| **Open Floor Outcome & DJ Sleeve** | ![Open Floor outcome screen with the DJ Sleeve record, credits, loop playback and JSON/WAV export](docs/screenshots/results-outcome.png) |
 
 ## Game Modes & Studio Features
 

@@ -5,7 +5,8 @@ GitHub Repository:
 https://github.com/beatroom-team/Beatroom
 
 Live Frontend URL (Vercel):
-[ADD_VERCEL_FRONTEND_URL_HERE]
+https://beatroom-jade.vercel.app
 
 Live Backend API URL (Render):
-[ADD_RENDER_BACKEND_URL_HERE]
+https://beatroom-server.onrender.com
+Health check: https://beatroom-server.onrender.com/api/health (free tier: the first request can take 30-60 s while the server wakes up)
