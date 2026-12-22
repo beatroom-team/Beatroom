@@ -575,12 +575,14 @@ The score is computed on the server from each side's final pattern. It is determ
 
 | Criterion | Points | How it is measured |
 |---|---|---|
-| Groove | 25 | Kick on step 1 and at least one other strong beat (5, 9, 13); snare or clap on 5 and/or 13 |
+| Groove | 25 | Kick on step 1 and at least one other strong beat (5, 9, 13); snare or clap accenting 5 and/or 13 (without stomping all four downbeats 1, 5, 9, 13); drum tracks over 50% density earn 0 (spam guard) |
 | Density balance | 20 | Share of tracks whose note density is in a healthy range (kick 15–40%, snare 10–25%, hi-hat 25–75%, others 10–50%; keys counts as "others") |
-| Syncopation | 15 | Share of notes on offbeat 16ths (steps 2, 4, 6 ... 32; odd indexes in 0-based code); full points between 20% and 50% |
-| Variety | 20 | Number of active tracks (up to 4 counts fully) and how many tracks have distinct patterns |
+| Syncopation | 15 | Share of notes on offbeat 16ths (steps 2, 4, 6 ... 32; odd indexes in 0-based code); full points between 18% and 45%; tracks over 75% density are excluded (spam guard) |
+| Variety | 20 | Number of distinct rhythmic patterns (up to 4 counts fully) and share of active tracks with distinct patterns (so copy-pasted tracks do not inflate variety) |
 | Theme compliance | 20 | Fraction of the round's constraints satisfied (BPM, track limit, required placement) |
 | **Total** | **100** | |
+
+**Sanity test tuning (#63).** A classmate listening check across 10 varied 32-step beats (`apps/server/src/scoring/sanityBeats.ts`) matched human ranking 5-for-5 on the core grooves (`Lo-fi > House > Boom bap > Reggaeton > Trap`), confirming the `25 / 20 / 15 / 20 / 20` criterion weights, while surfacing two scoring loopholes: copy-paste unison patterns and all-32-step wall-of-noise spam scored too high (`77.5` and `66.7`). Adding the anti-spam density caps (`groove.maxTrackDensity = 0.5`, `syncopation.maxTrackDensity = 0.75`), backbeat downbeat-stomp check, unique-pattern count in Variety, and tightening Syncopation to `18–45%` dropped copy-paste robot to `57.5` and wall-of-noise spam to `19.2` while preserving the 5-for-5 groove ranking.
 
 **Keys in the score.** The keys track is scored like any other track, through its step occupancy: a step counts as played when it has at least one note. So keys adds to density (in the "others" range), syncopation (its notes on offbeat 16ths), variety (an active track with its own pattern) and the `maxTracks` constraint. Groove stays drums only. `requireStep` and `forbidTrack` may name `keys`. Weights do not change.
 
